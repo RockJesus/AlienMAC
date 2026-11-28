@@ -94,7 +94,7 @@ struct MobileAccessView: View {
             }
         }
         .padding(22)
-        .frame(width: 560)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
         .background(
             ZStack {
                 Color.black.opacity(0.92)

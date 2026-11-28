@@ -63,7 +63,7 @@ struct PeripheralDebugPanel: View {
                 .buttonStyle(.plain)
                 .foregroundColor(.orange)
                 .help("导入别人导出的自检档案，按同一 VID/PID 比对结论")
-                Button("关闭") { dismiss() }
+                Button("关闭") { NotificationCenter.default.post(name: .alienClosePanelPage, object: nil); dismiss() }
                     .keyboardShortcut(.cancelAction)
             }
             .padding(.horizontal, 18)
@@ -101,7 +101,7 @@ struct PeripheralDebugPanel: View {
                 .padding(.horizontal, 18)
                 .padding(.vertical, 10)
         }
-        .frame(width: 660, height: 620)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Color(nsColor: .windowBackgroundColor).opacity(0.98))
         .onAppear {
             probe.startAutoMonitor()

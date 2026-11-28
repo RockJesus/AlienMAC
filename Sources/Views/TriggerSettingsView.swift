@@ -40,7 +40,7 @@ struct TriggerSettingsView: View {
                 Text("\(rules.filter { $0.enabled }.count) / \(rules.count) 启用")
                     .font(.system(size: 12 * AppTheme.fontScale))
                     .foregroundColor(.secondary)
-                Button("关闭") { dismiss() }
+                Button("关闭") { NotificationCenter.default.post(name: .alienClosePanelPage, object: nil); dismiss() }
                     .keyboardShortcut(.cancelAction)
             }
             .padding(.horizontal, 18)
@@ -69,7 +69,7 @@ struct TriggerSettingsView: View {
                 .padding(.vertical, 12)
             }
         }
-        .frame(width: 560, height: 520)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
         .background(Color(nsColor: .windowBackgroundColor).opacity(0.98))
         .onAppear { rules = TriggerEngine.shared.rules }
     }

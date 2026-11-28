@@ -46,7 +46,7 @@ struct FXMockRunView: View {
                 .font(.system(size: 12 * AppTheme.fontScale))
                 .foregroundStyle(.secondary)
             Spacer()
-            Button("关闭") { dismiss() }.keyboardShortcut(.cancelAction)
+            Button("关闭") { NotificationCenter.default.post(name: .alienClosePanelPage, object: nil); dismiss() }.keyboardShortcut(.cancelAction)
         }
     }
 

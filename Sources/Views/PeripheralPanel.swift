@@ -31,8 +31,8 @@ struct PeripheralPanel: View {
     @ObservedObject private var overrides = PeripheralOverridesStore.shared
     @Environment(\.dismiss) private var dismiss
     @State private var bindSlot: String = "m1"
-    @State private var showCatalog = false
-    @State private var showDebug = false
+    enum PanelMode { case devices, catalog, debug }
+    @State private var mode: PanelMode = .devices
     @State private var receipts: [String] = []
     @State private var receiptDevice: String = ""
     @State private var autoAppliedNote: String = ""
@@ -47,6 +47,7 @@ struct PeripheralPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if mode == .devices {
             HStack {
                 Text("外设")
                     .font(.system(size: 17.5 * AppTheme.fontScale, weight: .semibold))
@@ -63,7 +64,7 @@ struct PeripheralPanel: View {
                     .font(.system(size: 10.5 * AppTheme.fontScale))
                     .fixedSize()
                 Button {
-                    showCatalog = true
+                    mode = .catalog
                 } label: {
                     Text("设备库 \(PeripheralCatalog.shared.devices.count)")
                         .font(.system(size: 11 * AppTheme.fontScale))
@@ -72,7 +73,7 @@ struct PeripheralPanel: View {
                 .foregroundColor(.cyan)
                 .help("225 条授权设备 / 11 款元数据 / 343 条官方灯区")
                 Button {
-                    showDebug = true
+                    mode = .debug
                 } label: {
                     Text("调试台")
                         .font(.system(size: 11 * AppTheme.fontScale))
@@ -102,7 +103,7 @@ struct PeripheralPanel: View {
                 .buttonStyle(.plain)
                 .foregroundColor(.secondary)
                 .help("导出外设诊断 JSON")
-                Button("关闭") { dismiss() }
+                Button("关闭") { NotificationCenter.default.post(name: .alienClosePanelPage, object: nil); dismiss() }
                     .keyboardShortcut(.cancelAction)
             }
             .padding(.horizontal, 18)
@@ -110,7 +111,9 @@ struct PeripheralPanel: View {
             .padding(.bottom, 10)
 
             Divider().opacity(0.4)
+            }
 
+            if mode == .devices {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     if monitor.devices.isEmpty {
@@ -144,11 +147,35 @@ struct PeripheralPanel: View {
                 .padding(.horizontal, 18)
                 .padding(.vertical, 12)
             }
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 8) {
+                        Button {
+                            mode = .devices
+                        } label: {
+                            Label("返回外设", systemImage: "chevron.left")
+                                .font(.system(size: 11.5 * AppTheme.fontScale))
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundColor(.cyan)
+                        Text(mode == .catalog ? "设备库" : "调试台")
+                            .font(.system(size: 13 * AppTheme.fontScale, weight: .semibold))
+                        Spacer()
+                    }
+                    .padding(.horizontal, 18)
+                    .padding(.top, 10)
+                    .padding(.bottom, 8)
+                    Divider().opacity(0.3)
+                    if mode == .catalog {
+                        PeripheralCatalogPanel()
+                    } else {
+                        PeripheralDebugPanel()
+                    }
+                }
+            }
         }
-        .frame(width: 560, height: 520)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
         .background(Color(nsColor: .windowBackgroundColor).opacity(0.98))
-        .sheet(isPresented: $showCatalog) { PeripheralCatalogPanel() }
-        .sheet(isPresented: $showDebug) { PeripheralDebugPanel() }
         .onChange(of: monitor.devices.count) { _ in applyProfiles() }
         .onAppear {
             monitor.refresh()
@@ -160,10 +187,10 @@ struct PeripheralPanel: View {
                 monitor.exportDiagnostics()
             }
             if ProcessInfo.processInfo.environment["ALIENMAC_CATALOG"] == "1" {
-                showCatalog = true
+                mode = .catalog
             }
             if ProcessInfo.processInfo.environment["ALIENMAC_DEBUG"] == "1" {
-                showDebug = true
+                mode = .debug
             }
         }
     }

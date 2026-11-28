@@ -9,6 +9,48 @@ import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
 
+extension Notification.Name {
+    /// 内联二级页请求回到灯效页（替代原来的 sheet dismiss）
+    static let alienClosePanelPage = Notification.Name("AlienMACClosePanelPage")
+}
+
+/// 右侧竖排一级入口（原顶栏那一排按钮）
+enum SidebarPage: String, CaseIterable, Identifiable {
+    case light, touchpad, keys, presets, models, phone, triggers, peripherals, settings, debug
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .light: return "灯效"
+        case .touchpad: return "触摸板"
+        case .keys: return "按键"
+        case .presets: return "预设"
+        case .models: return "机型"
+        case .phone: return "手机"
+        case .triggers: return "触发"
+        case .peripherals: return "外设"
+        case .settings: return "设置"
+        case .debug: return "调试"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .light: return "lightbulb"
+        case .touchpad: return "hand.point.up.left"
+        case .keys: return "keyboard"
+        case .presets: return "square.grid.2x2"
+        case .models: return "laptopcomputer.and.arrow.down"
+        case .phone: return "iphone"
+        case .triggers: return "bolt.badge.clock"
+        case .peripherals: return "keyboard.badge.ellipsis"
+        case .settings: return "gearshape"
+        case .debug: return "waveform.path.ecg"
+        }
+    }
+}
+
 struct ContentView: View {
     @EnvironmentObject var viewModel: LightingViewModel
     /// 直接观察 HID 控制器，保证调试日志实时刷新（日志追加不会触发 viewModel 的 objectWillChange）
@@ -16,6 +58,7 @@ struct ContentView: View {
 
     @State private var lidOpen = true
     @State private var pose: ScenePose = .hero
+    @State private var page: SidebarPage = .light
     @State private var showPresets = false
     @State private var showModels = false
     @State private var showSettings = false
@@ -96,24 +139,40 @@ struct ContentView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
         }
         .frame(minWidth: 1140, minHeight: 780)
-        .sheet(isPresented: $showPresets) { presetsSheet }
-        .sheet(isPresented: $showModels) { AWCCModelLibraryView() }
-        .sheet(isPresented: $showSettings) { settingsSheet }
-        .sheet(isPresented: $showTriggers) {
-            TriggerSettingsView().environmentObject(viewModel)
+        // 一级入口不再弹窗：全部在右侧面板内联显示
+        .onChange(of: showPresets) { on in if on { page = .presets } }
+        .onChange(of: showModels) { on in if on { page = .models } }
+        .onChange(of: showSettings) { on in if on { page = .settings } }
+        .onChange(of: showTriggers) { on in if on { page = .triggers } }
+        .onChange(of: showPeripherals) { on in if on { page = .peripherals } }
+        .onChange(of: showKeyMap) { on in if on { page = .keys } }
+        .onChange(of: showDebug) { on in if on { page = .debug } }
+        .onChange(of: page) { new in
+            // 从面板里的「关闭」退回来时，page 回到灯效
+            if new != .light {
+                showPresets = (new == .presets)
+                showModels = (new == .models)
+                showSettings = (new == .settings)
+                showTriggers = (new == .triggers)
+                showPeripherals = (new == .peripherals)
+                showKeyMap = (new == .keys)
+                showDebug = (new == .debug)
+            }
         }
-        .sheet(isPresented: $showPeripherals) { PeripheralPanel() }
-
+        .onReceive(NotificationCenter.default.publisher(for: .alienClosePanelPage)) { _ in
+            page = .light
+            showPresets = false; showModels = false; showSettings = false
+            showTriggers = false; showPeripherals = false; showKeyMap = false; showDebug = false
+        }
         .onAppear {
+            if let raw = ProcessInfo.processInfo.environment["ALIENMAC_PAGE"],
+               let target = SidebarPage(rawValue: raw) {
+                page = target
+            }
             if ProcessInfo.processInfo.environment["ALIENMAC_SHEET"] == "peripherals" {
                 showPeripherals = true
             }
         }
-        .sheet(isPresented: $showDebug) { debugSheet }
-        .sheet(isPresented: $showSavePresetSheet) { savePresetSheet }
-        .sheet(isPresented: $showKeyMap) { keyMapSheet }
-        .sheet(isPresented: $showUpdate) { updateSheet }
-        .sheet(isPresented: $showAddSchedule) { addScheduleSheet }
         .onAppear {
             updater.checkOnLaunchIfNeeded()
             // 手机访问：开机即开服务，扫码就能用，不需要手动开关
@@ -208,17 +267,6 @@ struct ContentView: View {
 
             Spacer()
 
-            HStack(spacing: 8) {
-                glassButton("触摸板", icon: "hand.point.up.left") { viewModel.selectTouchpadOnly() }
-                glassButton("按键", icon: "keyboard") { showKeyMap = true }
-                glassButton("预设", icon: "square.grid.2x2") { showPresets = true }
-                glassButton("机型", icon: "laptopcomputer.and.arrow.down") { showModels = true }
-                glassButton("手机", icon: "iphone") { MobileAccessWindow.shared.show() }
-                glassButton("触发", icon: "bolt.badge.clock") { showTriggers = true }
-                glassButton("外设", icon: "keyboard.badge.ellipsis") { showPeripherals = true }
-                glassButton("设置", icon: "gearshape") { showSettings = true }
-                glassButton("调试", icon: "waveform.path.ecg") { showDebug = true }
-            }
         }
     }
 
@@ -230,7 +278,7 @@ struct ContentView: View {
                         pose = item
                     } label: {
                         Text(item.label)
-                            .font(.system(size: 13 * AppTheme.fontScale, weight: .medium))
+                            .font(.system(size: 15 * AppTheme.fontScale, weight: .medium))
                             .padding(.horizontal, 9).padding(.vertical, 5)
                             .background(
                                 Capsule().fill(pose == item ? Color.white.opacity(0.18) : .clear)
@@ -248,7 +296,7 @@ struct ContentView: View {
                     lidOpen.toggle()
                 } label: {
                     Text(lidOpen ? "合盖" : "开盖")
-                        .font(.system(size: 13 * AppTheme.fontScale, weight: .medium))
+                        .font(.system(size: 15 * AppTheme.fontScale, weight: .medium))
                         .padding(.horizontal, 9).padding(.vertical, 5)
                         .background(Capsule().fill(lidOpen ? .clear : Color.white.opacity(0.18)))
                         .foregroundColor(lidOpen ? .secondary : .primary)
@@ -267,7 +315,7 @@ struct ContentView: View {
                     exploded.toggle()
                 } label: {
                     Text("拆解")
-                        .font(.system(size: 13 * AppTheme.fontScale, weight: .medium))
+                        .font(.system(size: 15 * AppTheme.fontScale, weight: .medium))
                         .padding(.horizontal, 9).padding(.vertical, 5)
                         .background(Capsule().fill(exploded ? Color.cyan.opacity(0.26) : .clear))
                         .foregroundColor(exploded ? .cyan : .secondary)
@@ -310,7 +358,7 @@ struct ContentView: View {
 
     /// 顶栏「新版本」胶囊：跟在「已连接」后面，点开就是更新弹窗
     private func updatePill(_ version: String) -> some View {
-        Button { showUpdate = true } label: {
+        Button { page = .settings; showUpdate = true } label: {
             HStack(spacing: 5) {
                 Image(systemName: "arrow.down.circle.fill")
                     .font(.system(size: 13 * AppTheme.fontScale, weight: .semibold))
@@ -337,7 +385,7 @@ struct ContentView: View {
                 .frame(width: 7, height: 7)
                 .shadow(color: viewModel.isConnected ? .green : .red, radius: 4)
             Text(viewModel.isConnected ? "已连接" : "未连接")
-                .font(.system(size: 13 * AppTheme.fontScale, weight: .medium))
+                .font(.system(size: 15 * AppTheme.fontScale, weight: .medium))
                 .foregroundColor(.secondary)
         }
         .padding(.horizontal, 10)
@@ -363,27 +411,16 @@ struct ContentView: View {
     // MARK: - 右侧控制面板
 
     private var controlPanel: some View {
-        ScrollView(.vertical, showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 0) {
-                moduleTabs
-                    .padding(.horizontal, 14)
-                    .padding(.top, 14)
-                    .padding(.bottom, 4)
-
-                switch module {
-                case .fx:
-                    panelContent.padding(18)
-                case .fusion:
-                    FusionPanel()
-                case .tactx:
-                    TactXPanel().environmentObject(viewModel)
-                case .adrenaline:
-                    AdrenalinePanel(onManageTriggers: { showTriggers = true })
-                        .environmentObject(viewModel)
-                }
-            }
+        HStack(spacing: 0) {
+            sidebarRail
+            Rectangle()
+                .fill(Color.white.opacity(0.07))
+                .frame(width: 1)
+                .padding(.vertical, 12)
+            sidebarContent
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
-        .frame(width: AppTheme.panelWidth)
+        .frame(width: page == .light ? AppTheme.panelWidth : (page == .models || page == .debug ? 1000 : 760))
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 22, style: .continuous)
@@ -396,6 +433,101 @@ struct ContentView: View {
         .onChange(of: viewModel.currentEffect) { _ in viewModel.liveApply() }
         .onChange(of: viewModel.tempo) { _ in viewModel.liveApply() }
         .onChange(of: viewModel.brightness) { _ in viewModel.onBrightnessChanged() }
+    }
+
+    /// 竖排一级入口：原顶栏那一排按钮，挪到面板左缘
+    private var sidebarRail: some View {
+        VStack(spacing: 4) {
+            ForEach(SidebarPage.allCases) { item in
+                Button {
+                    if item == .touchpad { viewModel.selectTouchpadOnly() }
+                    page = item
+                } label: {
+                    VStack(spacing: 3) {
+                        Image(systemName: item.icon)
+                            .font(.system(size: 15 * AppTheme.fontScale, weight: .medium))
+                        Text(item.title)
+                            .font(.system(size: 10.5 * AppTheme.fontScale))
+                    }
+                    .frame(width: 64, height: 48)
+                    .background(
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .fill(page == item
+                                  ? Color(red: 0.10, green: 0.62, blue: 0.85).opacity(0.28)
+                                  : Color.white.opacity(0.04))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .stroke(page == item ? Color.cyan.opacity(0.55) : Color.white.opacity(0.06), lineWidth: 1)
+                    )
+                    .foregroundColor(page == item ? .white : Color.white.opacity(0.62))
+                    .shadow(color: page == item ? Color.cyan.opacity(0.25) : .clear, radius: 6)
+                }
+                .buttonStyle(.plain)
+                .help(item.title)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 12)
+        .padding(.horizontal, 7)
+        .frame(width: 78)
+    }
+
+    /// 右侧内容：灯效页保留原模块 tab；其它一级入口把原弹窗内容内联
+    @ViewBuilder
+    private var sidebarContent: some View {
+        if page == .light || page == .touchpad {
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 0) {
+                    moduleTabs
+                        .padding(.horizontal, 14)
+                        .padding(.top, 14)
+                        .padding(.bottom, 4)
+                    if page == .touchpad {
+                        Text("已选中触摸板灯区，调色直接作用在触控板上")
+                            .font(.system(size: 11.5 * AppTheme.fontScale))
+                            .foregroundColor(.secondary)
+                            .padding(.horizontal, 18)
+                            .padding(.top, 2)
+                    }
+                    switch module {
+                    case .fx:
+                        panelContent.padding(18)
+                    case .fusion:
+                        FusionPanel()
+                    case .tactx:
+                        TactXPanel().environmentObject(viewModel)
+                    case .adrenaline:
+                        AdrenalinePanel(onManageTriggers: { showTriggers = true })
+                            .environmentObject(viewModel)
+                    }
+                }
+            }
+        } else {
+            Group {
+                switch page {
+                case .keys:
+                    keyMapSheet
+                case .presets:
+                    presetsSheet
+                case .models:
+                    AWCCModelLibraryView()
+                case .phone:
+                    MobileAccessView()
+                case .triggers:
+                    TriggerSettingsView().environmentObject(viewModel)
+                case .peripherals:
+                    PeripheralPanel()
+                case .settings:
+                    settingsSheet
+                case .debug:
+                    debugSheet
+                default:
+                    EmptyView()
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
     }
 
     /// 顶部四模块切换（AWCC 外壳）
@@ -641,7 +773,9 @@ struct ContentView: View {
 
                 Button {
                     newPresetName = suggestedPresetName
-                    showSavePresetSheet = true
+                    page = .presets
+                    showPresets = true
+                    inlinePresetNaming = true
                 } label: {
                     Label("存为预设", systemImage: "star")
                         .frame(maxWidth: .infinity)
@@ -789,7 +923,7 @@ struct ContentView: View {
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: icon).font(.system(size: 12.5 * AppTheme.fontScale, weight: .medium))
-                Text(title).font(.system(size: 13 * AppTheme.fontScale, weight: .medium))
+                Text(title).font(.system(size: 15 * AppTheme.fontScale, weight: .medium))
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 6)
@@ -1046,7 +1180,7 @@ struct ContentView: View {
                 Text(viewModel.selectedKeys.isEmpty ? "未选按键" : "已选 \(viewModel.selectedKeys.count) 个按键")
                     .font(.system(size: 13 * AppTheme.fontScale))
                     .foregroundColor(.secondary)
-                Button("关闭") { showKeyMap = false }
+                Button("关闭") { page = .light; showKeyMap = false }
                     .keyboardShortcut(.cancelAction)
             }
 
@@ -1116,11 +1250,11 @@ struct ContentView: View {
 
                 Button("全不选") { viewModel.selectedKeys.removeAll() }
                     .disabled(viewModel.selectedKeys.isEmpty)
-                Button("关闭") { viewModel.selectedKeys.removeAll(); showKeyMap = false }
+                Button("关闭") { viewModel.selectedKeys.removeAll(); page = .light; showKeyMap = false }
             }
         }
         .padding(20)
-        .frame(width: 740, height: 620)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
     private func groupTitle(_ text: String) -> some View {
@@ -1231,7 +1365,7 @@ struct ContentView: View {
             HStack {
                 Text("预设主题").font(.system(size: 17.5 * AppTheme.fontScale, weight: .semibold))
                 Spacer()
-                Button("关闭") { showPresets = false }
+                Button("关闭") { page = .light; showPresets = false }
                     .keyboardShortcut(.cancelAction)
             }
 
@@ -1341,7 +1475,7 @@ struct ContentView: View {
             }
         }
         .padding(22)
-        .frame(width: 720, height: 620)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
         .alert(importResult, isPresented: $showImportResult) {
             Button("好", role: .cancel) {}
         }
@@ -1525,7 +1659,7 @@ struct ContentView: View {
             }
             .padding(22)
         }
-        .frame(width: 630, height: 520)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
     // MARK: - 设置弹窗
@@ -1557,7 +1691,7 @@ struct ContentView: View {
                             else { scheduleWeekdays.insert(bit) }
                         } label: {
                             Text(names[bit])
-                                .font(.system(size: 13 * AppTheme.fontScale, weight: .medium))
+                                .font(.system(size: 15 * AppTheme.fontScale, weight: .medium))
                                 .frame(width: 30, height: 26)
                                 .background(
                                     RoundedRectangle(cornerRadius: 7, style: .continuous)
@@ -1607,15 +1741,20 @@ struct ContentView: View {
             }
         }
         .padding(22)
-        .frame(width: 505, height: 370)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
     private var settingsSheet: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if showUpdate {
+                updateSheet
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                Divider().opacity(0.3)
+            }
             HStack {
                 Text("设置").font(.system(size: 17.5 * AppTheme.fontScale, weight: .semibold))
                 Spacer()
-                Button("关闭") { showSettings = false }.keyboardShortcut(.cancelAction)
+                Button("关闭") { page = .light; showSettings = false }.keyboardShortcut(.cancelAction)
             }
             .padding(.horizontal, 22).padding(.top, 20).padding(.bottom, 12)
 
@@ -1794,14 +1933,18 @@ struct ContentView: View {
                                 }
                             }
                         }
+                        if showAddSchedule {
+                            addScheduleSheet
+                                .frame(maxWidth: .infinity, alignment: .topLeading)
+                        }
                         HStack(spacing: 10) {
                             Button {
                                 scheduleTime = Date()
                                 scheduleWeekdays = []
                                 scheduleAction = .keyboardOff
-                                showAddSchedule = true
+                                withAnimation { showAddSchedule.toggle() }
                             } label: {
-                                Label("添加定时", systemImage: "plus")
+                                Label(showAddSchedule ? "收起" : "添加定时", systemImage: showAddSchedule ? "minus" : "plus")
                             }
                             .buttonStyle(.bordered)
                             Spacer()
@@ -2011,7 +2154,7 @@ struct ContentView: View {
                 .padding(22)
             }
         }
-        .frame(width: 620, height: 640)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
 
     }
 
@@ -2028,7 +2171,7 @@ struct ContentView: View {
     private func shortcutRow(_ keys: String, _ description: String) -> some View {
         HStack(spacing: 10) {
             Text(keys)
-                .font(.system(size: 13 * AppTheme.fontScale, weight: .medium))
+                .font(.system(size: 15 * AppTheme.fontScale, weight: .medium))
                 .padding(.horizontal, 6).padding(.vertical, 2)
                 .background(RoundedRectangle(cornerRadius: 4).fill(Color.white.opacity(0.08)))
             Text(description).font(.system(size: 13 * AppTheme.fontScale)).foregroundColor(.secondary)
@@ -2073,7 +2216,7 @@ struct ContentView: View {
                 Button("重新扫描") { viewModel.rescan() }
                 Button("重置控制器") { viewModel.resetController() }
                 Button("清空日志") { viewModel.controller.clearLog() }
-                Button("关闭") { showDebug = false }.keyboardShortcut(.cancelAction)
+                Button("关闭") { page = .light; showDebug = false }.keyboardShortcut(.cancelAction)
             }
             .padding(18)
 

@@ -49,7 +49,7 @@ struct PeripheralCatalogPanel: View {
                         .font(.system(size: 10.5 * AppTheme.fontScale))
                         .foregroundColor(.green)
                 }
-                Button("机型库 \(ModelCatalog.shared.modelCount)") { showModels = true }
+                Button("机型库 \(ModelCatalog.shared.modelCount)") { showModels.toggle() }
                     .buttonStyle(.plain)
                     .font(.system(size: 11 * AppTheme.fontScale))
                     .foregroundColor(.cyan)
@@ -59,7 +59,7 @@ struct PeripheralCatalogPanel: View {
                     .font(.system(size: 11 * AppTheme.fontScale))
                     .foregroundColor(.orange)
                     .help("读 AWCC 6.x 提取结果（alienmac.awcc6/1），只接结构，不填假数据")
-                Button("关闭") { dismiss() }
+                Button("关闭") { NotificationCenter.default.post(name: .alienClosePanelPage, object: nil); dismiss() }
                     .keyboardShortcut(.cancelAction)
             }
             .padding(.horizontal, 18)
@@ -87,14 +87,30 @@ struct PeripheralCatalogPanel: View {
 
             Divider().opacity(0.4)
 
+            if showModels {
+                VStack(alignment: .leading, spacing: 0) {
+                    Button {
+                        showModels = false
+                    } label: {
+                        Label("返回设备库", systemImage: "chevron.left")
+                            .font(.system(size: 11.5 * AppTheme.fontScale))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundColor(.cyan)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 6)
+                    ModelCatalogPanel()
+                }
+            } else {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 6) {
                     ForEach(rows) { row in
                         rowView(row)
                     }
                 }
                 .padding(.horizontal, 18)
                 .padding(.vertical, 10)
+            }
             }
 
             Divider().opacity(0.4)
@@ -111,9 +127,8 @@ struct PeripheralCatalogPanel: View {
                     .padding(.bottom, 8)
             }
         }
-        .frame(width: 620, height: 560)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Color(nsColor: .windowBackgroundColor).opacity(0.98))
-        .sheet(isPresented: $showModels) { ModelCatalogPanel() }
         .onAppear {
             if ProcessInfo.processInfo.environment["ALIENMAC_CATALOG_MOUSE"] == "1" {
                 keyword = "鼠标"

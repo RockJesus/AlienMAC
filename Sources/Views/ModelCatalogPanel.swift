@@ -72,7 +72,7 @@ struct ModelCatalogPanel: View {
             }
             Button("导入对照") { importAliases() }
             Button("对照模板") { exportAliasTemplate() }
-            Button("关闭") { dismiss() }
+            Button("关闭") { NotificationCenter.default.post(name: .alienClosePanelPage, object: nil); dismiss() }
                 .keyboardShortcut(.cancelAction)
         }
         .padding(.horizontal, 18)

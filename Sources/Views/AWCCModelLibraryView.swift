@@ -51,16 +51,30 @@ struct AWCCModelLibraryView: View {
                     .font(.system(size: 12.5 * AppTheme.fontScale))
                     .foregroundStyle(.secondary)
                 Spacer()
-                Button("协议族") { showProtocols = true }
-                Button("关闭") { dismiss() }
+                Button("协议族") { showProtocols.toggle() }
+                Button("关闭") { NotificationCenter.default.post(name: .alienClosePanelPage, object: nil); dismiss() }
                     .keyboardShortcut(.cancelAction)
             }
 
+            if showProtocols {
+                VStack(alignment: .leading, spacing: 8) {
+                    Button {
+                        showProtocols = false
+                    } label: {
+                        Label("返回机型库", systemImage: "chevron.left")
+                            .font(.system(size: 11.5 * AppTheme.fontScale))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundColor(.cyan)
+                    FXProtocolReferenceView()
+                }
+            } else {
             HStack(alignment: .top, spacing: 16) {
                 modelList
                 if let selected {
                     detail(selected)
                 }
+            }
             }
 
             HStack(spacing: 6) {
@@ -77,10 +91,7 @@ struct AWCCModelLibraryView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(20)
-        .frame(width: 1000, height: 660)
-        .sheet(isPresented: $showProtocols) {
-            FXProtocolReferenceView()
-        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     // MARK: - 机型列表
@@ -287,7 +298,7 @@ struct FXProtocolReferenceView: View {
                     .font(.system(size: 12.5 * AppTheme.fontScale))
                     .foregroundStyle(.secondary)
                 Spacer()
-                Button("关闭") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("关闭") { NotificationCenter.default.post(name: .alienClosePanelPage, object: nil); dismiss() }.keyboardShortcut(.cancelAction)
             }
 
             HStack(spacing: 14) {
@@ -321,7 +332,7 @@ struct FXProtocolReferenceView: View {
             }
         }
         .padding(20)
-        .frame(width: 940, height: 640)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .sheet(item: $mockRun) { run in
             FXMockRunView(result: run)
         }
