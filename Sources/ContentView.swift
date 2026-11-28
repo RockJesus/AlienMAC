@@ -420,7 +420,14 @@ struct ContentView: View {
             sidebarContent
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
-        .frame(width: page == .light ? AppTheme.panelWidth : (page == .models || page == .debug ? 1000 : 760))
+        .frame(width: {
+            switch page {
+            case .light: return AppTheme.panelWidth
+            case .keys: return 620
+            case .models, .debug: return 1000
+            default: return 760
+            }
+        }())
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 22, style: .continuous)
@@ -1473,12 +1480,25 @@ struct ContentView: View {
                     }
                 }
             }
+
+            if showImportResult && !importResult.isEmpty {
+                HStack(spacing: 8) {
+                    Image(systemName: "checkmark.circle")
+                        .foregroundColor(.green)
+                    Text(importResult)
+                        .font(.system(size: 12.5 * AppTheme.fontScale))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                    Button("知道了") { showImportResult = false }
+                        .buttonStyle(.plain)
+                        .foregroundColor(.secondary)
+                }
+                .padding(10)
+                .background(Color.green.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
+            }
         }
         .padding(22)
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .alert(importResult, isPresented: $showImportResult) {
-            Button("好", role: .cancel) {}
-        }
     }
 
     /// 导出“我的预设”为 JSON

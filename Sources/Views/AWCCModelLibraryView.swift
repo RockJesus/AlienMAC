@@ -333,14 +333,39 @@ struct FXProtocolReferenceView: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .sheet(item: $mockRun) { run in
-            FXMockRunView(result: run)
+        .overlay {
+            if let run = mockRun {
+                VStack(alignment: .leading, spacing: 8) {
+                    Button {
+                        mockRun = nil
+                    } label: {
+                        Label("返回协议族", systemImage: "chevron.left")
+                            .font(.system(size: 11.5 * AppTheme.fontScale))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundColor(.cyan)
+                    FXMockRunView(result: run)
+                }
+                .padding(14)
+                .background(Color(nsColor: .windowBackgroundColor))
+            }
         }
-        .alert("最小试发结果",
-               isPresented: Binding(get: { smokeResult != nil }, set: { if !$0 { smokeResult = nil } })) {
-            Button("好") { smokeResult = nil }
-        } message: {
-            Text(smokeResult ?? "")
+        .overlay(alignment: .bottom) {
+            if let smokeResult {
+                HStack(spacing: 8) {
+                    Image(systemName: "info.circle").foregroundColor(.cyan)
+                    Text(smokeResult)
+                        .font(.system(size: 12 * AppTheme.fontScale))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                    Button("知道了") { self.smokeResult = nil }
+                        .buttonStyle(.plain)
+                        .foregroundColor(.secondary)
+                }
+                .padding(10)
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 8))
+                .padding(16)
+            }
         }
     }
 
