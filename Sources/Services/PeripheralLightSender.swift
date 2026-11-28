@@ -135,6 +135,8 @@ enum PeripheralLightSender {
         var tried: [String] = []
         /// 这次是否用上了通道记忆（首次点色为 false，第二次起应为 true）
         var fromMemory: Bool = false
+        /// 这次是否命中已验证外设档案（通道是实测结论，不是评分猜的）
+        var pinned: Bool = false
     }
 
     /// 枚举 vid/pid 下的接口并按得分逐个尝试，写一次 report
@@ -186,7 +188,18 @@ enum PeripheralLightSender {
 
         let store = ChannelMemory.Store.shared
         let memoryEntry = useMemory ? store.entry(vid: vid, pid: pid) : nil
-        let order = ChannelMemory.order(channels: channels, payload: payload.count, entry: memoryEntry)
+        var order = ChannelMemory.order(channels: channels, payload: payload.count, entry: memoryEntry)
+        // 已验证档案（目前只有 AW558）优先：直接把实测通道提到第一位，失败再退回评分/记忆
+        let pinIndex: Int? = {
+            guard useMemory,
+                  let profile = PeripheralKnownGood.profile(vid: vid, pid: pid),
+                  let hit = channels.firstIndex(where: { ChannelMemory.channelKey($0) == profile.channel })
+            else { return nil }
+            return hit
+        }()
+        if let pinIndex {
+            order = [pinIndex] + order.filter { $0 != pinIndex }
+        }
 
         var tried: [String] = []
         var failures: [String] = []
@@ -220,12 +233,14 @@ enum PeripheralLightSender {
 
             if result == kIOReturnSuccess {
                 let full = "\(channelText) · output \(payload.count)B"
+                let isPinned = (pinIndex == idx)
                 let note = declares
                     ? "rc=0（该返回码不可信，请确认灯是否变化）"
                     : "rc=0，但接口只声明 \(channel.maxOutput)/\(channel.maxInput)B，属试写（请确认灯是否变化）"
                 store.remember(channel: channelText, channels: channels, vid: vid, pid: pid)
-                return Outcome(ok: true, message: "已写 \(full)，\(note)",
-                               channel: full, tried: tried, fromMemory: isMemory)
+                let pinNote = isPinned ? "（已验证通道，跳过试错）" : ""
+                return Outcome(ok: true, message: "已写 \(full)\(pinNote)，\(note)",
+                               channel: full, tried: tried, fromMemory: isMemory, pinned: isPinned)
             }
             failures.append("\(channelText) 写入 \(IOReturnText.code(result))")
             if isMemory { store.forget(vid: vid, pid: pid) }

@@ -8,6 +8,7 @@
 import Foundation
 import IOKit.hid
 import Combine
+import AppKit
 
 final class PeripheralMonitor: ObservableObject {
     static let shared = PeripheralMonitor()
@@ -85,6 +86,15 @@ final class PeripheralMonitor: ObservableObject {
         NSLog("AlienMAC 外设监控启动，已识别 \(devices.count) 个设备")
         // 默认就打开按键监听，物理宏键开箱即用；面板开关只用于临时让出
         isCapturing = true
+
+        // 睡眠唤醒后 USB 不一定重新枚举，补一次重放
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self else { return }
+            for d in self.devices where PeripheralMouseRestore.canRestore(vid: Int(d.vendorID), pid: Int(d.productID)) {
+                PeripheralMouseRestore.scheduleRestore(vid: Int(d.vendorID), pid: Int(d.productID), delay: 1.2)
+            }
+        }
     }
 
     /// 重新读取设备列表（拔插回调之外的兜底）
@@ -125,6 +135,8 @@ final class PeripheralMonitor: ObservableObject {
         }
         if isCapturing { applyCapture() }
         NSLog("AlienMAC 外设接入：\(info.product) \(info.vidPid)")
+        // 已验证外设（AW558 这类不存灯的）插上就把上次颜色重放回去
+        PeripheralMouseRestore.scheduleRestore(vid: Int(info.vendorID), pid: Int(info.productID))
     }
 
     private func remove(_ device: IOHIDDevice) {

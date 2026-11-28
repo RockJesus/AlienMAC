@@ -21,6 +21,7 @@ swiftc -O \
     -framework IOKit \
     Sources/Models/AlienwareModels.swift \
     Sources/Models/AlienChassisPIDs.swift \
+    Sources/Models/PeripheralKnownGood.swift \
     Sources/Models/AWCCModelCodes.swift \
     Sources/Services/PeripheralLightSender.swift \
     Sources/Services/ChannelMemory.swift \

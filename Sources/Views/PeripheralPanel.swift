@@ -41,6 +41,8 @@ struct PeripheralPanel: View {
     @AppStorage("peripheralCycleCustom") private var cycleCustom: String = ""
     @AppStorage("peripheralCycleInterval") private var cycleInterval: Double = 2.5
     @AppStorage("peripheralCycleRounds") private var cycleRounds: Int = 1
+    @AppStorage(PeripheralMouseRestore.autoKey) private var mouseAutoRestore: Bool = true
+    @State private var mousePickColor: Color = Color(.sRGB, red: 0, green: 0.82, blue: 1, opacity: 1)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -206,7 +208,28 @@ struct PeripheralPanel: View {
                 }
                 if PeripheralLightingMap.protocol(for: device) == .mouse5A {
                     VStack(alignment: .leading, spacing: 6) {
+                        if let profile = PeripheralKnownGood.profile(vid: device.vendorID, pid: device.productID) {
+                            HStack(spacing: 6) {
+                                Text("已验证 \(profile.shortName) · \(profile.channel) · \(profile.payloadLength)B")
+                                    .font(.system(size: 10 * AppTheme.fontScale, design: .monospaced))
+                                    .foregroundColor(Color.green.opacity(0.8))
+                                Toggle("插拔/唤醒自动恢复", isOn: $mouseAutoRestore)
+                                    .toggleStyle(.switch)
+                                    .controlSize(.mini)
+                                    .font(.system(size: 10 * AppTheme.fontScale))
+                                    .fixedSize()
+                            }
+                        }
                         HStack(spacing: 6) {
+                            ColorPicker("", selection: $mousePickColor, supportsOpacity: false)
+                                .labelsHidden()
+                                .frame(width: 28)
+                            Button("应用颜色") { applyMouseColor(device) }
+                                .buttonStyle(.plain)
+                                .font(.system(size: 10.5 * AppTheme.fontScale, weight: .medium))
+                                .padding(.horizontal, 7).padding(.vertical, 2)
+                                .background(Color.cyan.opacity(0.18), in: Capsule())
+                                .foregroundColor(.cyan)
                             ForEach(MousePreset.all) { item in
                                 Button(item.name) { sendMouseColor(device, preset: item) }
                                     .buttonStyle(.plain)
@@ -215,10 +238,16 @@ struct PeripheralPanel: View {
                                     .background(Color.white.opacity(0.08), in: Capsule())
                                     .foregroundColor(item.color)
                             }
-                            Button("恢复默认") { resetMouse(device) }
+                            Button("恢复默认（实验）") { resetMouse(device) }
                                 .buttonStyle(.plain)
                                 .font(.system(size: 10.5 * AppTheme.fontScale))
                                 .foregroundColor(.secondary)
+                                .help("帧已按协议组好，但没在 AW558 上逐项验收；写了没反应不代表设备坏了")
+                            Button("关灯（实验）") { blackoutMouse(device) }
+                                .buttonStyle(.plain)
+                                .font(.system(size: 10.5 * AppTheme.fontScale))
+                                .foregroundColor(.secondary)
+                                .help("发一帧 RGB=0,0,0，等价于单色黑；是否真的熄灭取决于固件")
                             Button("巡回") { cycleMouseColors(device) }
                                 .buttonStyle(.plain)
                                 .font(.system(size: 10.5 * AppTheme.fontScale))
@@ -226,11 +255,6 @@ struct PeripheralPanel: View {
                                 .background(Color.cyan.opacity(0.16), in: Capsule())
                                 .foregroundColor(.cyan)
                                 .help("按下面选的序列与间隔逐发试写，肉眼一次看完就知道通道通不通")
-                            Button("试发机身帧") { sendChassisFrame(device) }
-                                .buttonStyle(.plain)
-                                .font(.system(size: 10.5 * AppTheme.fontScale))
-                                .foregroundColor(.orange.opacity(0.85))
-                                .help("另一种可能：这个接口吃的是机身 12 字节 SETCOLOR，不是鼠标协议。只发一帧，不写存档")
                         }
                         cycleSettingsRow
                         if let entry = memoryEntry(device) {
@@ -443,12 +467,39 @@ struct PeripheralPanel: View {
         receiptDevice = device.vidPid
     }
 
-    /// 鼠标族单色试发（0x5A · 64 字节 Output Report）
+    /// 鼠标族单色应用（0x5A · 64 字节 Output Report）；成功就把颜色记下来，供插拔/唤醒重放
     private func sendMouseColor(_ device: PeripheralDevice, preset: MousePreset) {
-        let frame = FXMouseCodec.singleColor(r: preset.r, g: preset.g, b: preset.b)
+        sendMouseRGB(device, r: preset.r, g: preset.g, b: preset.b, label: "「\(preset.name)」")
+    }
+
+    private func applyMouseColor(_ device: PeripheralDevice) {
+        let rgb = sRGBComponents(mousePickColor)
+        sendMouseRGB(device, r: rgb.r, g: rgb.g, b: rgb.b,
+                     label: "自定义 \(rgb.r),\(rgb.g),\(rgb.b)")
+    }
+
+    private func blackoutMouse(_ device: PeripheralDevice) {
+        // 实验路径：黑=全 0，某些固件会直接熄灯，某些会显示很暗的黑；都不影响正常单色
+        sendMouseRGB(device, r: 0, g: 0, b: 0, label: "关灯", remember: false)
+    }
+
+    private func sendMouseRGB(_ device: PeripheralDevice, r: Int, g: Int, b: Int,
+                              label: String, remember: Bool = true) {
+        let frame = FXMouseCodec.singleColor(r: r, g: g, b: b)
         let outcome = PeripheralLightSender.send(payload: frame, vid: device.vendorID, pid: device.productID)
-        let memoryNote = outcome.fromMemory ? "（通道记忆命中）" : ""
-        record("「\(preset.name)」\(outcome.message)\(memoryNote)", device: device)
+        let memoryNote = outcome.pinned ? "" : (outcome.fromMemory ? "（通道记忆命中）" : "")
+        record("\(label)\(outcome.message)\(memoryNote)", device: device)
+        if outcome.ok, remember {
+            PeripheralMouseRestore.remember(r: r, g: g, b: b, brightness: 100,
+                                            vid: device.vendorID, pid: device.productID)
+        }
+    }
+
+    private func sRGBComponents(_ color: Color) -> (r: Int, g: Int, b: Int) {
+        guard let ns = NSColor(color).usingColorSpace(.sRGB) else { return (0, 0, 0) }
+        return (Int(round(ns.redComponent * 255)),
+                Int(round(ns.greenComponent * 255)),
+                Int(round(ns.blueComponent * 255)))
     }
 
     private func resetMouse(_ device: PeripheralDevice) {

@@ -212,6 +212,30 @@ check(chassisFrame[0] == 0x02 && chassisFrame[1] == 0x03, "帧头 02 03（SETCOL
 check(Array(chassisFrame[3...5]) == [0x00, 0x7C, 0xEF], "掩码 0x7CEF 落在 mask 三字节")
 check(PeripheralChassisFrame.reportID == 2, "外设试发也走 report 2")
 
+// MARK: - 已验证外设档案与颜色重放
+
+check(PeripheralKnownGood.all.count == 1, "已验证档案目前只有 AW558 一条")
+check(PeripheralKnownGood.profile(vid: 0x04CA, pid: 0x00A5)?.channel == "000C/01", "AW558 固化通道 000C/01")
+check(PeripheralKnownGood.profile(vid: 0x04CA, pid: 0x00A5)?.reportID == 0, "AW558 reportID 0")
+check(PeripheralKnownGood.hasVerifiedSingleColor(vid: 0x04CA, pid: 0x00A5), "单色路径已验收")
+check(PeripheralKnownGood.profile(vid: 0x04CA, pid: 0x00A5)?.verifiedReset == false, "恢复默认仍是实验项")
+check(PeripheralKnownGood.profile(vid: 0x04CA, pid: 0x00A6) == nil, "同族未登记 PID 不冒充已验证")
+
+let colorStore = PeripheralLastColor.Store(defaults: UserDefaults(suiteName: "AlienMAC.selfcheck")!)
+colorStore.forget(vid: 0x04CA, pid: 0x00A5)
+check(colorStore.entry(vid: 0x04CA, pid: 0x00A5) == nil, "初始没有上次颜色")
+colorStore.remember(.init(r: 0, g: 210, b: 255, brightness: 100), vid: 0x04CA, pid: 0x00A5)
+check(colorStore.entry(vid: 0x04CA, pid: 0x00A5) == .init(r: 0, g: 210, b: 255, brightness: 100), "记住上次颜色")
+let defaultsA = UserDefaults(suiteName: "AlienMAC.selfcheck.a")!
+let defaultsB = UserDefaults(suiteName: "AlienMAC.selfcheck.b")!
+defaultsA.removePersistentDomain(forName: "AlienMAC.selfcheck.a")
+defaultsB.removePersistentDomain(forName: "AlienMAC.selfcheck.b")
+let sw = PeripheralLastColor.Store(defaults: defaultsA)
+sw.remember(.init(r: 1, g: 2, b: 3, brightness: 100), vid: 0x04CA, pid: 0x00A5)
+let reread = PeripheralLastColor.Store(defaults: defaultsA)
+check(reread.entry(vid: 0x04CA, pid: 0x00A5) == .init(r: 1, g: 2, b: 3, brightness: 100), "颜色跨启动持久化")
+check(PeripheralLastColor.Store(defaults: defaultsB).entry(vid: 0x04CA, pid: 0x00A5) == nil, "不同偏好库不串号")
+
 print("")
 print(failed == 0 ? "ALL \(passed) PASS" : "\(failed) FAILED / \(passed) PASS")
 exit(failed == 0 ? 0 : 1)
