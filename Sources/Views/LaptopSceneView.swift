@@ -13,6 +13,7 @@ import SpriteKit
 import AppKit
 import QuartzCore
 import CoreImage
+import simd
 
 // MARK: - 视角
 
@@ -556,6 +557,7 @@ final class LaptopSceneNSView: SCNView {
         scene.rootNode.addChildNode(root)
 
         buildContactShadow(root)
+        buildMouse(root)
         buildChassis(root)
         buildKeyboard(root)
         buildZones(root)
@@ -619,6 +621,23 @@ final class LaptopSceneNSView: SCNView {
         node.categoryBitMask = 2
         node.renderingOrder = -10
         root.addChildNode(node)
+    }
+
+    // MARK: - 外设模型：AW558 鼠标（官方 130 × 93 × 40 mm）
+
+    private var mouseNode: SCNNode?
+    private var mouseGlowMaterials: [SCNMaterial] = []
+    private let mouseBaseY: CGFloat = -1.36
+    private var cameraLookX: CGFloat = 0
+
+
+    private func buildMouse(_ root: SCNNode) {
+        let rig = AW558Mouse.build()
+        rig.node.position = SCNVector3(27.4, mouseBaseY, 6.2)
+        rig.node.eulerAngles = SCNVector3(0, -0.20, 0)
+        root.addChildNode(rig.node)
+        mouseNode = rig.node
+        mouseGlowMaterials = rig.glow
     }
 
     // MARK: 机身
@@ -2098,12 +2117,12 @@ final class LaptopSceneNSView: SCNView {
         let r = baseRadius * zoomScale
         let cosPhi = cos(phi)
         let position = SCNVector3(
-            r * cosPhi * sin(theta),
+            cameraLookX + r * cosPhi * sin(theta),
             targetY + r * sin(phi),
             r * cosPhi * cos(theta)
         )
         cameraNode.position = position
-        cameraNode.look(at: SCNVector3(0, targetY, 0), up: SCNVector3(0, 1, 0),
+        cameraNode.look(at: SCNVector3(cameraLookX, targetY, 0), up: SCNVector3(0, 1, 0),
                         localFront: SCNVector3(0, 0, -1))
     }
 
@@ -2112,8 +2131,10 @@ final class LaptopSceneNSView: SCNView {
         guard cameraReady, bounds.width > 10, bounds.height > 10 else { return }
         let fov = CGFloat((cameraNode.camera?.fieldOfView ?? 30) * .pi / 180)
         let aspect = bounds.width / bounds.height
-        let needH: CGFloat = 38
-        let needW: CGFloat = 44
+        let showMouse = !isExploded
+        cameraLookX = showMouse ? 6.0 : 0
+        let needH: CGFloat = showMouse ? 40 : 38
+        let needW: CGFloat = showMouse ? 61 : 44
         let rH = (needW / 2) / tan(fov / 2)
         let rV = ((needH * aspect) / 2) / tan(fov / 2)
         baseRadius = max(rV, rH) * 1.04
@@ -2349,6 +2370,8 @@ final class LaptopSceneNSView: SCNView {
         }
 
         SCNTransaction.commit()
+        mouseNode?.isHidden = value
+        cameraLookX = value ? 0 : 6.0
         updateCamera()
 
         if !value, lidIsOpen != lidBeforeExplode {
@@ -2470,6 +2493,17 @@ final class LaptopSceneNSView: SCNView {
                 mat.emission.contents = seamColor
                 mat.emission.intensity = (pick.selected ? 0.9 : 0.35) * pick.alpha
                 mat.diffuse.contents = seamColor
+            }
+        }
+
+        // 鼠标 AlienFX 灯条：跟随触控板灯色，轻微呼吸
+        if !mouseGlowMaterials.isEmpty {
+            let base = NSColor(vm.zoneColors[.touchpad] ?? Color(red: 0.15, green: 0.9, blue: 1)).usingColorSpace(.sRGB) ?? .cyan
+            let breathe = 0.78 + 0.22 * CGFloat((sin(time * 1.2) + 1) / 2)
+            let intensity = vm.isLightsOff ? 0 : CGFloat(vm.brightness / 100.0) * breathe
+            for m in mouseGlowMaterials {
+                m.emission.contents = base
+                m.emission.intensity = intensity * 1.6
             }
         }
 
