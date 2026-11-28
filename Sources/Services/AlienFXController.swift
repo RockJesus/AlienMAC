@@ -18,6 +18,9 @@ final class AlienFXController: ObservableObject {
     @Published private(set) var isConnected: Bool = false
     @Published var logMessages: [String] = []
 
+    /// 控制器固件版本（GET_VERSION 读回，读不到就是 nil）
+    @Published private(set) var firmwareVersion: String?
+
     /// 全局亮度 0-100
     @Published var brightness: Int = 100
 
@@ -65,6 +68,12 @@ final class AlienFXController: ObservableObject {
             }
         }
 
+        hid.firmwareCallback = { [weak self] version in
+            DispatchQueue.main.async {
+                self?.firmwareVersion = version
+            }
+        }
+
         hid.deviceInfoCallback = { [weak self] info in
             DispatchQueue.main.async {
                 self?.deviceInfo = info
@@ -75,6 +84,7 @@ final class AlienFXController: ObservableObject {
         manualModelID = UserDefaults.standard.string(forKey: Self.manualKey)
         hid.manualModelID = manualModelID
         isConnected = hid.isConnected
+        firmwareVersion = hid.firmwareVersion
     }
 
     // MARK: - 机型识别

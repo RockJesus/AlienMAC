@@ -125,6 +125,43 @@ check(rolling.count == 5, "回执只留最近 5 条")
 check(rolling.first == "l3" && rolling.last == "l7", "回执丢掉最旧的、保留最新的")
 check(ReceiptLog.text(["a", "b"]) == "a\nb", "复制按钮按行拼接")
 
+// MARK: - 控制器状态码与就绪策略（v2.8.3）
+
+check(FXDeviceStatus.describe(0x10).contains("Ready"), "0x10 解释为 Ready")
+check(FXDeviceStatus.describe(0xE5).contains("未知"), "码表外的字节标未知")
+check(FXDeviceStatus.busy.isRetryable && FXDeviceStatus.waitingForPowerState.isRetryable, "Busy / 等电源状态可重试")
+check(FXDeviceStatus.unsupportedCommand.isTerminal && FXDeviceStatus.error.isTerminal, "不支持命令 / 报错算终态")
+check(FXDeviceStatus.ready.advice.contains("就绪"), "Ready 有中文说明")
+
+check(FXReadyPolicy.decide(raw: 0x10, elapsed: 0) == .ready, "0x10 直接放行")
+check(FXReadyPolicy.decide(raw: 0x11, elapsed: 0.1) == .wait, "Busy 继续等")
+check(FXReadyPolicy.decide(raw: 0xF0, elapsed: 0.1) == .wait, "等电源状态继续等")
+if case let .proceed(note) = FXReadyPolicy.decide(raw: 0x11, elapsed: FXReadyPolicy.timeout) {
+    check(note.contains("Busy"), "超时后说明停在哪个状态")
+} else {
+    check(false, "超时后应转为 proceed")
+}
+if case let .proceed(note) = FXReadyPolicy.decide(raw: 0x12, elapsed: 0.1) {
+    check(note.contains("UnsupportedCommand"), "不支持命令别白等两秒")
+} else {
+    check(false, "0x12 应立即转为 proceed")
+}
+if case let .proceed(note) = FXReadyPolicy.decide(raw: nil, elapsed: 0.1) {
+    check(note.contains("读回不可用"), "读不到就退回定时等待")
+} else {
+    check(false, "nil 应转为 proceed")
+}
+check(FXReadyPolicy.decide(raw: 0, elapsed: 0.1) != .ready, "0x00 当作没读到，不当 Ready")
+check(FXReadyPolicy.readySummary(waited: 0) == "控制器就绪", "0 ms 不多写")
+check(FXReadyPolicy.readySummary(waited: 0.35).contains("350 ms"), "等过 50 ms 才带耗时")
+
+check(FXFirmwareVersion.decode([0x33, 0x2E, 0x30, 0x2E, 0x30, 0, 0, 0]) == "3.0.0", "固件串 3.0.0 解出来")
+check(FXFirmwareVersion.decode([0x76, 0x33, 0x2E, 0x30, 0x2E, 0x30, 0x30, 0x00]) == "v3.0.00", "带 v 前缀也认")
+check(FXFirmwareVersion.decode([0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]) == nil, "非 ASCII 垃圾返回 nil")
+check(FXFirmwareVersion.decode([0x76, 0, 0, 0, 0, 0, 0, 0]) == nil, "没有数字不算版本串")
+check(FXFirmwareVersion.decode([0x33, 0x30, 0x30, 0x30, 0x30, 0x30, 0x30, 0x30]) == "30000000",
+      "版本串最多读 8 字节")
+
 print("")
 print(failed == 0 ? "ALL \(passed) PASS" : "\(failed) FAILED / \(passed) PASS")
 exit(failed == 0 ? 0 : 1)

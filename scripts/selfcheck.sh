@@ -21,6 +21,7 @@ swiftc -O \
     -framework IOKit \
     Sources/Services/PeripheralLightSender.swift \
     Sources/Services/ChannelMemory.swift \
+    Sources/Services/FXDeviceStatus.swift \
     Sources/Services/MouseCyclePlan.swift \
     Sources/Services/FXMouseCodec.swift \
     Tools/selfcheck/main.swift \

@@ -53,6 +53,17 @@ final class AlienFXHIDManager {
         didSet { reidentify() }
     }
 
+    /// 控制器固件版本（GET_VERSION 读回；读不到保持 nil，不编假值）
+    private(set) var firmwareVersion: String? {
+        didSet { firmwareCallback?(firmwareVersion) }
+    }
+
+    /// 固件版本变化回调
+    var firmwareCallback: ((String?) -> Void)?
+
+    /// 状态读回失败一次后就别再每帧重试，退回定时等待
+    private var statusReadbackBroken = false
+
     // MARK: - 私有属性
 
     private var manager: IOHIDManager?
@@ -162,6 +173,11 @@ final class AlienFXHIDManager {
         } else {
             log("未附带设备就绪序列（awcc-device-init.json 缺失），按普通模式连接")
         }
+
+        // 握手之后读一次固件版本：以后"灯不对"第一句就能核对版本
+        sendQueue.async { [weak self] in
+            self?.probeFirmwareVersion()
+        }
     }
 
     /// 按 MaxOutputReportSize + VID 判定协议族（规则来自 FXProtocolCatalog.detect）
@@ -199,6 +215,8 @@ final class AlienFXHIDManager {
     private func handleDeviceRemoved() {
         device = nil
         deviceInfo = nil
+        firmwareVersion = nil
+        statusReadbackBroken = false
         isConnected = false
         inTransaction = false
         log("Device disconnected")
@@ -219,7 +237,7 @@ final class AlienFXHIDManager {
     /// 发送 HID Output Report（同步，在调用线程执行）
     /// APIv3 报告总长 12 字节：[ReportID] + [11 字节数据]
     @discardableResult
-    private func sendRaw(data: [UInt8]) -> Bool {
+    private func sendRaw(data: [UInt8], logTX: Bool = true) -> Bool {
         guard isConnected, let device = device else {
             log("Send failed: no device connected")
             return false
@@ -251,8 +269,90 @@ final class AlienFXHIDManager {
             return false
         }
 
-        log("TX: \(report.map { String(format: "%02X", $0) }.joined(separator: " "))")
+        if logTX {
+            log("TX: \(report.map { String(format: "%02X", $0) }.joined(separator: " "))")
+        }
         return true
+    }
+
+    // MARK: - 状态与固件读回（v2.8.3）
+
+    /// 读一次 12 字节 input report（首字节是状态码，或 GET_VERSION 的版本串）
+    private func readInputReport(reportID: Int = Int(AlienFXDeviceID.reportID)) -> [UInt8]? {
+        guard isConnected, let device = device else { return nil }
+        var buf = [UInt8](repeating: 0, count: AlienFXDeviceID.reportLength)
+        var len = buf.count
+        let rc = buf.withUnsafeMutableBufferPointer { ptr -> IOReturn in
+            guard let base = ptr.baseAddress else { return kIOReturnError }
+            return IOHIDDeviceGetReport(device, kIOHIDReportTypeInput, CFIndex(reportID), base, &len)
+        }
+        guard rc == kIOReturnSuccess, len >= 1 else {
+            if !statusReadbackBroken {
+                statusReadbackBroken = true
+                log("状态读回不可用（\(IOReturnText.line(rc))），后续退回定时等待")
+            }
+            return nil
+        }
+        return buf
+    }
+
+    /// 发一次 GET_STATUS 并读回状态码；nil = 读不到（0x00 也按读不到处理）
+    func readDeviceStatus() -> UInt8? {
+        guard isConnected, !statusReadbackBroken else { return nil }
+        // 轮询用的查询不写 TX 日志：等 2 秒最多上百次，会把日志刷满
+        _ = sendRaw(data: AWCCWire.statusQuery, logTX: false)
+        Thread.sleep(forTimeInterval: 0.01)
+        guard let buf = readInputReport(), buf[0] != 0 else { return nil }
+        return buf[0]
+    }
+
+    /// 轮询到 Ready（最多 FXReadyPolicy.timeout）。返回 .proceed 时调用方按定时等待继续，
+    /// 也就是说这一层只增加信息，永远不会把下发本身挡在门外。
+    @discardableResult
+    func waitForReady() -> FXReadyDecision {
+        guard isConnected else { return .proceed("未连接，跳过状态轮询") }
+        if statusReadbackBroken { return .proceed("状态读回不可用，按定时等待继续") }
+
+        let began = CFAbsoluteTimeGetCurrent()
+        var last: UInt8?
+        while true {
+            let elapsed = CFAbsoluteTimeGetCurrent() - began
+            let raw = readDeviceStatus()
+            last = raw ?? last
+            switch FXReadyPolicy.decide(raw: raw, elapsed: elapsed) {
+            case .ready:
+                if elapsed > 0.05 { log(FXReadyPolicy.readySummary(waited: elapsed)) }
+                return .ready
+            case .wait:
+                Thread.sleep(forTimeInterval: FXReadyPolicy.interval)
+                continue
+            case .proceed(let note):
+                let tail = last.map { "（最后一次读到 \(FXDeviceStatus.describe($0))）" } ?? ""
+                log(note + tail)
+                return .proceed(note)
+            }
+        }
+    }
+
+    /// 读固件版本（GET_VERSION，命令 0x0B）：成功就记下来并写日志，读不到保持 nil
+    @discardableResult
+    func probeFirmwareVersion() -> String? {
+        guard isConnected else { return nil }
+        _ = sendRaw(data: [0x0B, 0x00], logTX: false)
+        Thread.sleep(forTimeInterval: 0.02)
+        guard let buf = readInputReport() else {
+            log("固件版本读回失败（状态通道不可用）")
+            return nil
+        }
+        // 文档说前 8 字节是版本串；真机上有的固件把版本串放在 report ID 之后，两种都试
+        guard let version = FXFirmwareVersion.decode(buf) ?? FXFirmwareVersion.decode(Array(buf.dropFirst())) else {
+            let head = buf.prefix(8).map { String(format: "%02X", $0) }.joined(separator: " ")
+            log("固件版本读回内容不像版本串：\(head)")
+            return nil
+        }
+        firmwareVersion = version
+        log("控制器固件 \(version)")
+        return version
     }
 
     /// 在串行队列中发送命令（带防崩溃延时）
@@ -416,8 +516,10 @@ final class AlienFXHIDManager {
     private func openWireSession(_ dataID: UInt8 = AWCCWire.realtimeDataID) -> Bool {
         var ok = true
         if !sendRaw(data: AWCCWire.reset) { ok = false }
-        Thread.sleep(forTimeInterval: 0.08)
-        _ = sendRaw(data: AWCCWire.statusQuery)
+        // v2.8.3：按 GET_STATUS 码表轮询到 Ready（最多 2 s）；读不通就退回原来的 80 ms 定时等待
+        if case .proceed = waitForReady() {
+            Thread.sleep(forTimeInterval: 0.08)
+        }
         if !sendRaw(data: AWCCWire.writeStart(dataID)) { ok = false }
         Thread.sleep(forTimeInterval: 0.02)
         inTransaction = true
@@ -452,8 +554,10 @@ final class AlienFXHIDManager {
             let ok = self.sendRaw(data: AWCCWire.reset)
             if ok {
                 self.inTransaction = true
-                // 等待设备就绪（alienfx-tools 中 WaitForReady 最多等 100ms）
-                Thread.sleep(forTimeInterval: 0.08)
+                // v2.8.3：先按状态码等 Ready；读不通时退回原来的定时等待
+                if case .proceed = self.waitForReady() {
+                    Thread.sleep(forTimeInterval: 0.08)
+                }
             }
             DispatchQueue.main.async {
                 completion?(ok)
