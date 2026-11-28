@@ -36,18 +36,15 @@ struct AWCCModelLibraryView: View {
     }
 
     private var selected: AWCCModelInfo? {
-        if let selectedID, let model = AWCCCatalogStore.shared.model(id: selectedID) { return model }
-        return models.first
+        guard let selectedID else { return nil }
+        return AWCCCatalogStore.shared.model(id: selectedID)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
                 Text("机型库").font(.system(size: 17.5 * AppTheme.fontScale, weight: .semibold))
-                Text("AWCC 机型资源 · \(models.count) 个")
-                    .font(.system(size: 13 * AppTheme.fontScale))
-                    .foregroundStyle(.secondary)
-                Text(supportSummary)
+                Text("\(models.count) 个")
                     .font(.system(size: 12.5 * AppTheme.fontScale))
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -68,27 +65,39 @@ struct AWCCModelLibraryView: View {
                     .foregroundColor(.cyan)
                     FXProtocolReferenceView()
                 }
-            } else {
-            HStack(alignment: .top, spacing: 16) {
-                modelList
-                if let selected {
-                    detail(selected)
+            } else if let model = selected {
+                HStack(spacing: 8) {
+                    Button {
+                        selectedID = nil
+                    } label: {
+                        Label("机型列表", systemImage: "chevron.left")
+                            .font(.system(size: 11.5 * AppTheme.fontScale))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundColor(.cyan)
+                    Text("· \(model.name)")
+                        .font(.system(size: 12 * AppTheme.fontScale))
+                        .foregroundStyle(.secondary)
+                    Spacer()
                 }
+                detail(model)
+            } else {
+                Text(supportSummary)
+                    .font(.system(size: 11.5 * AppTheme.fontScale))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                modelList
+                Text(AWCCDeviceInit.shared.isEmpty
+                     ? "下发协议：02 08 01 → 颜色帧 → 02 08 01 → 02 04 00 → 02 09 00 → 02 05 00 · 就绪序列未附带"
+                     : "下发协议：02 08 01 → 颜色帧 → 02 08 01 → 02 04 00 → 02 09 00 → 02 05 00 · 就绪序列 \(AWCCDeviceInit.shared.count) 帧")
+                    .font(.system(size: 11.5 * AppTheme.fontScale))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("链号即 AWCC 的 ZoneID、掩码即 1 << LedID；17 R4 的 11 条与实抓报文逐条一致，其余机型按同一规则从官方资源推导，按「同协议 / 他协议 / 无通道」分级标注，不冒充可控制。")
+                    .font(.system(size: 11.5 * AppTheme.fontScale))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            }
-
-            HStack(spacing: 6) {
-                Text("下发协议：写会话 02 08 01 → 颜色帧 → 02 08 01 → 02 04 00 → 02 09 00 → 02 05 00")
-                Text(AWCCDeviceInit.shared.isEmpty ? "· 就绪序列未附带" : "· 就绪序列 \(AWCCDeviceInit.shared.count) 帧")
-                    .foregroundStyle(AWCCDeviceInit.shared.isEmpty ? Color.orange : Color.secondary)
-            }
-            .font(.system(size: 12 * AppTheme.fontScale))
-            .foregroundStyle(.secondary)
-
-            Text("链号即 AWCC 的 ZoneID、掩码即 1 << LedID；17 R4 的 11 条与实抓报文逐条一致，其余机型按同一规则从官方资源推导，按「同协议 / 他协议 / 无通道」分级标注，不冒充可控制。")
-                .font(.system(size: 12.5 * AppTheme.fontScale))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -128,7 +137,7 @@ struct AWCCModelLibraryView: View {
                 }
             }
         }
-        .frame(width: 250)
+        .frame(maxWidth: .infinity)
     }
 
     // MARK: - 机型详情
@@ -221,28 +230,29 @@ struct AWCCModelLibraryView: View {
     private func zoneTable(_ model: AWCCModelInfo) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 0) {
-                cell("区域", width: 42, header: true)
-                cell("灯区", width: 120, header: true)
-                cell("chain", width: 50, header: true)
-                cell("掩码", width: 90, header: true)
-                cell("官方组名", width: 160, header: true)
+                cell("区域", width: 30, header: true)
+                cell("灯区", width: 88, header: true)
+                cell("chain", width: 40, header: true)
+                cell("掩码", width: 78, header: true)
+                cell("官方组名", width: 140, header: true)
                 Spacer()
             }
             .padding(.vertical, 5)
 
             ForEach(model.zoneRows) { row in
                 HStack(spacing: 0) {
-                    cell("\(row.zoneID)", width: 42)
-                    cell(row.name, width: 120)
-                    cell(row.groupHex, width: 50, mono: true)
-                    cell(row.maskHex, width: 90, mono: true)
-                    cell(row.officialName, width: 160)
+                    cell("\(row.zoneID)", width: 30)
+                    cell(row.name, width: 88)
+                    cell(row.groupHex, width: 40, mono: true)
+                    cell(row.maskHex, width: 78, mono: true)
+                    cell(row.officialName, width: 140)
                     if row.zoneID == 1 {
                         Text("电源壳 · 只看电源状态")
                             .font(.system(size: 11 * AppTheme.fontScale))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
-                            .frame(width: 150, alignment: .leading)
+                            .minimumScaleFactor(0.8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     Spacer()
                 }

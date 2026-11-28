@@ -34,7 +34,7 @@ struct MobileAccessView: View {
                 statusPill
             }
 
-            HStack(alignment: .top, spacing: 18) {
+            HStack(alignment: .top, spacing: 14) {
                 qrBox
 
                 VStack(alignment: .leading, spacing: 10) {
@@ -93,7 +93,7 @@ struct MobileAccessView: View {
                     .keyboardShortcut(.defaultAction)
             }
         }
-        .padding(22)
+        .padding(16)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .background(
             ZStack {
@@ -160,7 +160,7 @@ struct MobileAccessView: View {
         ZStack {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .fill(Color.white)
-                .frame(width: 208, height: 208)
+                .frame(width: 186, height: 186)
             // 开了 80 端口通道就编码「纯域名」；没开时仍用 IP，保证一扫就开
             let qrText = port80.enabled ? bridge.address : (bridge.ipAddress.isEmpty ? bridge.address : bridge.ipAddress)
             if let image = WebBridge.qrImage(qrText, size: 188),
@@ -168,7 +168,7 @@ struct MobileAccessView: View {
                 Image(nsImage: image)
                     .interpolation(.none)
                     .resizable()
-                    .frame(width: 188, height: 188)
+                    .frame(width: 168, height: 168)
             } else {
                 ProgressView()
             }

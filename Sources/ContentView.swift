@@ -420,14 +420,7 @@ struct ContentView: View {
             sidebarContent
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
-        .frame(width: {
-            switch page {
-            case .light: return AppTheme.panelWidth
-            case .keys: return 620
-            case .models, .debug: return 1000
-            default: return 760
-            }
-        }())
+        .frame(width: 620)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 22, style: .continuous)
@@ -2215,30 +2208,43 @@ struct ContentView: View {
                 if viewModel.manualTestIndex >= 0,
                    LightZone.orderedHardware.indices.contains(viewModel.manualTestIndex) {
                     Text("手动 \(viewModel.manualTestIndex + 1)/\(LightZone.orderedHardware.count) \(LightZone.orderedHardware[viewModel.manualTestIndex].displayName)")
-                        .font(.system(size: 11.5, weight: .medium))
+                        .font(.system(size: 11 * AppTheme.fontScale, weight: .medium))
                         .foregroundColor(.green)
+                        .lineLimit(1)
                 }
                 Spacer(minLength: 8)
-                Button(viewModel.isTestingZones ? "停止测试" : "逐灯测试") {
-                    viewModel.isTestingZones ? viewModel.stopZoneTest() : viewModel.startZoneTest()
-                }
-                .tint(viewModel.isTestingZones ? .red : .orange)
-                Button("上一个灯区") { viewModel.manualPreviousZone() }
-                .tint(.orange)
-                .help("点一次亮上一个灯区，到第一个后从最后一个继续往前")
-                Button("下一个灯区") { viewModel.manualNextZone() }
-                .tint(.orange)
-                .help("点一次亮下一个灯区，跑完一圈从头开始")
-                if viewModel.manualTestIndex >= 0 {
-                    Button("恢复配色") { viewModel.endManualZoneTest() }
-                        .tint(.blue)
-                }
-                Button("重新扫描") { viewModel.rescan() }
-                Button("重置控制器") { viewModel.resetController() }
-                Button("清空日志") { viewModel.controller.clearLog() }
                 Button("关闭") { page = .light; showDebug = false }.keyboardShortcut(.cancelAction)
             }
-            .padding(18)
+            .padding(.horizontal, 18)
+            .padding(.top, 16)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    Button(viewModel.isTestingZones ? "停止测试" : "逐灯测试") {
+                        viewModel.isTestingZones ? viewModel.stopZoneTest() : viewModel.startZoneTest()
+                    }
+                    .tint(viewModel.isTestingZones ? .red : .orange)
+                    .controlSize(.small)
+                    Button("上一个灯区") { viewModel.manualPreviousZone() }
+                        .tint(.orange)
+                        .controlSize(.small)
+                        .help("点一次亮上一个灯区，到第一个后从最后一个继续往前")
+                    Button("下一个灯区") { viewModel.manualNextZone() }
+                        .tint(.orange)
+                        .controlSize(.small)
+                        .help("点一次亮下一个灯区，跑完一圈从头开始")
+                    if viewModel.manualTestIndex >= 0 {
+                        Button("恢复配色") { viewModel.endManualZoneTest() }
+                            .tint(.blue)
+                            .controlSize(.small)
+                    }
+                    Button("重新扫描") { viewModel.rescan() }.controlSize(.small)
+                    Button("重置控制器") { viewModel.resetController() }.controlSize(.small)
+                    Button("清空日志") { viewModel.controller.clearLog() }.controlSize(.small)
+                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 10)
+            }
 
             Divider()
 
@@ -2261,16 +2267,22 @@ struct ContentView: View {
 
             Divider()
 
-            HStack(spacing: 24) {
-                InfoRow(label: "VID / PID", value: viewModel.controller.deviceInfo.map { "0x\(String(format: "%04X", $0.vendorID)) / 0x\(String(format: "%04X", $0.productID))" } ?? "—")
-                InfoRow(label: "协议", value: viewModel.controller.deviceInfo?.proto.rawValue ?? "—")
-                InfoRow(label: "固件", value: viewModel.controller.firmwareVersion ?? "—")
-                InfoRow(label: "板载型号", value: viewModel.controller.boardModelCode ?? "—")
-                InfoRow(label: "连接", value: viewModel.isConnected ? "已连接" : "未连接")
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
+                GridRow {
+                    InfoRow(label: "VID / PID", value: viewModel.controller.deviceInfo.map { "0x\(String(format: "%04X", $0.vendorID)) / 0x\(String(format: "%04X", $0.productID))" } ?? "—")
+                    InfoRow(label: "协议", value: viewModel.controller.deviceInfo?.proto.rawValue ?? "—")
+                }
+                GridRow {
+                    InfoRow(label: "固件", value: viewModel.controller.firmwareVersion ?? "—")
+                    InfoRow(label: "板载型号", value: viewModel.controller.boardModelCode ?? "—")
+                }
+                GridRow {
+                    InfoRow(label: "连接", value: viewModel.isConnected ? "已连接" : "未连接")
+                }
             }
             .padding(14)
         }
-        .frame(width: 1000, height: 620)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     // MARK: - 保存预设弹窗
