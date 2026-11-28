@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "source": "AlienMAC 真机验收记录（iMac + AW558）",
+  "profiles": [
+    {
+      "vid": "0x04CA",
+      "pid": "0x00A5",
+      "shortName": "AW558",
+      "name": "Alienware Advanced Gaming Mouse AW558",
+      "channel": "000C/01",
+      "payloadLength": 64,
+      "reportID": 0,
+      "verifiedSingleColor": true,
+      "verifiedReset": false,
+      "note": "iMac 实测：消费控制接口 000C/01，64B output，reportID 0；亮度按 RGB 等比缩放，无独立亮度字节"
+    }
+  ]
+}

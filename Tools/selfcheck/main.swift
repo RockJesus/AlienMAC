@@ -218,6 +218,23 @@ check(PeripheralKnownGood.all.count == 1, "已验证档案目前只有 AW558 一
 check(PeripheralKnownGood.profile(vid: 0x04CA, pid: 0x00A5)?.channel == "000C/01", "AW558 固化通道 000C/01")
 check(PeripheralKnownGood.profile(vid: 0x04CA, pid: 0x00A5)?.reportID == 0, "AW558 reportID 0")
 check(PeripheralKnownGood.hasVerifiedSingleColor(vid: 0x04CA, pid: 0x00A5), "单色路径已验收")
+check(PeripheralKnownGood.parseHex("0x04CA") == 0x04CA, "十六进制 VID 解析")
+check(PeripheralKnownGood.parseHex("00A5") == 0x00A5, "无前缀十六进制解析")
+check(PeripheralKnownGood.parseHex("zz") == nil, "非法十六进制返回 nil")
+let goodJSON = """
+{"schema":1,"profiles":[{"vid":"0x04CA","pid":"0x00A5","shortName":"AW558","name":"AW558","channel":"000C/01","payloadLength":64,"reportID":0,"verifiedSingleColor":true,"verifiedReset":false,"note":"test"}]}
+"""
+let decodedProfiles = PeripheralKnownGood.decode(data: Data(goodJSON.utf8))
+check(decodedProfiles?.count == 1, "档案 JSON 解析")
+check(decodedProfiles?.first?.channel == "000C/01", "JSON 里的通道")
+check(PeripheralKnownGood.decode(data: Data("{bad".utf8)) == nil, "坏 JSON 返回 nil 不崩")
+check(PeripheralOccupancy.conflicts(in: ["Alienware Command Center", "Safari"]) == ["Alienware Command Center"], "识别 AWCC 占用")
+check(PeripheralOccupancy.conflicts(in: ["openrgb", "OpenRGB"]) == ["OpenRGB"], "同款只报一次")
+check(PeripheralOccupancy.conflicts(in: ["Finder", "Safari"]).isEmpty, "无关应用不误报")
+let dimFrame = FXMouseCodec.singleColor(r: 0, g: 210, b: 255, brightness: 50)
+check(dimFrame.count == 64, "鼠标帧固定 64 字节")
+check(Array(dimFrame[1...3]) == [0x5A, 0x03, 0x01], "单色帧头")
+check(Array(dimFrame[4...6]) == [0x00, 0x69, 0x80], "亮度 50% 按 RGB 等比缩放")
 check(PeripheralKnownGood.profile(vid: 0x04CA, pid: 0x00A5)?.verifiedReset == false, "恢复默认仍是实验项")
 check(PeripheralKnownGood.profile(vid: 0x04CA, pid: 0x00A6) == nil, "同族未登记 PID 不冒充已验证")
 

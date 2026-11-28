@@ -42,6 +42,7 @@ struct PeripheralPanel: View {
     @AppStorage("peripheralCycleInterval") private var cycleInterval: Double = 2.5
     @AppStorage("peripheralCycleRounds") private var cycleRounds: Int = 1
     @AppStorage(PeripheralMouseRestore.autoKey) private var mouseAutoRestore: Bool = true
+    @AppStorage("peripheralMouseBrightness") private var mouseBrightness: Double = 100
     @State private var mousePickColor: Color = Color(.sRGB, red: 0, green: 0.82, blue: 1, opacity: 1)
 
     var body: some View {
@@ -255,6 +256,22 @@ struct PeripheralPanel: View {
                                 .background(Color.cyan.opacity(0.16), in: Capsule())
                                 .foregroundColor(.cyan)
                                 .help("按下面选的序列与间隔逐发试写，肉眼一次看完就知道通道通不通")
+                        }
+                        HStack(spacing: 8) {
+                            Text("亮度")
+                                .font(.system(size: 10 * AppTheme.fontScale))
+                                .foregroundColor(.secondary)
+                            Slider(value: $mouseBrightness, in: 20...100, step: 5)
+                                .frame(width: 120)
+                            Text("\(Int(mouseBrightness))%")
+                                .font(.system(size: 10 * AppTheme.fontScale, design: .monospaced))
+                                .foregroundColor(Color.cyan.opacity(0.8))
+                        }
+                        if let hint = PeripheralOccupancy.hint(for: NSWorkspaceProcessNames.all) {
+                            Text(hint)
+                                .font(.system(size: 10 * AppTheme.fontScale))
+                                .foregroundColor(Color.orange.opacity(0.8))
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                         cycleSettingsRow
                         if let entry = memoryEntry(device) {
@@ -485,12 +502,13 @@ struct PeripheralPanel: View {
 
     private func sendMouseRGB(_ device: PeripheralDevice, r: Int, g: Int, b: Int,
                               label: String, remember: Bool = true) {
-        let frame = FXMouseCodec.singleColor(r: r, g: g, b: b)
+        let brightness = Int(mouseBrightness.rounded())
+        let frame = FXMouseCodec.singleColor(r: r, g: g, b: b, brightness: brightness)
         let outcome = PeripheralLightSender.send(payload: frame, vid: device.vendorID, pid: device.productID)
         let memoryNote = outcome.pinned ? "" : (outcome.fromMemory ? "（通道记忆命中）" : "")
-        record("\(label)\(outcome.message)\(memoryNote)", device: device)
+        record("\(label) · \(brightness)%\(outcome.message)\(memoryNote)", device: device)
         if outcome.ok, remember {
-            PeripheralMouseRestore.remember(r: r, g: g, b: b, brightness: 100,
+            PeripheralMouseRestore.remember(r: r, g: g, b: b, brightness: brightness,
                                             vid: device.vendorID, pid: device.productID)
         }
     }

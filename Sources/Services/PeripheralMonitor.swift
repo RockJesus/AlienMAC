@@ -278,3 +278,12 @@ final class PeripheralMonitor: ObservableObject {
         lastEventDate = nil
     }
 }
+
+/// 当前运行的应用名（用于「谁可能占用灯控」提示，不涉及任何权限）
+enum NSWorkspaceProcessNames {
+    static var all: [String] {
+        NSWorkspace.shared.runningApplications.compactMap { app in
+            app.localizedName ?? app.bundleIdentifier
+        }
+    }
+}
