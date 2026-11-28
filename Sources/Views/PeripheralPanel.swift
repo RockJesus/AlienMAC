@@ -189,6 +189,16 @@ struct PeripheralPanel: View {
                 Text("\(device.vidPid) · \(interfaceCount(device)) 个接口 · \(channelHint(device)) · \(device.transport)")
                     .font(.system(size: 11 * AppTheme.fontScale, design: .monospaced))
                     .foregroundColor(Color.secondary.opacity(0.7))
+                if let module = device.chassisModule {
+                    Text("AWCC 模块 \(module.summary)\(module.note.isEmpty ? "" : " · \(module.note)")")
+                        .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
+                        .foregroundColor(Color.cyan.opacity(0.75))
+                } else if let note = device.fallbackNote {
+                    Text(note)
+                        .font(.system(size: 10.5 * AppTheme.fontScale))
+                        .foregroundColor(Color.orange.opacity(0.85))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if let hit = device.catalogDevice {
                     Text("设备库 \(hit.model) · \(hit.category) · 灯区 \(device.ledCount) · 亮度刻度 \(hit.brightnessScale)")
                         .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
@@ -216,6 +226,11 @@ struct PeripheralPanel: View {
                                 .background(Color.cyan.opacity(0.16), in: Capsule())
                                 .foregroundColor(.cyan)
                                 .help("按下面选的序列与间隔逐发试写，肉眼一次看完就知道通道通不通")
+                            Button("试发机身帧") { sendChassisFrame(device) }
+                                .buttonStyle(.plain)
+                                .font(.system(size: 10.5 * AppTheme.fontScale))
+                                .foregroundColor(.orange.opacity(0.85))
+                                .help("另一种可能：这个接口吃的是机身 12 字节 SETCOLOR，不是鼠标协议。只发一帧，不写存档")
                         }
                         cycleSettingsRow
                         if let entry = memoryEntry(device) {
@@ -241,6 +256,13 @@ struct PeripheralPanel: View {
                     }
                 } else if !device.isBuiltIn {
                     HStack(spacing: 6) {
+                        Button("试发机身帧") { sendChassisFrame(device) }
+                            .buttonStyle(.plain)
+                            .font(.system(size: 10.5 * AppTheme.fontScale))
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(Color.orange.opacity(0.16), in: Capsule())
+                            .foregroundColor(.orange)
+                            .help("按机身的 12 字节 SETCOLOR 帧（report 2）往外设 if#2 试发一帧：只用来判断这个接口吃不吃机身协议，不写任何存档")
                         Button("HID 通道探测") { probeChannels(device) }
                             .buttonStyle(.plain)
                             .font(.system(size: 10.5 * AppTheme.fontScale))
@@ -290,6 +312,9 @@ struct PeripheralPanel: View {
 
     /// 灯控实际会落到哪个接口（照 LightChannelPlan 的打分给出提示）
     private func channelHint(_ device: PeripheralDevice) -> String {
+        if AlienChassisPIDs.isPeripheral(pid: device.productID) {
+            return "灯效 if#2 / 存档 if#3"
+        }
         guard PeripheralLightingMap.protocol(for: device) == .mouse5A else {
             return "输入报文 \(device.maxInputReportSize) B"
         }
@@ -435,6 +460,16 @@ struct PeripheralPanel: View {
     /// 只读探测：不写字节，只看哪些接口放行（键盘/显示器比对帧之前先做这步）
     private func probeChannels(_ device: PeripheralDevice) {
         record("探测 \(device.product)：\(PeripheralLightSender.probe(vid: device.vendorID, pid: device.productID))",
+               device: device)
+    }
+
+    /// 按机身 12 字节协议试发一帧（外设 if#2 实验路径，只发不存）
+    private func sendChassisFrame(_ device: PeripheralDevice) {
+        let frame = PeripheralChassisFrame.setColor()
+        let outcome = PeripheralLightSender.sendChassisFrame(vid: device.vendorID, pid: device.productID,
+                                                             frame: frame)
+        record("机身帧试发 \(PeripheralChassisFrame.hex(frame)) → \(outcome.message)"
+               + (outcome.tried.count > 1 ? " · 试过 \(outcome.tried.joined(separator: " / "))" : ""),
                device: device)
     }
 

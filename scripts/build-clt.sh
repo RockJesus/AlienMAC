@@ -60,7 +60,7 @@ codesign --force --sign - "$APP"
 codesign --verify "$APP"
 
 if [ "${1:-}" = "--no-dmg" ]; then
-    echo "完成：$APP（$(du -sh "$APP" | cut -f1)）"
+    echo "完成：${APP}（$(du -sh "$APP" | cut -f1)）"
     exit 0
 fi
 

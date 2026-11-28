@@ -19,6 +19,9 @@ trap 'rm -rf "$OUT"' EXIT
 swiftc -O \
     -target "x86_64-apple-macos13.0" \
     -framework IOKit \
+    Sources/Models/AlienwareModels.swift \
+    Sources/Models/AlienChassisPIDs.swift \
+    Sources/Models/AWCCModelCodes.swift \
     Sources/Services/PeripheralLightSender.swift \
     Sources/Services/ChannelMemory.swift \
     Sources/Services/FXDeviceStatus.swift \

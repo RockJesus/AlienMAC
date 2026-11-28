@@ -2102,6 +2102,7 @@ struct ContentView: View {
                 InfoRow(label: "VID / PID", value: viewModel.controller.deviceInfo.map { "0x\(String(format: "%04X", $0.vendorID)) / 0x\(String(format: "%04X", $0.productID))" } ?? "—")
                 InfoRow(label: "协议", value: viewModel.controller.deviceInfo?.proto.rawValue ?? "—")
                 InfoRow(label: "固件", value: viewModel.controller.firmwareVersion ?? "—")
+                InfoRow(label: "板载型号", value: viewModel.controller.boardModelCode ?? "—")
                 InfoRow(label: "连接", value: viewModel.isConnected ? "已连接" : "未连接")
             }
             .padding(14)

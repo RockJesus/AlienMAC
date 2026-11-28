@@ -229,4 +229,23 @@ enum AlienwareCatalog {
                        protocol: .unknown, zones: nil, zonesVerified: false,
                        productTokens: [])
     }
+
+    /// 机身在 AWCC PID 表里、但产品名对不上任何机型的兜底条目。
+    /// 例：17 R4 之外的 0x0520 / 0x0529，至少能认出「这是机身控制器、走 12 字节族」，
+    /// 而不是当成未知设备丢进外设列表。
+    static func chassisFallback(productName: String, productID: UInt32,
+                                protocol proto: AlienFXProtocol) -> AlienwareModel? {
+        guard let module = AlienChassisPIDs.info(pid: Int(productID)),
+              module.kind == .chassis else { return nil }
+        let title = productName.isEmpty ? "Alienware 机身控制器" : productName
+        return AlienwareModel(id: "chassis-\(String(format: "%04x", module.pid))",
+                              name: "\(title)（PID \(module.pidText)）",
+                              shortName: module.pidText,
+                              category: "笔记本",
+                              generation: "AWCC 4.x \(module.transport.rawValue)",
+                              protocol: proto,
+                              zones: nil,
+                              zonesVerified: false,
+                              productTokens: [])
+    }
 }

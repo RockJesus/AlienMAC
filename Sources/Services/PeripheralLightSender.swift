@@ -96,6 +96,34 @@ enum IOReturnText {
     }
 }
 
+/// 外设「按机身协议试发」用的 12 字节帧
+///
+/// AWCC 4.x 的外设模块（PID 0x0515 鼠标 / 0x0516 键盘）灯效在 if#2，
+/// 而 if#2 上跑的到底是不是机身那套 12 字节链，官方没有文档。
+/// 这里按机身 v3 的帧形状组一帧 SETCOLOR，只用于“试一帧看灯变不变”，
+/// 不参与任何正常下发路径。
+enum PeripheralChassisFrame {
+    static let reportID = 2
+    static let length = 12
+
+    /// 02 | 03(SETCOLOR) | zone | maskH | maskM | maskL | R G B | 0 0 0
+    /// 第 1 字节就是 Report ID（IOHIDDeviceSetReport 同时也要传 reportID=2，与机身链路一致）
+    static func setColor(zone: UInt8 = 0x00,
+                         mask: UInt32 = 0x7CEF,
+                         r: UInt8 = 0x00,
+                         g: UInt8 = 0xA0,
+                         b: UInt8 = 0xFF) -> [UInt8] {
+        [UInt8(reportID), 0x03,
+         zone,
+         UInt8((mask >> 16) & 0xFF), UInt8((mask >> 8) & 0xFF), UInt8(mask & 0xFF),
+         r, g, b, 0x00, 0x00, 0x00]
+    }
+
+    static func hex(_ frame: [UInt8]) -> String {
+        frame.map { String(format: "%02X", $0) }.joined(separator: " ")
+    }
+}
+
 enum PeripheralLightSender {
     struct Outcome {
         /// 报文已写出（rc == success）；**不代表设备接收**
@@ -254,6 +282,14 @@ enum PeripheralLightSender {
             parts.append("\(channelText) in \(inputB) / out \(outputB) / feature \(featureB)：\(state)")
         }
         return parts.joined(separator: "；")
+    }
+
+    /// 按机身 12 字节协议试发一帧（外设 if#2 专用实验路径）
+    /// - Returns: 与普通下发同样的回执结构；成功只代表报文写出，不代表设备接收
+    static func sendChassisFrame(vid: Int, pid: Int, frame: [UInt8] = PeripheralChassisFrame.setColor()) -> Outcome {
+        send(payload: frame, vid: vid, pid: pid,
+             reportID: PeripheralChassisFrame.reportID,
+             reportType: kIOHIDReportTypeOutput)
     }
 
     /// 清掉某设备的通道记忆（用户手动重置时用）

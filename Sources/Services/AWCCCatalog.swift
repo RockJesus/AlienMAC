@@ -209,6 +209,21 @@ extension AWCCModelInfo {
             .sorted { $0.zoneID < $1.zoneID }
     }
 
+    /// 全部 LED 位的并集（就是报文里的 20 位掩码，17 R4 = 0x7CEF）
+    var combinedLedMask: UInt32 {
+        leds.reduce(UInt32(0)) { $0 | (UInt32(1) << UInt32($1.ledID)) }
+    }
+
+    /// 仅亮度位数量（17 R4 的宏键就是这种）
+    var brightnessOnlyCount: Int {
+        leds.filter { $0.brightnessOnly == true }.count
+    }
+
+    /// 固件型号短码（来自 AWCC Models.xml 的反查）
+    var firmwareCodes: [String] {
+        AWCCModelCodes.codes(forResource: id)
+    }
+
     /// 可下发颜色的灯区数（不含电源壳与仅亮度位）
     var addressableZoneCount: Int {
         zoneRows.filter { $0.mask != nil && !$0.brightnessOnly }.count

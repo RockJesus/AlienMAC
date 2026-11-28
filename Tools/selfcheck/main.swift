@@ -162,6 +162,56 @@ check(FXFirmwareVersion.decode([0x76, 0, 0, 0, 0, 0, 0, 0]) == nil, "没有数�
 check(FXFirmwareVersion.decode([0x33, 0x30, 0x30, 0x30, 0x30, 0x30, 0x30, 0x30]) == "30000000",
       "版本串最多读 8 字节")
 
+// MARK: - AWCC 4.x 机身 PID 族
+
+check(AlienChassisPIDs.all.count == 17, "PID 表收录 17 个模块")
+check(AlienChassisPIDs.isBuiltInLighting(vendorID: 0x187C, productID: 0x0530), "0x0530 是机身灯控")
+check(AlienChassisPIDs.isBuiltInLighting(vendorID: 0x187C, productID: 0x0520), "0x0520 也算机身灯控")
+check(!AlienChassisPIDs.isBuiltInLighting(vendorID: 0x187C, productID: 0x0515), "0x0515 鼠标不算机身")
+check(!AlienChassisPIDs.isBuiltInLighting(vendorID: 0x04CA, productID: 0x00A5), "AW558 不算机身")
+check(AlienChassisPIDs.isPeripheral(pid: 0x0515), "0x0515 归外设")
+check(AlienChassisPIDs.isPeripheral(pid: 0x0516), "0x0516 归外设")
+check(!AlienChassisPIDs.isPeripheral(pid: 0x0530), "0x0530 不归外设")
+check(AlienChassisPIDs.isChassisLighting(pid: 0x0530), "0x0530 是机身影控")
+check(!AlienChassisPIDs.isChassisLighting(pid: 0x0528), "0x0528 只是 IOBoard 通道")
+check(AlienChassisPIDs.info(pid: 0x0529)?.capabilities.contains(.brightness) == true, "0x0529 带亮度能力")
+check(AlienChassisPIDs.fallbackNote(vendorID: 0x187C, productID: 0x9999).contains("Generic"),
+      "未收录 Alienware PID 退回 Generic")
+check(AlienChassisPIDs.fallbackNote(vendorID: 0x0955, productID: 0x0001).contains("Graphics Amplifier"),
+      "NVIDIA VID 说明为 Graphics Amplifier")
+check(AlienwareCatalog.chassisFallback(productName: "Alienware", productID: 0x0520, protocol: .apiV3)?.id == "chassis-0520",
+      "机身兜底条目 id 带 PID")
+check(AlienwareCatalog.chassisFallback(productName: "Alienware", productID: 0x0520, protocol: .apiV3)?.protocol == .apiV3,
+      "机身兜底沿用报文长度判出的协议")
+check(AlienwareCatalog.chassisFallback(productName: "Alienware", productID: 0x0515, protocol: .apiV3) == nil,
+      "外设 PID 不生成机身兜底")
+
+// MARK: - 型号码表（Models.xml）
+
+let codesJSON = """
+{"entries":[{"code":"F17S","resource":"F17Skullcap"},{"code":"M17x","resource":"M17x"},{"code":"M17xR3","resource":"M17xR3"},{"code":"Alienware17R4","resource":"Alienware17R4"}]}
+"""
+let codeTable = AWCCModelCodes.decode(data: Data(codesJSON.utf8)) ?? []
+check(codeTable.count == 4, "型号码表解析")
+check(AWCCModelCodes.code(in: "F17S", table: codeTable) == "F17S", "整段命中型号短码")
+check(AWCCModelCodes.code(in: "\u{0}F17S  \u{0}", table: codeTable) == "F17S", "去掉 0 填充仍能命中")
+check(AWCCModelCodes.code(in: "M17xR3", table: codeTable) == "M17xR3", "最长优先，不被 M17x 抢走")
+check(AWCCModelCodes.code(in: "random text", table: codeTable) == nil, "对不上型号表返回 nil")
+check(AWCCModelCodes.resource(for: "F17S", table: codeTable) == "F17Skullcap", "短码映射到资源名")
+check(AWCCModelCodes.codes(forResource: "Alienware17R4", table: codeTable) == ["Alienware17R4"], "资源名反查短码")
+let junkReport: [UInt8] = [0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]
+check(AWCCModelCodes.ascii(fromReport: junkReport) == nil, "全 0 回包不当型号串")
+let codeReport: [UInt8] = [0x02, 0x46, 0x31, 0x37, 0x53, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]
+check(AWCCModelCodes.ascii(fromReport: codeReport) == "F17S", "回包里取出可打印型号串")
+
+// MARK: - 外设机身帧
+
+let chassisFrame = PeripheralChassisFrame.setColor()
+check(chassisFrame.count == 12, "机身帧 12 字节")
+check(chassisFrame[0] == 0x02 && chassisFrame[1] == 0x03, "帧头 02 03（SETCOLOR）")
+check(Array(chassisFrame[3...5]) == [0x00, 0x7C, 0xEF], "掩码 0x7CEF 落在 mask 三字节")
+check(PeripheralChassisFrame.reportID == 2, "外设试发也走 report 2")
+
 print("")
 print(failed == 0 ? "ALL \(passed) PASS" : "\(failed) FAILED / \(passed) PASS")
 exit(failed == 0 ? 0 : 1)

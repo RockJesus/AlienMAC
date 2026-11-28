@@ -151,9 +151,12 @@ struct AWCCModelLibraryView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
 
-                HStack(spacing: 8) {
+                FlowLayout(spacing: 6) {
                     chip("灯区 \(model.addressableZoneCount)")
-                    chip("组 \(model.groups.count)")
+                    chip("组合 \(model.zones.count)")
+                    chip("LED \(model.leds.count)")
+                    chip("仅亮度 \(model.brightnessOnlyCount)")
+                    chip("掩码 \(String(format: "0x%05X", model.combinedLedMask))")
                     if let tempo = model.capabilities.tempo.max {
                         chip("节奏 \(model.capabilities.tempo.min ?? 0)–\(tempo) ms")
                     }
@@ -161,9 +164,17 @@ struct AWCCModelLibraryView: View {
                         chip("亮度 \(minB)–\(maxB)")
                     }
                     if model.capabilities.goDark == true {
-                        chip("GoDark \(model.capabilities.goDarkShortcut ?? "")")
+                        // AWCC 4.x 里只有笔记本/部分机型带快捷键；没有就直说，别显示成「GoDark 」
+                        if let shortcut = model.capabilities.goDarkShortcut, !shortcut.isEmpty {
+                            chip("GoDark \(shortcut)")
+                        } else {
+                            chip("GoDark 无快捷键")
+                        }
                     }
                     if model.capabilities.keypad == true { chip("数字键盘") }
+                    if !model.firmwareCodes.isEmpty {
+                        chip("型号码 \(model.firmwareCodes.joined(separator: "/"))")
+                    }
                 }
 
                 zoneTable(model)
@@ -245,6 +256,7 @@ struct AWCCModelLibraryView: View {
         Text(text)
             .font(.system(size: 11.5 * AppTheme.fontScale))
             .padding(.horizontal, 8).padding(.vertical, 4)
+            .fixedSize(horizontal: true, vertical: false)
             .background(Capsule().fill(Color.white.opacity(0.08)))
     }
 }

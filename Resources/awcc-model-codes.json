@@ -1,0 +1,123 @@
+{
+  "schema": 1,
+  "source": "AWCC 4.8.23 AlienFX.Communication.Core / Models.xml（固件型号名 → 资源名）",
+  "note": "DataID 3 MODEL_NAME 返回的字符串按这张表映射；表里没有的按原样显示",
+  "entries": [
+    {
+      "code": "F17S",
+      "resource": "F17Skullcap"
+    },
+    {
+      "code": "F17R",
+      "resource": "F17Ripley"
+    },
+    {
+      "code": "F17RN",
+      "resource": "F17RipleyNLP"
+    },
+    {
+      "code": "F17R1",
+      "resource": "F17Ripley1"
+    },
+    {
+      "code": "MDS",
+      "resource": "MDSkullcap"
+    },
+    {
+      "code": "MDS1",
+      "resource": "MDSkullcap1"
+    },
+    {
+      "code": "MDR",
+      "resource": "MDRipley"
+    },
+    {
+      "code": "MDR1",
+      "resource": "MDRipley1"
+    },
+    {
+      "code": "MDRN",
+      "resource": "MDRipleyNLP"
+    },
+    {
+      "code": "Pred1",
+      "resource": "Predator"
+    },
+    {
+      "code": "Pred2",
+      "resource": "Predator2"
+    },
+    {
+      "code": "M11x",
+      "resource": "M11x"
+    },
+    {
+      "code": "Alienware13",
+      "resource": "Alienware13"
+    },
+    {
+      "code": "M14x",
+      "resource": "M14x"
+    },
+    {
+      "code": "Alienware14",
+      "resource": "Alienware14"
+    },
+    {
+      "code": "M15x",
+      "resource": "M15x"
+    },
+    {
+      "code": "M17x",
+      "resource": "M17x"
+    },
+    {
+      "code": "M17xR3",
+      "resource": "M17xR3"
+    },
+    {
+      "code": "Alienware17",
+      "resource": "Alienware17"
+    },
+    {
+      "code": "M18x",
+      "resource": "M18x"
+    },
+    {
+      "code": "Alienware18",
+      "resource": "Alienware18"
+    },
+    {
+      "code": "Area51",
+      "resource": "Area51"
+    },
+    {
+      "code": "Area51ALX",
+      "resource": "Area51ALX"
+    },
+    {
+      "code": "Aurora",
+      "resource": "Aurora"
+    },
+    {
+      "code": "AuroraALX",
+      "resource": "AuroraALX"
+    },
+    {
+      "code": "M11xR3",
+      "resource": "M11xR3"
+    },
+    {
+      "code": "Alienware13R3",
+      "resource": "Alienware13R3"
+    },
+    {
+      "code": "Alienware15R3",
+      "resource": "Alienware15R3"
+    },
+    {
+      "code": "Alienware17R4",
+      "resource": "Alienware17R4"
+    }
+  ]
+}

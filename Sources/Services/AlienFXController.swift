@@ -21,6 +21,9 @@ final class AlienFXController: ObservableObject {
     /// 控制器固件版本（GET_VERSION 读回，读不到就是 nil）
     @Published private(set) var firmwareVersion: String?
 
+    /// 板载型号短码（DataID 3 MODEL_NAME 读回；如 F17S / Alienware17R4）
+    @Published private(set) var boardModelCode: String?
+
     /// 全局亮度 0-100
     @Published var brightness: Int = 100
 
@@ -74,6 +77,12 @@ final class AlienFXController: ObservableObject {
             }
         }
 
+        hid.boardModelCallback = { [weak self] code in
+            DispatchQueue.main.async {
+                self?.boardModelCode = code
+            }
+        }
+
         hid.deviceInfoCallback = { [weak self] info in
             DispatchQueue.main.async {
                 self?.deviceInfo = info
@@ -85,6 +94,7 @@ final class AlienFXController: ObservableObject {
         hid.manualModelID = manualModelID
         isConnected = hid.isConnected
         firmwareVersion = hid.firmwareVersion
+        boardModelCode = hid.boardModelCode
     }
 
     // MARK: - 机型识别

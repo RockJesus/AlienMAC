@@ -61,6 +61,14 @@ final class AlienFXHIDManager {
     /// 固件版本变化回调
     var firmwareCallback: ((String?) -> Void)?
 
+    /// 设备自报的型号短码（DataID 3 = MODEL_NAME；解析出来的是 F17S / Alienware17R4 这类）
+    private(set) var boardModelCode: String? {
+        didSet { boardModelCallback?(boardModelCode) }
+    }
+
+    /// 板载型号变化回调
+    var boardModelCallback: ((String?) -> Void)?
+
     /// 状态读回失败一次后就别再每帧重试，退回定时等待
     private var statusReadbackBroken = false
 
@@ -148,13 +156,28 @@ final class AlienFXHIDManager {
             return
         }
 
+        // 0x515 鼠标 / 0x516 键盘：灯效在 if#2、板载存储在 if#3，归外设面板管，
+        // 不能被当成机身控制器抢过来（它们的产品名里也带 Alienware）
+        if AlienChassisPIDs.isPeripheral(pid: Int(pid)) {
+            let kind = AlienChassisPIDs.info(pid: Int(pid))?.kind.rawValue ?? "外设"
+            log("跳过外设 PID 0x\(String(pid, radix: 16))（\(kind)，灯效走 if#2，交给外设面板）")
+            return
+        }
+
         device = deviceRef
+        // 读回报（GET_STATUS / GET_VERSION / MODEL_NAME）需要设备处于打开状态；
+        // 独占标志不传，系统输入不受影响。打不开只记一行，写路径照旧尝试。
+        let openRC = IOHIDDeviceOpen(deviceRef, IOOptionBits(kIOHIDOptionsTypeNone))
+        if openRC != kIOReturnSuccess {
+            log("IOHIDDeviceOpen 返回 \(IOReturnText.line(openRC))，读写按尽力而为尝试")
+        }
         isConnected = true
         inTransaction = false
         chain = 1
 
         let proto = Self.protocolForReport(size: reportSize, vendorID: Int(vid))
         var model = AlienwareCatalog.match(productName: name, productID: pid)
+            ?? AlienwareCatalog.chassisFallback(productName: name, productID: pid, protocol: proto)
             ?? AlienwareCatalog.placeholder(productName: name)
         if let manual = manualModelID,
            let picked = AlienwareCatalog.models.first(where: { $0.id == manual }) {
@@ -163,6 +186,11 @@ final class AlienFXHIDManager {
         deviceInfo = DeviceInfo(productName: name, vendorID: vid, productID: pid,
                                 outputReportSize: reportSize, proto: proto, model: model)
         log("Device connected: \(name) [VID:0x\(String(vid, radix: 16)) PID:0x\(String(pid, radix: 16)) Report:\(reportSize)] → \(model.name) / \(proto.rawValue)")
+        if let module = AlienChassisPIDs.info(pid: Int(pid)) {
+            log("PID 模块：\(module.summary)\(module.note.isEmpty ? "" : "（\(module.note)）")")
+        } else if vid == 0x187C {
+            log(AlienChassisPIDs.fallbackNote(vendorID: Int(vid), productID: Int(pid)))
+        }
 
         // 设备跑完 AWCC 的初始化序列后才认实时颜色；没有该资源时按普通模式直连
         if !AWCCDeviceInit.shared.isEmpty {
@@ -177,6 +205,14 @@ final class AlienFXHIDManager {
         // 握手之后读一次固件版本：以后"灯不对"第一句就能核对版本
         sendQueue.async { [weak self] in
             self?.probeFirmwareVersion()
+        }
+
+        // 再读一次板载型号名：比 ProductName 可靠，能直接对上 AWCC 的机型资源
+        sendQueue.async { [weak self] in
+            guard let self else { return }
+            if self.probeBoardModelName() {
+                self.log("板载型号：\(self.boardModelCode ?? "—")")
+            }
         }
     }
 
@@ -201,6 +237,7 @@ final class AlienFXHIDManager {
     func reidentify() {
         guard let info = deviceInfo else { return }
         var model = AlienwareCatalog.match(productName: info.productName, productID: info.productID)
+            ?? AlienwareCatalog.chassisFallback(productName: info.productName, productID: info.productID, protocol: info.proto)
             ?? AlienwareCatalog.placeholder(productName: info.productName)
         if let manual = manualModelID,
            let picked = AlienwareCatalog.models.first(where: { $0.id == manual }) {
@@ -213,9 +250,13 @@ final class AlienFXHIDManager {
     }
 
     private func handleDeviceRemoved() {
+        if let device {
+            IOHIDDeviceClose(device, IOOptionBits(kIOHIDOptionsTypeNone))
+        }
         device = nil
         deviceInfo = nil
         firmwareVersion = nil
+        boardModelCode = nil
         statusReadbackBroken = false
         isConnected = false
         inTransaction = false
@@ -278,7 +319,8 @@ final class AlienFXHIDManager {
     // MARK: - 状态与固件读回（v2.8.3）
 
     /// 读一次 12 字节 input report（首字节是状态码，或 GET_VERSION 的版本串）
-    private func readInputReport(reportID: Int = Int(AlienFXDeviceID.reportID)) -> [UInt8]? {
+    private func readInputReport(reportID: Int = Int(AlienFXDeviceID.reportID),
+                                 noteFailure: Bool = true) -> [UInt8]? {
         guard isConnected, let device = device else { return nil }
         var buf = [UInt8](repeating: 0, count: AlienFXDeviceID.reportLength)
         var len = buf.count
@@ -289,11 +331,49 @@ final class AlienFXHIDManager {
         guard rc == kIOReturnSuccess, len >= 1 else {
             if !statusReadbackBroken {
                 statusReadbackBroken = true
-                log("状态读回不可用（\(IOReturnText.line(rc))），后续退回定时等待")
+                if noteFailure {
+                    log("状态读回不可用（\(IOReturnText.line(rc))），后续退回定时等待")
+                }
             }
             return nil
         }
         return buf
+    }
+
+    /// 读板载型号名（DataID 3 = MODEL_NAME）
+    ///
+    /// 协议文档只给了 DataID 语义，没给 READ 的返回形状，所以按两条路各试一次：
+    /// ① 直接 `02 0A 03`（READ 命令）；
+    /// ② 按读存档走：`02 08 03` 写会话 → 读回 → `02 09 00` 结束。
+    /// 两条都读不出可打印 ASCII 就当读不到，只记一行原始字节，不改动任何判断。
+    /// - Returns: 是否拿到了能对上型号表的短码
+    @discardableResult
+    private func probeBoardModelName() -> Bool {
+        guard isConnected else { return false }
+
+        var raw: String?
+        _ = sendRaw(data: [0x0A, 0x03], logTX: false)
+        Thread.sleep(forTimeInterval: 0.02)
+        if let buf = readInputReport(noteFailure: false) {
+            raw = AWCCModelCodes.ascii(fromReport: buf)
+        }
+
+        if raw == nil {
+            _ = sendRaw(data: [0x08, 0x03], logTX: false)
+            Thread.sleep(forTimeInterval: 0.02)
+            if let buf = readInputReport(noteFailure: false) {
+                raw = AWCCModelCodes.ascii(fromReport: buf)
+            }
+            _ = sendRaw(data: [0x09, 0x00], logTX: false)
+        }
+
+        guard let text = raw else { return false }
+        if let code = AWCCModelCodes.code(in: text) {
+            boardModelCode = code
+            return true
+        }
+        log("板载型号读回不像已知型号串：\(String(text.prefix(24)))")
+        return false
     }
 
     /// 发一次 GET_STATUS 并读回状态码；nil = 读不到（0x00 也按读不到处理）

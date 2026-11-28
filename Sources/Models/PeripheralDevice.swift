@@ -19,16 +19,31 @@ struct PeripheralDevice: Identifiable, Hashable {
     var maxInputReportSize: Int
     var transport: String
 
-    /// 笔记本内置灯控（17 R4 的 VID 187C / PID 0530）
-    var isBuiltIn: Bool { vendorID == 0x187C && productID == 0x0530 }
+    /// 笔记本内置灯控：VID 187C 且落在 AWCC 的机身 PID 表里
+    /// （0x511–0x530 这一族都算机身；0x515 鼠标 / 0x516 键盘仍按外设处理）
+    var isBuiltIn: Bool {
+        AlienChassisPIDs.isBuiltInLighting(vendorID: vendorID, productID: productID)
+    }
 
-    /// AWCC 里的外设大类（按产品名粗分，识别不到就是通用 HID）
+    /// 命中的 AWCC PID 模块（传输方式、能力位）
+    var chassisModule: AlienChassisPID? {
+        AlienChassisPIDs.info(pid: productID)
+    }
+
+    /// 未收录的 Alienware PID：按 AWCC 的 Generic / Unsupported 兜底
+    var fallbackNote: String? {
+        guard vendorID == 0x187C || vendorID == 0x0955 else { return nil }
+        guard chassisModule == nil, !isBuiltIn else { return nil }
+        return AlienChassisPIDs.fallbackNote(vendorID: vendorID, productID: productID)
+    }
+
+    /// AWCC 里的外设大类（PID 表优先，其次按产品名粗分）
     var category: String {
+        if let module = chassisModule { return module.kind.rawValue }
         let name = product.lowercased()
         if name.contains("mouse") { return "鼠标" }
         if name.contains("keyboard") { return "键盘" }
         if name.contains("headset") || name.contains("headphone") { return "耳机" }
-        if isBuiltIn { return "内置" }
         return "HID"
     }
 
