@@ -35,9 +35,11 @@ struct VisionPanel: View {
 
                 deviceList
 
-                if camera.isRunning { previewCard }
+                if camera.isRunning { previewCard } else { emptyPreview }
 
                 presenceCard
+                capabilityCard
+                privacyCard
 
                 Text("说明：AW17R4 的摄像头是 Realtek 0BDA:58C2 单接口 UVC，IR 是否作为独立视频流暴露由模组固件决定；若这里只列出 1 路彩色设备，IR 帧在 macOS 上拿不到，本页就只做 RGB 在场检测。")
                     .font(.system(size: 11 * AppTheme.fontScale))
@@ -116,6 +118,78 @@ struct VisionPanel: View {
         }
     }
 
+    private var emptyPreview: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "camera.metering.center.weighted")
+                .font(.system(size: 26))
+                .foregroundColor(Color.cyan.opacity(0.55))
+            Text("选一台摄像头开始预览")
+                .font(.system(size: 12.5 * AppTheme.fontScale, weight: .medium))
+            Text("预览只在本机内存里解码，不上传、不落盘")
+                .font(.system(size: 10.5 * AppTheme.fontScale))
+                .foregroundColor(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 150)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.04)))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.white.opacity(0.07), lineWidth: 1))
+    }
+
+    private var capabilityCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("这台模组能做什么")
+                .font(.system(size: 12.5 * AppTheme.fontScale, weight: .semibold))
+            ForEach([
+                ("person.crop.circle", "RGB 流：在场/离场判定，可联动熄屏"),
+                ("moon.circle", "IR 流（若固件单独暴露）：暗光人脸，仍不做活体与身份"),
+                ("hand.raised.slash", "不做：Windows Hello、注视控制、虹膜识别")
+            ], id: \.0) { row in
+                HStack(alignment: .top, spacing: 7) {
+                    Image(systemName: row.0)
+                        .font(.system(size: 11))
+                        .foregroundColor(.cyan.opacity(0.8))
+                        .frame(width: 16)
+                    Text(row.1)
+                        .font(.system(size: 11 * AppTheme.fontScale))
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.045)))
+    }
+
+    private var privacyCard: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "lock.shield")
+                .font(.system(size: 13))
+                .foregroundColor(.secondary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("摄像头权限")
+                    .font(.system(size: 11.5 * AppTheme.fontScale, weight: .medium))
+                Text("黑屏或列表空时，多半是系统没给 AlienMAC 授权")
+                    .font(.system(size: 10.5 * AppTheme.fontScale))
+                    .foregroundColor(.secondary)
+            }
+            Spacer()
+            Button("打开系统设置") {
+                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera") {
+                    NSWorkspace.shared.open(url)
+                }
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 11 * AppTheme.fontScale))
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.white.opacity(0.08)))
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.045)))
+    }
+
     private var presenceCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             Toggle(isOn: Binding(get: { camera.autoSleepOnAway }, set: { camera.autoSleepOnAway = $0 })) {
@@ -127,7 +201,8 @@ struct VisionPanel: View {
                 .font(.system(size: 11 * AppTheme.fontScale))
                 .foregroundColor(.secondary)
         }
-        .padding(12)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.045)))
     }

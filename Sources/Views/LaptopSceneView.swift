@@ -2547,7 +2547,7 @@ final class LaptopSceneNSView: SCNView {
             }
 
             // 描边不再瞬间显隐：选中 → 全亮，悬停 → 七成，其余淡出；淡出比淡入慢，快速划过多盏也不闪
-            let targetAlpha: CGFloat = selected ? 1.0 : (hovered ? 0.72 : 0.0)
+            let targetAlpha: CGFloat = !vm.outlinesEnabled ? 0.0 : (selected ? 1.0 : (hovered ? 0.72 : 0.0))
             let currentAlpha = outlineAlphas[zone] ?? 0
             let rate: CGFloat = targetAlpha > currentAlpha ? 14.0 : 7.0
             var alpha = currentAlpha + (targetAlpha - currentAlpha) * min(1.0, rate * dt)

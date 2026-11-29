@@ -105,6 +105,8 @@ struct ThermalPanel: View {
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.045)))
+
+                readReport
             }
             .padding(18)
         }
@@ -126,7 +128,13 @@ struct ThermalPanel: View {
             Text(value.map { String(format: "%.1f°C", $0) } ?? "--")
                 .font(.system(size: 20 * AppTheme.fontScale, weight: .semibold, design: .rounded))
                 .foregroundColor(tint)
-            ProgressView(value: min(1, max(0, (value ?? 0) / 100))).tint(tint)
+            if let value {
+                ProgressView(value: min(1, max(0, value / 100))).tint(tint)
+            } else {
+                Text("本机未暴露该键")
+                    .font(.system(size: 10 * AppTheme.fontScale))
+                    .foregroundColor(.secondary)
+            }
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -145,6 +153,42 @@ struct ThermalPanel: View {
                     .foregroundColor(.secondary)
             }
         }
+    }
+
+    /// 读取明细：这台机器上哪些 SMC 键真的存在，避免「空读」被误当成 0
+    private var readReport: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("SMC 读取明细")
+                    .font(.system(size: 12.5 * AppTheme.fontScale, weight: .semibold))
+                Spacer()
+                Text(snap.hits.isEmpty ? "0 个键命中" : "\(snap.hits.count) 个键命中")
+                    .font(.system(size: 10.5 * AppTheme.fontScale))
+                    .foregroundColor(snap.hits.isEmpty ? .orange : .secondary)
+            }
+            if snap.hits.isEmpty {
+                Text("尝试过 TC0P / TC0D / TC0C / TG0P / TB0T / F0Ac / F1Ac 等键，全部无返回：这台机器的 SMC 不向用户态暴露这些传感器，面板不会补 0。")
+                    .font(.system(size: 10.5 * AppTheme.fontScale))
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], alignment: .leading, spacing: 4) {
+                    ForEach(snap.hits, id: \.key) { hit in
+                        HStack(spacing: 5) {
+                            Text(hit.key)
+                                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                                .foregroundColor(.cyan.opacity(0.85))
+                            Text(hit.value)
+                                .font(.system(size: 10.5 * AppTheme.fontScale))
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.045)))
     }
 
     private func refresh() {

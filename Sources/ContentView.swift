@@ -20,6 +20,9 @@ enum SidebarPage: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    /// 编辑灯区的页面：这些页面才在模型上画描边
+    static let outlinePages: Set<SidebarPage> = [.light, .touchpad, .keys]
+
     var title: String {
         switch self {
         case .light: return "灯效"
@@ -114,6 +117,12 @@ struct ContentView: View {
     @State private var exploded = ProcessInfo.processInfo.environment["ALIENMAC_EXPLODED"] == "1"
     @State private var lidBeforeExplode = true
 
+    /// 灯区描边只在编辑灯效的页面出现
+    private func syncOutlines() {
+        let editing = SidebarPage.outlinePages.contains(page)
+        if viewModel.outlinesEnabled != editing { viewModel.outlinesEnabled = editing }
+    }
+
     var body: some View {
         ZStack {
             background
@@ -125,6 +134,8 @@ struct ContentView: View {
                                 onModelCenterRatio: { modelCenterRatio = $0 },
                                 onMouseTap: { page = .peripherals },
                                 keyPick: showKeyMap)
+                    .onAppear { syncOutlines() }
+                    .onChange(of: page) { _ in syncOutlines() }
                     .frame(width: max(320, geo.size.width - AppTheme.sceneInset),
                            height: max(240, geo.size.height - 150))
                     .overlay(alignment: .topLeading) { screenHoverCapsule(in: geo.size) }

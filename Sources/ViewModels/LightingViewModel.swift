@@ -28,6 +28,9 @@ final class LightingViewModel: ObservableObject {
     /// 当前选中的灯区
     @Published var selectedZones: Set<LightZone> = []
 
+    /// 是否绘制灯区描边：只在灯效编辑相关页面打开，逛其他页面时模型保持干净
+    @Published var outlinesEnabled = false
+
     /// 单键自定义颜色（键 id → 颜色）；没有记录的键跟随所属灯区颜色
     @Published var keyColors: [String: Color] = [:]
 
