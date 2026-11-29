@@ -32,7 +32,13 @@ struct PeripheralPanel: View {
     @Environment(\.dismiss) private var dismiss
     @State private var bindSlot: String = "m1"
     enum PanelMode { case devices, catalog, debug }
+    enum StartPage { case console, debug }
+    private let startPage: StartPage
     @State private var mode: PanelMode = .devices
+
+    init(startPage: StartPage = .console) {
+        self.startPage = startPage
+    }
     @State private var receipts: [String] = []
     @State private var receiptDevice: String = ""
     @State private var autoAppliedNote: String = ""
@@ -54,140 +60,18 @@ struct PeripheralPanel: View {
     @State private var consoleTarget: PeripheralDevice?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if mode == .devices, consoleTarget == nil {
-            HStack {
-                Text("外设")
-                    .font(.system(size: 17.5 * AppTheme.fontScale, weight: .semibold))
-                Spacer()
-                Toggle("自动落位", isOn: $autoApplyEnabled)
-                    .toggleStyle(.switch)
-                    .controlSize(.mini)
-                    .font(.system(size: 10.5 * AppTheme.fontScale))
-                    .fixedSize()
-                    .help("已验证档案里存了灯区/效果/颜色时，插上设备就自动选回去")
-                Toggle("全部", isOn: $monitor.showAllDevices)
-                    .toggleStyle(.switch)
-                    .controlSize(.mini)
-                    .font(.system(size: 10.5 * AppTheme.fontScale))
-                    .fixedSize()
-                Button {
-                    mode = .catalog
-                } label: {
-                    Text("外设库 \(PeripheralCatalog.shared.devices.count)")
-                        .font(.system(size: 11 * AppTheme.fontScale))
-                }
-                .buttonStyle(.plain)
-                .foregroundColor(.cyan)
-                .help("鼠标 / 键盘 / 显示器 / 耳机 / 接收器；整机与内置键盘已并入机型域")
-                Button {
-                    mode = .debug
-                } label: {
-                    Text("调试台")
-                        .font(.system(size: 11 * AppTheme.fontScale))
-                }
-                .buttonStyle(.plain)
-                .foregroundColor(.cyan)
-                .help("全量 HID 扫描与本机自检，不需要 Windows 抓包")
-                Text("\(monitor.devices.count) 个设备")
-                    .font(.system(size: 12 * AppTheme.fontScale))
-                    .foregroundColor(.secondary)
-                Button {
-                    monitor.refresh()
-                } label: {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 12 * AppTheme.fontScale))
-                }
-                .buttonStyle(.plain)
-                .foregroundColor(.secondary)
-                Button {
-                    if let path = monitor.exportDiagnostics() {
-                        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
-                    }
-                } label: {
-                    Image(systemName: "square.and.arrow.up")
-                        .font(.system(size: 12 * AppTheme.fontScale))
-                }
-                .buttonStyle(.plain)
-                .foregroundColor(.secondary)
-                .help("导出外设诊断 JSON")
-                Button("关闭") { NotificationCenter.default.post(name: .alienClosePanelPage, object: nil); dismiss() }
-                    .keyboardShortcut(.cancelAction)
-            }
-            .padding(.horizontal, 18)
-            .padding(.top, 16)
-            .padding(.bottom, 10)
-
-            Divider().opacity(0.4)
-            }
-
-            if mode == .devices, let target = consoleTarget {
-                AW558ConsoleView(device: target) { consoleTarget = nil }
-            } else if mode == .devices {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    if monitor.devices.isEmpty {
-                        Text(monitor.showAllDevices ? "本机没有可读的 HID 设备。" : "没有识别到 Alienware / Dell 的 HID 外设。插上键盘、鼠标或耳机底座后会自动出现在这里；只想先看看本机 HID 结构，可以打开「全部 HID」。")
-                            .font(.system(size: 12.5 * AppTheme.fontScale))
-                            .foregroundColor(Color.secondary.opacity(0.65))
-                            .padding(.vertical, 8)
-                    } else {
-                        ForEach(groupedDevices, id: \.vidPid) { device in
-                            deviceRow(device)
-                        }
-                    }
-
-                    if !autoAppliedNote.isEmpty {
-                        Text(autoAppliedNote)
-                            .font(.system(size: 11.5 * AppTheme.fontScale))
-                            .foregroundColor(.green)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-
-                    Text("灯效下发：内置通道（APIv3 · 12B）已可用；鼠标族（0x5A · 64B）在 AW558 上实测走「消费控制接口 0x0C/0x01 的 output」，不是鼠标主接口。通道按得分逐个试，打不开的接口（0001/xx 要输入监控授权）自动跳过、不拖累可用的那个；写灯不需要「输入监控」权限。macOS 的写入返回码不可信（伪造 reportID 也回 0），下发后以肉眼确认灯为准。键盘 v8 / 显示器 v6 报文没在真机比对前只做识别、只做「HID 通道探测」（只打开不写）。")
-                        .font(.system(size: 11 * AppTheme.fontScale))
-                        .foregroundColor(Color.secondary.opacity(0.6))
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    Divider().opacity(0.3).padding(.vertical, 2)
-
-                    captureSection
-                    bindSection
-                }
-                .padding(.horizontal, 18)
-                .padding(.vertical, 12)
-            }
+        VStack(spacing: 0) {
+            if mode == .devices {
+                deviceConsolePage
             } else {
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack(spacing: 8) {
-                        Button {
-                            mode = .devices
-                        } label: {
-                            Label("返回外设", systemImage: "chevron.left")
-                                .font(.system(size: 11.5 * AppTheme.fontScale))
-                        }
-                        .buttonStyle(.plain)
-                        .foregroundColor(.cyan)
-                        Text(mode == .catalog ? "设备库" : "调试台")
-                            .font(.system(size: 13 * AppTheme.fontScale, weight: .semibold))
-                        Spacer()
-                    }
-                    .padding(.horizontal, 18)
-                    .padding(.top, 10)
-                    .padding(.bottom, 8)
-                    Divider().opacity(0.3)
-                    if mode == .catalog {
-                        PeripheralCatalogPanel()
-                    } else {
-                        PeripheralDebugPanel()
-                    }
-                }
+                debugPage
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .background(Color(nsColor: .windowBackgroundColor).opacity(0.98))
-        .onChange(of: monitor.devices.count) { _ in applyProfiles() }
+        .onChange(of: monitor.devices.count) { _ in applyProfiles(); autoOpenAW558IfNeeded() }
         .onAppear {
+            if startPage == .debug { mode = .debug }
             monitor.refresh()
             applyProfiles()
             if ProcessInfo.processInfo.environment["ALIENMAC_CAPTURE"] == "1" {
@@ -199,9 +83,11 @@ struct PeripheralPanel: View {
             if ProcessInfo.processInfo.environment["ALIENMAC_CATALOG"] == "1" {
                 mode = .catalog
             }
-            if ProcessInfo.processInfo.environment["ALIENMAC_DEBUG"] == "1" {
+            if ProcessInfo.processInfo.environment["ALIENMAC_DEBUG"] == "1"
+                || ProcessInfo.processInfo.environment["ALIENMAC_PERIPHERAL_MODE"] == "debug" {
                 mode = .debug
             }
+            autoOpenAW558IfNeeded()
             if ProcessInfo.processInfo.environment["ALIENMAC_AW558"] == "1" {
                 // 取证 / 演示用：没有真机时用一只合成的 AW558 把控制台直接摊开
                 let device = monitor.devices.first(where: { $0.vendorID == 0x04CA && $0.productID == 0x00A5 })
@@ -214,7 +100,68 @@ struct PeripheralPanel: View {
         }
     }
 
-    private func deviceRow(_ device: PeripheralDevice) -> some View {
+    /// 外设页只有控制台：AW558 直接摊开，没有设备时给一句提示
+    private var deviceConsolePage: some View {
+        Group {
+            if let target = consoleTarget {
+                AW558ConsoleView(device: target)
+            } else {
+                VStack(spacing: 12) {
+                    Image(systemName: "computermouse")
+                        .font(.system(size: 30 * AppTheme.fontScale))
+                        .foregroundColor(Color.secondary.opacity(0.5))
+                    Text("没有检测到 AW558")
+                        .font(.system(size: 13 * AppTheme.fontScale, weight: .semibold))
+                    Text("插上 04CA:00A5 后这里会直接显示控制台；全部外设扫描与通道调试在「调试」。")
+                        .font(.system(size: 11 * AppTheme.fontScale))
+                        .foregroundColor(Color.secondary.opacity(0.65))
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("外设调试请点左侧「调试」")
+                        .font(.system(size: 10.5 * AppTheme.fontScale))
+                        .foregroundColor(Color.cyan.opacity(0.7))
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(24)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    /// 调试页：全部外设、快捷下发、通道记忆、别名、宏键捕获与 HID 自检
+    private var debugPage: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                if startPage == .console {
+                    Button {
+                        mode = .devices
+                        autoOpenAW558IfNeeded()
+                    } label: {
+                        Label("返回外设", systemImage: "chevron.left")
+                            .font(.system(size: 11.5 * AppTheme.fontScale))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundColor(.cyan)
+                }
+                if mode == .catalog {
+                    Text("设备库")
+                        .font(.system(size: 13 * AppTheme.fontScale, weight: .semibold))
+                }
+                Spacer()
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 10)
+            .padding(.bottom, 8)
+            Divider().opacity(0.3)
+            if mode == .catalog {
+                PeripheralCatalogPanel()
+            } else {
+                PeripheralDebugPanel(extraTop: AnyView(peripheralQuickRows))
+            }
+        }
+    }
+
+    private func deviceRow(_ device: PeripheralDevice, full: Bool = false) -> some View {
         HStack(spacing: 10) {
             Image(systemName: device.isBuiltIn ? "laptopcomputer" : "keyboard")
                 .font(.system(size: 13 * AppTheme.fontScale))
@@ -267,7 +214,7 @@ struct PeripheralPanel: View {
                                 .font(.system(size: 10 * AppTheme.fontScale))
                                 .fixedSize()
                             Spacer(minLength: 0)
-                            if isAW558(device) {
+                            if isAW558(device) && startPage == .console {
                             Button {
                                 consoleTarget = device
                             } label: {
@@ -425,11 +372,83 @@ struct PeripheralPanel: View {
         monitor.devices.filter { $0.vidPid == device.vidPid }.count
     }
 
+    /// 进「外设」页就直接摊开 AW558 控制台；调试/设备库模式不抢
+    private func autoOpenAW558IfNeeded() {
+        guard mode == .devices, consoleTarget == nil else { return }
+        guard ProcessInfo.processInfo.environment["ALIENMAC_DEBUG"] != "1",
+              ProcessInfo.processInfo.environment["ALIENMAC_PERIPHERAL_MODE"] != "debug",
+              ProcessInfo.processInfo.environment["ALIENMAC_CATALOG"] != "1" else { return }
+        if let aw = monitor.devices.first(where: { isAW558($0) }) { consoleTarget = aw }
+    }
+
     private func isAW558(_ device: PeripheralDevice) -> Bool {
         device.vendorID == 0x04CA && device.productID == 0x00A5
     }
 
-    private func summaryChip(icon: String, text: String) -> some View {
+    /// 调试页顶部：全部外设 + 快捷下发 + 通道记忆/别名 + 宏键捕获
+    private var peripheralQuickRows: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Text("已识别外设")
+                    .font(.system(size: 12 * AppTheme.fontScale, weight: .semibold))
+                Text("\(groupedDevices.count) 个")
+                    .font(.system(size: 9.5 * AppTheme.fontScale, design: .monospaced))
+                    .foregroundColor(.cyan)
+                Spacer(minLength: 0)
+                Toggle("自动落位", isOn: $autoApplyEnabled)
+                    .toggleStyle(.switch).controlSize(.mini)
+                    .font(.system(size: 10 * AppTheme.fontScale)).fixedSize()
+                Toggle("全部", isOn: $monitor.showAllDevices)
+                    .toggleStyle(.switch).controlSize(.mini)
+                    .font(.system(size: 10 * AppTheme.fontScale)).fixedSize()
+                Button {
+                    mode = .catalog
+                } label: {
+                    Text("外设库 \(PeripheralCatalog.shared.devices.count)")
+                        .font(.system(size: 10 * AppTheme.fontScale))
+                }
+                .buttonStyle(.plain).foregroundColor(.cyan)
+                Button { monitor.refresh() } label: { Image(systemName: "arrow.clockwise") }
+                    .buttonStyle(.plain).foregroundColor(.secondary)
+                Button {
+                    if let path = monitor.exportDiagnostics() {
+                        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+                    }
+                } label: { Image(systemName: "square.and.arrow.up") }
+                    .buttonStyle(.plain).foregroundColor(.secondary)
+                    .help("导出外设诊断 JSON")
+            }
+
+            if monitor.devices.isEmpty {
+                Text(monitor.showAllDevices ? "本机没有可读的 HID 设备。" : "没有识别到 Alienware / Dell 的 HID 外设。插上键盘、鼠标或耳机底座后会自动出现；只想看看本机 HID 结构，可以打开「全部」。")
+                    .font(.system(size: 11 * AppTheme.fontScale))
+                    .foregroundColor(Color.secondary.opacity(0.65))
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                ForEach(groupedDevices, id: \.vidPid) { device in
+                    deviceRow(device)
+                }
+            }
+
+            if !autoAppliedNote.isEmpty {
+                Text(autoAppliedNote)
+                    .font(.system(size: 11 * AppTheme.fontScale))
+                    .foregroundColor(.green)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Text("这里是全部外设的调试区：应用颜色、亮度、巡回、通道记忆、别名与宏键捕获。灯效/DPI/宏的正规入口在「外设」页的控制台。通道按得分逐个试，写灯不需要「输入监控」权限；macOS 写入返回码不可信，以肉眼确认。")
+                .font(.system(size: 10 * AppTheme.fontScale))
+                .foregroundColor(Color.secondary.opacity(0.6))
+                .fixedSize(horizontal: false, vertical: true)
+
+            captureSection
+            bindSection
+            Divider().opacity(0.3)
+        }
+    }
+
+        private func summaryChip(icon: String, text: String) -> some View {
         HStack(spacing: 4) {
             Image(systemName: icon)
                 .font(.system(size: 9 * AppTheme.fontScale))

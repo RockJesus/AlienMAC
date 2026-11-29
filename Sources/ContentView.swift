@@ -63,6 +63,7 @@ struct ContentView: View {
     @State private var lidOpen = true
     @State private var pose: ScenePose = .hero
     @State private var page: SidebarPage = .light
+    @State private var debugSection: Int = 0
     @State private var showPresets = false
     @State private var showModels = false
     @State private var showSettings = false
@@ -555,11 +556,31 @@ struct ContentView: View {
                 case .triggers:
                     TriggerSettingsView().environmentObject(viewModel)
                 case .peripherals:
-                    PeripheralPanel()
+                    PeripheralPanel(startPage: .console)
                 case .settings:
                     settingsSheet
                 case .debug:
-                    debugSheet
+                    VStack(spacing: 0) {
+                        HStack {
+                            Picker("", selection: $debugSection) {
+                                Text("外设调试").tag(0)
+                                Text("主机日志").tag(1)
+                            }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                            .frame(width: 220)
+                            Spacer()
+                        }
+                        .padding(.horizontal, 18)
+                        .padding(.top, 10)
+                        .padding(.bottom, 8)
+                        Divider().opacity(0.35)
+                        if debugSection == 0 {
+                            PeripheralPanel(startPage: .debug)
+                        } else {
+                            debugSheet
+                        }
+                    }
                 default:
                     EmptyView()
                 }

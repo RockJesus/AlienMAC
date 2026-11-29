@@ -15,22 +15,29 @@ struct PeripheralDebugPanel: View {
     @ObservedObject private var archiveStore = ProbeArchiveStore.shared
     @Environment(\.dismiss) private var dismiss
     @State private var sheetNote = ""
+    private let extraTop: AnyView
+
+    init(extraTop: AnyView = AnyView(EmptyView())) {
+        self.extraTop = extraTop
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 Text("调试台")
                     .font(.system(size: 17.5 * AppTheme.fontScale, weight: .semibold))
-                Text("\(probe.interfaces.count) 个接口 · \(probe.reports.count) 份报告")
-                    .font(.system(size: 11 * AppTheme.fontScale, design: .monospaced))
+                Text("\(probe.interfaces.count) 接口 · \(probe.reports.count) 报告")
+                    .font(.system(size: 9.5 * AppTheme.fontScale, design: .monospaced))
                     .foregroundColor(.cyan)
+                    .lineLimit(1)
+                    .fixedSize()
                 Spacer()
                 Button {
                     probe.toggleAutoMonitor()
                 } label: {
                     HStack(spacing: 4) {
                         Circle().fill(probe.isAutoMonitor ? Color.green : Color.secondary).frame(width: 6, height: 6)
-                        Text(probe.isAutoMonitor ? "插拔自动重扫" : "自动重扫已关")
+                        Text(probe.isAutoMonitor ? "自动重扫" : "重扫关")
                             .font(.system(size: 10.5 * AppTheme.fontScale))
                     }
                 }
@@ -40,7 +47,7 @@ struct PeripheralDebugPanel: View {
                 Button {
                     probe.scan()
                 } label: {
-                    Label("扫描全部 HID", systemImage: "antenna.radiowaves.left.and.right")
+                    Label("扫描", systemImage: "antenna.radiowaves.left.and.right")
                         .font(.system(size: 11.5 * AppTheme.fontScale))
                 }
                 .buttonStyle(.bordered)
@@ -48,7 +55,7 @@ struct PeripheralDebugPanel: View {
                 Button {
                     exportProbeArchive()
                 } label: {
-                    Text("提针导出")
+                    Text("导出")
                         .font(.system(size: 11 * AppTheme.fontScale))
                 }
                 .buttonStyle(.plain)
@@ -57,7 +64,7 @@ struct PeripheralDebugPanel: View {
                 Button {
                     importProbeArchive()
                 } label: {
-                    Text("提针导入")
+                    Text("导入")
                         .font(.system(size: 11 * AppTheme.fontScale))
                 }
                 .buttonStyle(.plain)
@@ -80,6 +87,7 @@ struct PeripheralDebugPanel: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
+                    extraTop
                     if probe.interfaces.isEmpty {
                         Text("还没有扫描结果。点右上「扫描全部 HID」列出本机所有带报表的接口。")
                             .font(.system(size: 12 * AppTheme.fontScale))
