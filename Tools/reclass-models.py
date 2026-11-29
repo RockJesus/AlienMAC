@@ -64,7 +64,10 @@ def main():
     for d in peri_doc.get("devices") or []:
         if isinstance(d, dict):
             by_key[(hexint(d.get("vid", 0)), hexint(d.get("pid", 0)))] = d
-    extra_models = list(peri_doc.get("models") or [])
+    extra_models = peri_doc.get("models") or {}
+    if not isinstance(extra_models, dict):
+        extra_models = {}
+    migrated = []
     for m in moved:
         ctrl = (m.get("controllers") or [{}])[0]
         key = (hexint(ctrl.get("vid", 0)), hexint(ctrl.get("pid", 0)))
@@ -80,12 +83,15 @@ def main():
         if d is not None:
             d["zoneDetail"] = detail
         else:
-            extra_models.append({
+            # 外设库没有登记到设备行：单独留档，不动 models（models 是 名字→profile 的字典）
+            migrated.append({
                 "model": m["name"], "vid": ctrl.get("vid"), "pid": ctrl.get("pid"),
                 "category": (m.get("protocol") or {}).get("category") or "外设",
-                "zoneDetail": detail, "note": "自机型域迁出（AWCC 5 反解灯区表）",
+                "zoneDetail": detail,
             })
     peri_doc["models"] = extra_models
+    if migrated:
+        peri_doc["migratedModels"] = migrated
 
     # ---------- 3. 校正 kind ----------
     for m in kept:

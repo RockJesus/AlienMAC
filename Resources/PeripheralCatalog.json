@@ -3437,16 +3437,287 @@
       "brightnessScale": 100
     }
   ],
-  "models": [
-    "Alienware Advanced Gaming Mouse AW558",
-    "Alienware Elite Gaming Mouse AW958",
-    "Alienware Elite Gaming Mouse AW959",
-    "Alienware Advanced Gaming Keyboard AW568",
-    "Alienware Pro Gaming Keyboard AW768",
-    "Alienware 510M Gaming Mouse",
-    "Alienware 310M Wireless Gaming Mouse",
-    "Alienware 610M Wired/Wireless Gaming Mouse"
-  ],
+  "models": {
+    "Alienware Advanced Gaming Mouse AW558": {
+      "vid": 1226,
+      "pid": 165,
+      "category": "鼠标",
+      "keys": [
+        "M1",
+        "M2"
+      ],
+      "profileSlots": 1,
+      "leds": [
+        {
+          "id": 1,
+          "name": "Mouse Top",
+          "switchable": true,
+          "pseudo": 1
+        }
+      ],
+      "metaFile": "_0x00A5_Guldan.json"
+    },
+    "Alienware Elite Gaming Mouse AW958": {
+      "vid": 1226,
+      "pid": 166,
+      "category": "鼠标",
+      "keys": [
+        "M3",
+        "M4",
+        "M5",
+        "M6",
+        "M7",
+        "M8",
+        "M9",
+        "M10"
+      ],
+      "profileSlots": 1,
+      "leds": [
+        {
+          "id": 1,
+          "name": "Mouse Top",
+          "switchable": true,
+          "pseudo": 1
+        }
+      ],
+      "metaFile": "_0x00A6_Blackhand.json"
+    },
+    "Alienware Elite Gaming Mouse AW959": {
+      "vid": 1226,
+      "pid": 176,
+      "category": "鼠标",
+      "keys": [
+        "M2",
+        "M3",
+        "M4",
+        "M5",
+        "M6",
+        "M7",
+        "M8",
+        "M11",
+        "M12"
+      ],
+      "profileSlots": 1,
+      "leds": [
+        {
+          "id": 1,
+          "name": "Mouse Top",
+          "switchable": true,
+          "pseudo": 1
+        }
+      ],
+      "metaFile": "_0x00B0_Blackhand2.json"
+    },
+    "Alienware Advanced Gaming Keyboard AW568": {
+      "vid": 1266,
+      "pid": 5733,
+      "category": "键盘",
+      "keys": [
+        "M1",
+        "M2",
+        "M3",
+        "M4",
+        "M5"
+      ],
+      "profileSlots": 1,
+      "leds": [
+        {
+          "id": 20,
+          "name": "WASD Leds",
+          "switchable": true,
+          "pseudo": 1
+        },
+        {
+          "id": 21,
+          "name": "Arrow Leds",
+          "switchable": true,
+          "pseudo": 1
+        },
+        {
+          "id": 22,
+          "name": "Number Row Leds",
+          "switchable": true,
+          "pseudo": 1
+        },
+        {
+          "id": 23,
+          "name": "Function Leds",
+          "switchable": true,
+          "pseudo": 1
+        },
+        {
+          "id": 24,
+          "name": "Numpad Leds",
+          "switchable": true,
+          "pseudo": 1
+        },
+        {
+          "id": 25,
+          "name": "Logo Led",
+          "switchable": true,
+          "pseudo": 1
+        },
+        {
+          "id": 26,
+          "name": "Ambient Led",
+          "switchable": true,
+          "pseudo": 1
+        },
+        {
+          "id": 27,
+          "name": "Other Keys Led",
+          "switchable": true,
+          "pseudo": 1
+        }
+      ],
+      "metaFile": "_0x1665_Yrel.json"
+    },
+    "Alienware Pro Gaming Keyboard AW768": {
+      "vid": 1266,
+      "pid": 5734,
+      "category": "键盘",
+      "keys": [
+        "Mode",
+        "M1",
+        "M2",
+        "M3",
+        "M4",
+        "M5"
+      ],
+      "profileSlots": 3,
+      "leds": [
+        {
+          "id": 20,
+          "name": "WASD Leds",
+          "switchable": true,
+          "pseudo": 1
+        },
+        {
+          "id": 21,
+          "name": "Arrow Leds",
+          "switchable": true,
+          "pseudo": 1
+        },
+        {
+          "id": 22,
+          "name": "Number Row Leds",
+          "switchable": true,
+          "pseudo": 1
+        },
+        {
+          "id": 23,
+          "name": "Function Leds",
+          "switchable": true,
+          "pseudo": 1
+        },
+        {
+          "id": 24,
+          "name": "Numpad Leds",
+          "switchable": true,
+          "pseudo": 1
+        },
+        {
+          "id": 25,
+          "name": "Logo Led",
+          "switchable": true,
+          "pseudo": 1
+        },
+        {
+          "id": 26,
+          "name": "Ambient Led",
+          "switchable": true,
+          "pseudo": 1
+        },
+        {
+          "id": 27,
+          "name": "Other Keys Led",
+          "switchable": true,
+          "pseudo": 1
+        },
+        {
+          "id": 28,
+          "name": "Macro Keys Led",
+          "switchable": false,
+          "pseudo": 1
+        }
+      ],
+      "metaFile": "_0x1666_Durotan.json"
+    },
+    "Alienware 510M Gaming Mouse": {
+      "vid": 1121,
+      "pid": 20126,
+      "category": "鼠标",
+      "keys": [
+        "M1",
+        "M2",
+        "M3",
+        "M4",
+        "M5",
+        "M6",
+        "M7",
+        "M8",
+        "M9",
+        "M10"
+      ],
+      "profileSlots": 1,
+      "leds": [
+        {
+          "id": 1,
+          "name": "Mouse Top",
+          "switchable": true,
+          "pseudo": 1
+        }
+      ],
+      "metaFile": "_0x4E9E_Snow.json"
+    },
+    "Alienware 310M Wireless Gaming Mouse": {
+      "vid": 1121,
+      "pid": 20127,
+      "category": "鼠标",
+      "keys": [
+        "M1",
+        "M2",
+        "M3",
+        "M4",
+        "M5",
+        "M9"
+      ],
+      "profileSlots": 1,
+      "leds": [
+        {
+          "id": 1,
+          "name": "Mouse Top",
+          "switchable": true,
+          "pseudo": 1
+        }
+      ],
+      "metaFile": "_0x4E9F_Tyrion.json"
+    },
+    "Alienware 610M Wired/Wireless Gaming Mouse": {
+      "vid": 1121,
+      "pid": 20160,
+      "category": "鼠标",
+      "keys": [
+        "M1",
+        "M2",
+        "M3",
+        "M4",
+        "M5",
+        "M9",
+        "M10"
+      ],
+      "profileSlots": 1,
+      "leds": [
+        {
+          "id": 1,
+          "name": "Mouse Top",
+          "switchable": true,
+          "pseudo": 1
+        }
+      ],
+      "metaFile": "_0x4ec0_GregorDongle.json"
+    }
+  },
   "chassisDevices": [
     {
       "vid": 3426,
