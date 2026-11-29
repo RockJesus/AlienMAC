@@ -307,6 +307,81 @@ enum PeripheralLightSender {
              reportType: kIOHIDReportTypeOutput)
     }
 
+    /// 只读请求：先写一帧请求，再把输入报告读回来（读按键状态、传感器参数用）
+    /// - Note: 读输入报告需要「输入监控」权限；未授权时返回权限错误，调用方按只读失败处理即可
+    struct ReadOutcome {
+        var ok: Bool
+        var bytes: [UInt8]?
+        var message: String
+    }
+
+    static func read(payload: [UInt8],
+                     vid: Int,
+                     pid: Int,
+                     reportID: Int = 0,
+                     length: Int = 65,
+                     attempts: Int = 10) -> ReadOutcome {
+        let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
+        let matches: [[String: Any]] = [[kIOHIDVendorIDKey: vid, kIOHIDProductIDKey: pid]]
+        IOHIDManagerSetDeviceMatchingMultiple(manager, matches as CFArray)
+        IOHIDManagerScheduleWithRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
+        defer {
+            IOHIDManagerClose(manager, IOOptionBits(kIOHIDOptionsTypeNone))
+            IOHIDManagerUnscheduleFromRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
+        }
+        guard let set = IOHIDManagerCopyDevices(manager) as? Set<IOHIDDevice>, !set.isEmpty else {
+            return ReadOutcome(ok: false, bytes: nil,
+                               message: "没有匹配到 \(String(format: "%04X:%04X", vid, pid))")
+        }
+
+        // 优先消费控制接口 0x0C/0x01（AW558 实测灯控/命令都走这里）
+        let candidates = Array(set).sorted { lhs, rhs in
+            let lp = intProp(lhs, kIOHIDPrimaryUsagePageKey), rp = intProp(rhs, kIOHIDPrimaryUsagePageKey)
+            let lPref = (lp == 0x0C) ? 0 : 1, rPref = (rp == 0x0C) ? 0 : 1
+            if lPref != rPref { return lPref < rPref }
+            if lp != rp { return lp < rp }
+            return intProp(lhs, kIOHIDPrimaryUsageKey) < intProp(rhs, kIOHIDPrimaryUsageKey)
+        }
+
+        var lastError: String = "未找到可读接口"
+        for device in candidates {
+            let channelText = String(format: "%04X/%02X",
+                                     intProp(device, kIOHIDPrimaryUsagePageKey),
+                                     intProp(device, kIOHIDPrimaryUsageKey))
+            let open = IOHIDDeviceOpen(device, IOOptionBits(kIOHIDOptionsTypeNone))
+            guard open == kIOReturnSuccess else {
+                lastError = "\(channelText) 打不开 \(IOReturnText.code(open))（\(IOReturnText.describe(open))）"
+                continue
+            }
+            defer { IOHIDDeviceClose(device, IOOptionBits(kIOHIDOptionsTypeNone)) }
+
+            let writeResult = payload.withUnsafeBufferPointer { ptr -> IOReturn in
+                guard let base = ptr.baseAddress else { return kIOReturnError }
+                return IOHIDDeviceSetReport(device, kIOHIDReportTypeOutput, CFIndex(reportID), base, payload.count)
+            }
+            guard writeResult == kIOReturnSuccess else {
+                lastError = "\(channelText) 请求写出失败 \(IOReturnText.code(writeResult))"
+                continue
+            }
+
+            for _ in 0..<max(attempts, 1) {
+                var buffer = [UInt8](repeating: 0, count: length)
+                var outLength = CFIndex(length)
+                let readResult = buffer.withUnsafeMutableBufferPointer { ptr -> IOReturn in
+                    guard let base = ptr.baseAddress else { return kIOReturnError }
+                    return IOHIDDeviceGetReport(device, kIOHIDReportTypeInput, CFIndex(reportID), base, &outLength)
+                }
+                if readResult == kIOReturnSuccess, outLength > 0 {
+                    return ReadOutcome(ok: true, bytes: Array(buffer.prefix(outLength)),
+                                       message: "\(channelText) 读回 \(outLength)B")
+                }
+                lastError = "\(channelText) 读失败 \(IOReturnText.code(readResult))（\(IOReturnText.describe(readResult))）"
+                Thread.sleep(forTimeInterval: 0.02)
+            }
+        }
+        return ReadOutcome(ok: false, bytes: nil, message: lastError)
+    }
+
     /// 清掉某设备的通道记忆（用户手动重置时用）
     static func forgetChannel(vid: Int, pid: Int) {
         ChannelMemory.Store.shared.forget(vid: vid, pid: pid)

@@ -91,9 +91,11 @@ enum AW558Profile {
         ("#B400B4", 0xB4, 0x00, 0xB4), ("#3200F0", 0x32, 0x00, 0xF0)
     ]
 
-    static let dpiStages = [800, 1600, 3200]
+    /// 官方五档 DPI（界面三档 800/1600/3200，二进制默认表另有 9000/12000）
+    static let dpiStages = [800, 1600, 3200, 9000, 12000]
 
-    /// Guldan 的 DPI 码表：200…12000 每 100 一档，映射到 1 字节码
+    /// Guldan 的 DPI 码表：200…5000 每 100 一档，映射到 1 字节码；
+    /// 官方默认里的 9000/12000 超出这张表，按表末码 115 下发（UI 会给出提示）
     private static let dpiCodes: [Int] = [
         4, 6, 8, 11, 13, 15, 18, 20, 22, 25,
         27, 29, 32, 34, 36, 39, 41, 43, 46, 48,
@@ -102,10 +104,24 @@ enum AW558Profile {
         97, 99, 101, 104, 106, 108, 111, 113, 115
     ]
 
+    static let dpiMaxSupported = 200 + (dpiCodes.count - 1) * 100   // 5000
+
     static func dpiCode(_ value: Int) -> UInt8 {
         let step = (value / 100) - 2          // 200 → 0
-        guard step >= 0, step < dpiCodes.count else { return 18 }   // 越界落到 800
+        guard step >= 0 else { return 4 }     // 低于 200 落到 200
+        guard step < dpiCodes.count else { return UInt8(dpiCodes.last ?? 115) }
         return UInt8(dpiCodes[step])
+    }
+
+    /// 这个值是否会超出官方码表（UI 用来说明「按 5000 下发」）
+    static func dpiExceedsTable(_ value: Int) -> Bool { value > dpiMaxSupported }
+
+    /// "#RRGGBB" / "RRGGBB" → 三元组
+    static func rgb(_ hex: String) -> (Int, Int, Int) {
+        let cleaned = hex.uppercased().filter { $0.isHexDigit }
+        guard cleaned.count >= 6,
+              let value = Int(cleaned.suffix(6), radix: 16) else { return (0, 240, 240) }
+        return ((value >> 16) & 0xFF, (value >> 8) & 0xFF, value & 0xFF)
     }
 
     /// 节奏：官方 BacklitTempo 0=High(快) / 1=Medium / 2=Low(慢)

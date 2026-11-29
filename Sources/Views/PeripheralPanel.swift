@@ -51,10 +51,11 @@ struct PeripheralPanel: View {
     @State private var dpiOn: [Bool] = [true, true, true]
     @State private var reportRateIndex: Int = 0
     @State private var sleepIndex: Int = 0
+    @State private var consoleTarget: PeripheralDevice?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if mode == .devices {
+            if mode == .devices, consoleTarget == nil {
             HStack {
                 Text("外设")
                     .font(.system(size: 17.5 * AppTheme.fontScale, weight: .semibold))
@@ -120,7 +121,9 @@ struct PeripheralPanel: View {
             Divider().opacity(0.4)
             }
 
-            if mode == .devices {
+            if mode == .devices, let target = consoleTarget {
+                AW558ConsoleView(device: target) { consoleTarget = nil }
+            } else if mode == .devices {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     if monitor.devices.isEmpty {
@@ -199,6 +202,15 @@ struct PeripheralPanel: View {
             if ProcessInfo.processInfo.environment["ALIENMAC_DEBUG"] == "1" {
                 mode = .debug
             }
+            if ProcessInfo.processInfo.environment["ALIENMAC_AW558"] == "1" {
+                // 取证 / 演示用：没有真机时用一只合成的 AW558 把控制台直接摊开
+                let device = monitor.devices.first(where: { $0.vendorID == 0x04CA && $0.productID == 0x00A5 })
+                    ?? PeripheralDevice(id: 0xA5580001, product: "AW558 Gaming Mouse",
+                                        manufacturer: "Alienware", vendorID: 0x04CA, productID: 0x00A5,
+                                        usagePage: 0x0C, usage: 0x01, maxInputReportSize: 64,
+                                        transport: "USB")
+                consoleTarget = device
+            }
         }
     }
 
@@ -242,20 +254,42 @@ struct PeripheralPanel: View {
                         .foregroundColor(Color.cyan.opacity(0.75))
                 }
                 if PeripheralLightingMap.protocol(for: device) == .mouse5A {
-                    VStack(alignment: .leading, spacing: 6) {
-                        if let profile = PeripheralKnownGood.profile(vid: device.vendorID, pid: device.productID) {
-                            HStack(spacing: 6) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 6) {
+                            if let profile = PeripheralKnownGood.profile(vid: device.vendorID, pid: device.productID) {
                                 Text("已验证 \(profile.shortName) · \(profile.channel) · \(profile.payloadLength)B")
                                     .font(.system(size: 10 * AppTheme.fontScale, design: .monospaced))
                                     .foregroundColor(Color.green.opacity(0.8))
-                                Toggle("插拔/唤醒自动恢复", isOn: $mouseAutoRestore)
-                                    .toggleStyle(.switch)
-                                    .controlSize(.mini)
-                                    .font(.system(size: 10 * AppTheme.fontScale))
-                                    .fixedSize()
+                            }
+                            Toggle("插拔/唤醒自动恢复", isOn: $mouseAutoRestore)
+                                .toggleStyle(.switch)
+                                .controlSize(.mini)
+                                .font(.system(size: 10 * AppTheme.fontScale))
+                                .fixedSize()
+                            Spacer(minLength: 0)
+                            if isAW558(device) {
+                            Button {
+                                consoleTarget = device
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Image(systemName: "slider.horizontal.3")
+                                        .font(.system(size: 10 * AppTheme.fontScale))
+                                    Text("AW558 控制台")
+                                        .font(.system(size: 11 * AppTheme.fontScale, weight: .medium))
+                                    Text("8 灯效 · 5 DPI · 宏")
+                                        .font(.system(size: 9.5 * AppTheme.fontScale))
+                                        .foregroundColor(Color.cyan.opacity(0.7))
+                                }
+                                .padding(.horizontal, 9).padding(.vertical, 4)
+                                .background(Color.cyan.opacity(0.2), in: Capsule())
+                                .foregroundColor(.cyan)
+                            }
+                            .buttonStyle(.plain)
+                            .help("亮度/节奏、五档 DPI、回报率、睡眠、开机灯效、13 键宏与恢复出厂")
                             }
                         }
-                        HStack(spacing: 6) {
+
+                        HStack(spacing: 8) {
                             ColorPicker("", selection: $mousePickColor, supportsOpacity: false)
                                 .labelsHidden()
                                 .frame(width: 28)
@@ -273,16 +307,29 @@ struct PeripheralPanel: View {
                                     .background(Color.white.opacity(0.08), in: Capsule())
                                     .foregroundColor(item.color)
                             }
-                            Button("恢复默认（实验）") { resetMouse(device) }
+                            Text("亮度")
+                                .font(.system(size: 10 * AppTheme.fontScale))
+                                .foregroundColor(.secondary)
+                            Slider(value: $mouseBrightness, in: 0...100, step: 10)
+                                .frame(width: 96)
+                            Text("\(Int(mouseBrightness))%")
+                                .font(.system(size: 10 * AppTheme.fontScale, design: .monospaced))
+                                .foregroundColor(Color.cyan.opacity(0.8))
+                            Button("关灯") { blackoutMouse(device) }
                                 .buttonStyle(.plain)
                                 .font(.system(size: 10.5 * AppTheme.fontScale))
                                 .foregroundColor(.secondary)
-                                .help("帧已按协议组好，但没在 AW558 上逐项验收；写了没反应不代表设备坏了")
-                            Button("关灯（实验）") { blackoutMouse(device) }
-                                .buttonStyle(.plain)
-                                .font(.system(size: 10.5 * AppTheme.fontScale))
-                                .foregroundColor(.secondary)
-                                .help("发一帧 RGB=0,0,0，等价于单色黑；是否真的熄灭取决于固件")
+                            Spacer(minLength: 0)
+                        }
+
+                        let saved = AW558SettingsStore.load(vid: device.vendorID, pid: device.productID)
+                        HStack(spacing: 10) {
+                            if isAW558(device) {
+                                summaryChip(icon: "light.max", text: saved.effect.title + " · \(saved.brightness)%")
+                                summaryChip(icon: "scope", text: "DPI " + saved.dpiValues.prefix(3).map(String.init).joined(separator: "/"))
+                                summaryChip(icon: "bolt.horizontal", text: "回报率 \(saved.reportRateIndex + 1) ms")
+                                summaryChip(icon: "moon.zzz", text: saved.sleepTimerIndex == 0 ? "睡眠关" : "睡眠 \(["", "10", "15", "30", "45", "60", "90"][saved.sleepTimerIndex]) 分")
+                            }
                             Button("巡回") { cycleMouseColors(device) }
                                 .buttonStyle(.plain)
                                 .font(.system(size: 10.5 * AppTheme.fontScale))
@@ -290,20 +337,9 @@ struct PeripheralPanel: View {
                                 .background(Color.cyan.opacity(0.16), in: Capsule())
                                 .foregroundColor(.cyan)
                                 .help("按下面选的序列与间隔逐发试写，肉眼一次看完就知道通道通不通")
+                            Spacer(minLength: 0)
                         }
-                        HStack(spacing: 8) {
-                            Text("亮度")
-                                .font(.system(size: 10 * AppTheme.fontScale))
-                                .foregroundColor(.secondary)
-                            Slider(value: $mouseBrightness, in: 0...100, step: 10)
-                                .frame(width: 120)
-                            Text("\(Int(mouseBrightness))%")
-                                .font(.system(size: 10 * AppTheme.fontScale, design: .monospaced))
-                                .foregroundColor(Color.cyan.opacity(0.8))
-                        }
-                        effectRow(device)
-                        dpiRow(device)
-                        rateRow(device)
+
                         if let hint = PeripheralOccupancy.hint(for: NSWorkspaceProcessNames.all) {
                             Text(hint)
                                 .font(.system(size: 10 * AppTheme.fontScale))
@@ -332,6 +368,7 @@ struct PeripheralPanel: View {
                             receiptLog(device)
                         }
                     }
+
                 } else if !device.isBuiltIn {
                     HStack(spacing: 6) {
                         Button("试发机身帧") { sendChassisFrame(device) }
@@ -386,6 +423,21 @@ struct PeripheralPanel: View {
 
     private func interfaceCount(_ device: PeripheralDevice) -> Int {
         monitor.devices.filter { $0.vidPid == device.vidPid }.count
+    }
+
+    private func isAW558(_ device: PeripheralDevice) -> Bool {
+        device.vendorID == 0x04CA && device.productID == 0x00A5
+    }
+
+    private func summaryChip(icon: String, text: String) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: icon)
+                .font(.system(size: 9 * AppTheme.fontScale))
+                .foregroundColor(Color.cyan.opacity(0.65))
+            Text(text)
+                .font(.system(size: 9.5 * AppTheme.fontScale, design: .monospaced))
+                .foregroundColor(Color.secondary.opacity(0.75))
+        }
     }
 
     /// 灯控实际会落到哪个接口（照 LightChannelPlan 的打分给出提示）

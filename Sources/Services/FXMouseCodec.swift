@@ -61,8 +61,58 @@ enum FXMouseCodec {
                UInt8(clamping: tempo), UInt8(clamping: duration), UInt8(clamping: option)])
     }
 
-    /// 开机灯效：05 5A 01 00 00 A5
-    static func bootLight() -> [UInt8] { frame([0x5A, 0x01, 0x00, 0x00]) }
+    /// 开机灯效：05 5A 01 00 option A5（0 光谱 / 1 关闭 / 2 无）
+    static func bootLight(option: Int = 0) -> [UInt8] {
+        frame([0x5A, 0x01, 0x00, UInt8(clamping: option)])
+    }
+
+    /// 宏功能码（21/0）：12 5A 15 00 00 [13 个 switchCode] A5
+    /// 13 个槽位固定对应 buttonId 0…12，缺省槽位写 0（默认行为）
+    static func macroSwitchCodes(_ codes: [Int]) -> [UInt8] {
+        var body: [UInt8] = [0x5A, 0x15, 0x00, 0x00]
+        for i in 0..<13 {
+            body.append(UInt8(clamping: i < codes.count ? codes[i] : 0))
+        }
+        return frame(body)
+    }
+
+    /// 宏序列头（33/0）：08 5A 21 00 00 buttonId lenLo lenHi A5，随后按 59 字节一段发数据帧
+    static func macroKeySetHeader(buttonId: Int, byteCount: Int) -> [UInt8] {
+        let count = min(max(byteCount, 0), 600)
+        return frame([0x5A, 0x21, 0x00, 0x00, UInt8(clamping: buttonId),
+                      UInt8(count & 0xFF), UInt8((count >> 8) & 0xFF)])
+    }
+
+    /// 宏序列数据帧（33/0 续）：[LEN] 5A 21 00 seq data… A5
+    static func macroKeySetChunk(seq: Int, bytes: [UInt8]) -> [UInt8] {
+        var body: [UInt8] = [0x5A, 0x21, 0x00, UInt8(clamping: seq)]
+        body += bytes.prefix(57)
+        return frame(body)
+    }
+
+    /// 读某键已存的宏（33/1）：06 5A 21 01 00 buttonId A5
+    static func macroKeyRead(buttonId: Int) -> [UInt8] {
+        frame([0x5A, 0x21, 0x01, 0x00, UInt8(clamping: buttonId)])
+    }
+
+    /// 宏模式键落地（33/2）：13 5A 21 02 00 [button3…10 各 1 字节] A5
+    static func macroKeySetFinal(buttons: [Int]) -> [UInt8] {
+        var body: [UInt8] = [0x5A, 0x21, 0x02, 0x00]
+        for i in 3..<11 {
+            body.append(buttons.contains(i) ? 1 : 0)
+        }
+        return frame(body)
+    }
+
+    /// 传感器参数读（20/2）：04 5A 14 02 A5
+    static func sensorParamRead() -> [UInt8] { frame([0x5A, 0x14, 0x02]) }
+
+    /// 传感器参数写（20/1）：08 5A 14 01 rpth rmsq asEn liftNo A5
+    /// AW558 官方界面不开放 LOD / 表面校准，保留帧形状备用
+    static func sensorParamWrite(rip: Int, rmsq: Int, asEn: Bool, liftNo: Int) -> [UInt8] {
+        frame([0x5A, 0x14, 0x01,
+               UInt8(clamping: rip), UInt8(clamping: rmsq), asEn ? 1 : 0, UInt8(clamping: liftNo)])
+    }
 
     /// 休眠灯效（2/0）：06 5A 02 00 sleepTimer sleepLighting A5
     /// sleepTimer 0=关 / 1=10 / 2=15 / 3=30 / 4=45 / 5=60 / 6=90 min；sleepLighting 0=熄灭 / 1=呼吸
