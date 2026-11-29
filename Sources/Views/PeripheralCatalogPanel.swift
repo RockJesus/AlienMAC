@@ -38,11 +38,14 @@ struct PeripheralCatalogPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                Text("设备库")
+                Text("外设库")
                     .font(.system(size: 17.5 * AppTheme.fontScale, weight: .semibold))
-                Text("\(catalog.devices.count) 授权 / \(catalog.modelCount) 元数据 / \(catalog.ledCount) 灯区")
+                Text("\(catalog.devices.count) 外设 / \(catalog.modelCount) 元数据 / \(catalog.ledCount) 灯区")
                     .font(.system(size: 11 * AppTheme.fontScale, design: .monospaced))
                     .foregroundColor(.cyan)
+                Text("整机与内置键盘 \(catalog.chassisCount) 条已并入机型域")
+                    .font(.system(size: 10 * AppTheme.fontScale))
+                    .foregroundColor(.secondary)
                 Spacer()
                 if !extensionStore.profiles.isEmpty {
                     Text("6.x 已导入 \(extensionStore.profiles.count)")
@@ -53,7 +56,7 @@ struct PeripheralCatalogPanel: View {
                     .buttonStyle(.plain)
                     .font(.system(size: 11 * AppTheme.fontScale))
                     .foregroundColor(.cyan)
-                    .help("AWCC 设备库 v3：29 款机型的灯区表与逐键 LED 索引")
+                    .help("机型域：笔记本 / 台式机 / 内置键盘 / 组件的灯区表与逐键 LED 索引")
                 Button("导入 6.x") { importExtension() }
                     .buttonStyle(.plain)
                     .font(.system(size: 11 * AppTheme.fontScale))
@@ -114,7 +117,7 @@ struct PeripheralCatalogPanel: View {
             }
 
             Divider().opacity(0.4)
-            Text("数据源：AWCC 5.2.42 反解设备库。鼠标族 0x5A 已硬件验证可直接下发；键盘 v8、显示器 v6 目前只做识别与灯区展示。标「6.x 待补」的型号只有名称与 VID/PID，灯区与按键元数据在 AWCC 6.x 安装包内，尚未提取。")
+            Text("数据源：AWCC 5.2.42 反解设备库 + AWCC 6.14 FXMetadata。这里只列外设：鼠标 / 键盘 / 显示器 / 耳机 / 接收器。笔记本、台式机整机与内置键盘已独立成机型域，在「机型库」里查看。鼠标族 0x5A 已硬件验证可直接下发；键盘 v8、显示器 v6 目前只做识别与灯区展示。")
                 .font(.system(size: 10.5 * AppTheme.fontScale))
                 .foregroundColor(Color.secondary.opacity(0.55))
                 .padding(.horizontal, 18)

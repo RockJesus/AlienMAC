@@ -73,12 +73,12 @@ struct PeripheralPanel: View {
                 Button {
                     mode = .catalog
                 } label: {
-                    Text("设备库 \(PeripheralCatalog.shared.devices.count)")
+                    Text("外设库 \(PeripheralCatalog.shared.devices.count)")
                         .font(.system(size: 11 * AppTheme.fontScale))
                 }
                 .buttonStyle(.plain)
                 .foregroundColor(.cyan)
-                .help("225 条授权设备 / 11 款元数据 / 343 条官方灯区")
+                .help("鼠标 / 键盘 / 显示器 / 耳机 / 接收器；整机与内置键盘已并入机型域")
                 Button {
                     mode = .debug
                 } label: {

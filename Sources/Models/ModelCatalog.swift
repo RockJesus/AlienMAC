@@ -94,6 +94,8 @@ struct ModelEntry: Codable, Hashable, Identifiable {
     let keyLedTotal: Int
     let summaryZones: Int
     let summaryLedTotal: Int
+    /// 机型域分类：笔记本 / 台式机 / 内置键盘 / 组件
+    let kind: String?
 
     var id: String { name }
 
@@ -101,6 +103,7 @@ struct ModelEntry: Codable, Hashable, Identifiable {
         case name, typeCode, controllers, zones, keys
         case protocolRule = "protocol"
         case zoneCount, zoneLedTotal, perKeyCount, keyLedTotal, summaryZones, summaryLedTotal
+        case kind
     }
 
     init(from decoder: Decoder) throws {
@@ -117,6 +120,7 @@ struct ModelEntry: Codable, Hashable, Identifiable {
         keyLedTotal = try c.decodeIfPresent(Int.self, forKey: .keyLedTotal) ?? 0
         summaryZones = try c.decodeIfPresent(Int.self, forKey: .summaryZones) ?? zoneCount
         summaryLedTotal = try c.decodeIfPresent(Int.self, forKey: .summaryLedTotal) ?? 0
+        kind = try c.decodeIfPresent(String.self, forKey: .kind)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -133,12 +137,14 @@ struct ModelEntry: Codable, Hashable, Identifiable {
         try c.encode(keyLedTotal, forKey: .keyLedTotal)
         try c.encode(summaryZones, forKey: .summaryZones)
         try c.encode(summaryLedTotal, forKey: .summaryLedTotal)
+        try c.encodeIfPresent(kind, forKey: .kind)
     }
 
     init(name: String, typeCode: Int, controllers: [ModelController], zones: [ModelZone],
          keys: [ModelKey], protocolRule: ModelProtocolRule?,
          zoneCount: Int, zoneLedTotal: Int, perKeyCount: Int, keyLedTotal: Int,
-         summaryZones: Int, summaryLedTotal: Int) {
+         summaryZones: Int, summaryLedTotal: Int, kind: String? = nil) {
+        self.kind = kind
         self.name = name
         self.typeCode = typeCode
         self.controllers = controllers
@@ -159,7 +165,7 @@ struct ModelEntry: Codable, Hashable, Identifiable {
                    keys: keys, protocolRule: p,
                    zoneCount: zoneCount, zoneLedTotal: zoneLedTotal,
                    perKeyCount: perKeyCount, keyLedTotal: keyLedTotal,
-                   summaryZones: summaryZones, summaryLedTotal: summaryLedTotal)
+                   summaryZones: summaryZones, summaryLedTotal: summaryLedTotal, kind: kind)
     }
 
     var hasPerKey: Bool { !keys.isEmpty }
@@ -206,6 +212,12 @@ final class ModelCatalog: ObservableObject {
     var perKeyModelCount: Int { models.filter { $0.hasPerKey }.count }
     var keyTotal: Int { models.reduce(0) { $0 + $1.perKeyCount } }
     var withProtocolCount: Int { models.filter { $0.protocolRule != nil }.count }
+    /// 机型域分类计数（笔记本 / 台式机 / 内置键盘 / 组件）
+    var kindCounts: [(String, Int)] {
+        var c: [String: Int] = [:]
+        for m in models { c[m.kind ?? "未分类", default: 0] += 1 }
+        return c.sorted { $0.value > $1.value }.map { ($0.key, $0.value) }
+    }
     var builtInProtocolCount: Int { models.filter { $0.protocolRule != nil && $0.protocolRule?.category != "外部对照" }.count }
 
     /// 把外部对照规则并进来：只补仍然没有协议行的机型，已内置的不覆盖。

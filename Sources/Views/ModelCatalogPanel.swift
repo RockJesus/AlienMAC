@@ -12,11 +12,18 @@ struct ModelCatalogPanel: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var keyword = ""
+    @State private var kindFilter = "全部"
     @State private var selectedName: String?
     @State private var selectedKeyIDs: Set<Int> = []
     @State private var toast: String?
 
-    private var rows: [ModelEntry] { catalog.search(keyword) }
+    private var rows: [ModelEntry] {
+        let all = catalog.search(keyword)
+        guard kindFilter != "全部" else { return all }
+        return all.filter { ($0.kind ?? "未分类") == kindFilter }
+    }
+
+    private var kindOptions: [String] { ["全部"] + catalog.kindCounts.map { $0.0 } }
 
     private var selected: ModelEntry? {
         if let n = selectedName, rows.contains(where: { $0.name == n }), let m = catalog.model(named: n) {
@@ -65,6 +72,9 @@ struct ModelCatalogPanel: View {
             Text(verbatim: "\(catalog.modelCount) 机型 / \(catalog.zoneTotal) 灯区 / \(catalog.keyTotal) 逐键 LED")
                 .font(.system(size: 11 * AppTheme.fontScale, design: .monospaced))
                 .foregroundColor(.cyan)
+            Text(verbatim: catalog.kindCounts.map { "\($0.0) \($0.1)" }.joined(separator: " · "))
+                .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
+                .foregroundColor(.secondary)
             Spacer()
             if let m = selected {
                 Button("导出 JSON") { exportJSON(m) }
@@ -111,6 +121,11 @@ struct ModelCatalogPanel: View {
                 TextField("搜机型 / VID:PID / 协议", text: $keyword)
                     .textFieldStyle(.plain)
                     .font(.system(size: 12 * AppTheme.fontScale))
+                Picker("", selection: $kindFilter) {
+                    ForEach(kindOptions, id: \.self) { Text($0).tag($0) }
+                }
+                .labelsHidden()
+                .frame(maxWidth: 96)
                 if !keyword.isEmpty {
                     Button {
                         keyword = ""
@@ -167,6 +182,13 @@ struct ModelCatalogPanel: View {
                             .padding(.horizontal, 5).padding(.vertical, 1)
                             .background(Capsule().fill(Color.green.opacity(0.18)))
                             .foregroundColor(.green)
+                    }
+                    if let k = m.kind {
+                        Text(k)
+                            .font(.system(size: 9 * AppTheme.fontScale))
+                            .padding(.horizontal, 5).padding(.vertical, 1)
+                            .background(Capsule().fill(Color.cyan.opacity(0.15)))
+                            .foregroundColor(.cyan)
                     }
                     Spacer(minLength: 0)
                     if m.hasPerKey {

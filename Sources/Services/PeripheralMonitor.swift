@@ -61,7 +61,7 @@ final class PeripheralMonitor: ObservableObject {
         // 筛 Alienware / Dell 及授权外设的全部 VID；不限定 usage page，避免漏掉厂商私有页
         // 外接鼠标 0x04CA / 0x0461、键盘 0x04F2、显示器 0x0424、耳机 0x0B0E 之前全被漏掉
         var vids: [Int] = [0x187C, 0x0D62, 0x413C]
-        for vid in PeripheralCatalog.shared.devices.map({ $0.vid }) where !vids.contains(vid) {
+        for vid in PeripheralCatalog.shared.allDevices.map({ $0.vid }) where !vids.contains(vid) {
             vids.append(vid)
         }
         let matches: [[String: Any]] = vids.map { [kIOHIDVendorIDKey: $0] }

@@ -58,7 +58,7 @@ struct CatalogDevice: Codable, Identifiable, Hashable {
     var payload: Int
     var brightnessScale: Int
 
-    var id: String { String(format: "%04X:%04X", vid, pid) }
+    var id: String { String(format: "%04X:%04X", vid, pid) + ":" + model }
 }
 
 /// 一个灯的官方条目
@@ -85,6 +85,11 @@ struct PeripheralCatalogFile: Codable {
     var schema: String
     var generated: String
     var source: String
+    /// 真外设：鼠标 / 键盘 / 显示器 / 耳机 / 接收器
     var devices: [CatalogDevice]
     var models: [String: CatalogModelProfile]
+    /// 整机与内置键盘：只供协议查找与机型页统计，不进外设列表
+    var chassisDevices: [CatalogDevice]?
+    var chassisModels: [String: CatalogModelProfile]?
+    var note: String?
 }
