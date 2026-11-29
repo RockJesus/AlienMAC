@@ -2676,16 +2676,9 @@ struct PresetCard: View {
     var body: some View {
         Button(action: action) {
             VStack(spacing: 8) {
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(
-                        LinearGradient(
-                            colors: preset.effect.needsSecondaryColor
-                                ? [preset.primaryColor, preset.secondaryColor]
-                                : [preset.primaryColor, preset.primaryColor.opacity(0.55)],
-                            startPoint: .leading, endPoint: .trailing
-                        )
-                    )
+                presetSwatch
                     .frame(height: 46)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
                     .shadow(color: preset.primaryColor.opacity(0.35), radius: 6)
                 Text(preset.rawValue).font(.system(size: 14 * AppTheme.fontScale, weight: .medium))
                 Text(preset.effect.rawValue).font(.system(size: 12 * AppTheme.fontScale)).foregroundColor(.secondary)
@@ -2695,6 +2688,30 @@ struct PresetCard: View {
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 1))
         }
         .buttonStyle(.plain)
+    }
+
+    /// 色块按效果给不同预览：光谱/光波/扫描给多色，脉冲/呼吸给主次色过渡，常亮给纯色
+    @ViewBuilder
+    private var presetSwatch: some View {
+        switch preset.effect {
+        case .spectrum, .wave:
+            LinearGradient(colors: [.red, .orange, .yellow, .green, .cyan, .blue, .purple],
+                           startPoint: .leading, endPoint: .trailing)
+        case .scanner:
+            LinearGradient(stops: [
+                .init(color: preset.primaryColor.opacity(0.22), location: 0),
+                .init(color: preset.primaryColor, location: 0.42),
+                .init(color: Color.white.opacity(0.9), location: 0.5),
+                .init(color: preset.primaryColor, location: 0.58),
+                .init(color: preset.primaryColor.opacity(0.22), location: 1)
+            ], startPoint: .leading, endPoint: .trailing)
+        case .pulse, .morph, .breathing:
+            LinearGradient(colors: [preset.primaryColor, preset.secondaryColor],
+                           startPoint: .leading, endPoint: .trailing)
+        case .color:
+            LinearGradient(colors: [preset.primaryColor, preset.primaryColor.opacity(0.62)],
+                           startPoint: .top, endPoint: .bottom)
+        }
     }
 }
 
