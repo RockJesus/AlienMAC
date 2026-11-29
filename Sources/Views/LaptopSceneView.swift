@@ -646,7 +646,7 @@ final class LaptopSceneNSView: SCNView {
     private var mouseGlowNodes: [(node: SCNNode, base: SCNVector3)] = []
     private let mouseBaseY: CGFloat = -1.36
     private let mouseBaseX: CGFloat = 33.2
-    private let mouseExplodeX: CGFloat = 31.0
+    private let mouseExplodeX: CGFloat = 34.6
     private var cameraLookX: CGFloat = 0
     /// 外设面板颜色缓存（AW558 控制台设置，0.2s 轮询保持实时）
     private var mouseColorCache = NSColor(calibratedRed: 0.15, green: 0.9, blue: 1.0, alpha: 1)
@@ -1654,7 +1654,8 @@ final class LaptopSceneNSView: SCNView {
         mat.emission.intensity = 0.7
         mat.isDoubleSided = true
         mat.writesToDepthBuffer = false
-        mat.readsFromDepthBuffer = true
+        // 选择框不做深度遮挡：叠在屏幕/壁纸上时也要看得见
+        mat.readsFromDepthBuffer = false
         mat.blendMode = .alpha
         return mat
     }
@@ -2168,9 +2169,9 @@ final class LaptopSceneNSView: SCNView {
         let fov = CGFloat((cameraNode.camera?.fieldOfView ?? 30) * .pi / 180)
         let aspect = bounds.width / bounds.height
         // 鼠标常显（拆解时也保留），取景左右各留出模型与鼠标的位置
-        cameraLookX = isExploded ? 4.5 : 8.2
+        cameraLookX = isExploded ? 5.6 : 8.2
         let needH: CGFloat = 40
-        let needW: CGFloat = isExploded ? 64 : 62
+        let needW: CGFloat = isExploded ? 70 : 62
         let rH = (needW / 2) / tan(fov / 2)
         let rV = ((needH * aspect) / 2) / tan(fov / 2)
         baseRadius = max(rV, rH) * 1.04
@@ -2337,7 +2338,8 @@ final class LaptopSceneNSView: SCNView {
         if zone == .touchpad { return SCNVector3(0, 5.2, 6.0) }
         if zone == .powerButton { return SCNVector3(-6.5, 11.0, -4.0) }
         if zone == .alienHead { return SCNVector3(30.0, -13.0, 6.0) }
-        if zone == .screenLogo { return SCNVector3(0, 6.0, 7.0) }
+        // 屏幕字标从屏幕里拆出来：往前上方浮起，和屏幕下缘的凹槽分开
+        if zone == .screenLogo { return SCNVector3(0, -2.0, 12.0) }
         if zone == .tronLeft { return SCNVector3(-2.6, 3.2, 8.0) }
         if zone == .tronRight { return SCNVector3(2.6, 3.2, 8.0) }
         if zone == .lcdPanelLeft { return SCNVector3(-2.6, 3.2, -8.0) }
@@ -2461,7 +2463,7 @@ final class LaptopSceneNSView: SCNView {
 
         SCNTransaction.commit()
         mouseNode?.isHidden = false
-        cameraLookX = value ? 4.5 : 8.2
+        cameraLookX = value ? 5.6 : 8.2
         updateCamera()
 
         if !value, lidIsOpen != lidBeforeExplode {
@@ -2574,7 +2576,8 @@ final class LaptopSceneNSView: SCNView {
             let l = outlineStates[seam.left] ?? ZoneOutlineState(alpha: 0, selected: false, hovered: false)
             let r = outlineStates[seam.right] ?? ZoneOutlineState(alpha: 0, selected: false, hovered: false)
             let pick = (l.rank, l.alpha) >= (r.rank, r.alpha) ? l : r
-            seam.node.isHidden = pick.alpha <= 0.01
+            // 拆解时键盘被拆成几块，分界线留在原地会像「没跟着升起的选择框」，直接收起
+            seam.node.isHidden = isExploded || pick.alpha <= 0.01
             seam.node.opacity = pick.alpha
             let seamColor = pick.selected
                 ? NSColor(calibratedRed: 0.3, green: 0.95, blue: 1.0, alpha: 1)
@@ -2771,20 +2774,35 @@ final class LaptopSceneNSView: SCNView {
     /// 射线落空时的兜底：把灯区矩形四个角投影到视口，做四边形点包含判定。
     /// 这样指在键缝、描边缝里也能落到该灯区，而不是判成空白。
     private func zoneByDeckRects(_ point: NSPoint) -> LightZone? {
-        guard !deckZoneRects.isEmpty else { return nil }
+        // 用各灯区「选择框」当前的世界位置做兜底命中，而不是建场景时固定在 C 面的旧矩形：
+        // 拆解视图里键盘整层上浮，旧矩形留在原地，浮动键块就点不中了。
+        guard let root = scene?.rootNode else { return nil }
         var best: (zone: LightZone, distance: CGFloat)?
-        for (zone, entry) in deckZoneRects {
-            let r = entry.rect.insetBy(dx: -0.09, dy: -0.09)
-            let corners = [
-                SCNVector3(r.minX, entry.y, r.minY),
-                SCNVector3(r.maxX, entry.y, r.minY),
-                SCNVector3(r.maxX, entry.y, r.maxY),
-                SCNVector3(r.minX, entry.y, r.maxY)
-            ].map { projectPoint($0) }
-            let px = corners.map { CGPoint(x: CGFloat($0.x), y: CGFloat($0.y)) }
-            guard Self.pointInQuad(point, px) else { continue }
-            let center = projectPoint(SCNVector3(entry.rect.midX, entry.y, entry.rect.midY))
-            let d = hypot(CGFloat(center.x) - point.x, CGFloat(center.y) - point.y)
+        for (zone, _) in zoneEntries {
+            guard let outline = root.childNode(withName: "outline-\(zone.rawValue)", recursively: true) else { continue }
+            // SCNNode.boundingBox 只看自身几何，分组节点恒为零，这里逐个描边条取包围盒
+            guard !outline.childNodes.isEmpty else { continue }
+            var xs: [CGFloat] = []
+            var ys: [CGFloat] = []
+            for bar in outline.childNodes {
+                let (minB, maxB) = bar.boundingBox
+                guard maxB.x > minB.x || maxB.y > minB.y else { continue }
+                for x in [minB.x, maxB.x] {
+                    for y in [minB.y, maxB.y] {
+                        for z in [minB.z, maxB.z] {
+                            let world = bar.convertPosition(SCNVector3(x, y, z), to: nil)
+                            let projected = projectPoint(world)
+                            guard projected.x.isFinite, projected.y.isFinite else { continue }
+                            xs.append(CGFloat(projected.x)); ys.append(CGFloat(projected.y))
+                        }
+                    }
+                }
+            }
+            guard let x0 = xs.min(), let x1 = xs.max(), let y0 = ys.min(), let y1 = ys.max(),
+                  x1 - x0 > 3, y1 - y0 > 3 else { continue }
+            let rect = CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0).insetBy(dx: -4, dy: -4)
+            guard rect.contains(CGPoint(x: point.x, y: point.y)) else { continue }
+            let d = hypot(rect.midX - point.x, rect.midY - point.y)
             if best == nil || d < best!.distance { best = (zone, d) }
         }
         return best?.zone
@@ -2829,6 +2847,42 @@ final class LaptopSceneNSView: SCNView {
         while let n = current {
             if n.name == "lid" { return true }
             current = n.parent
+        }
+        return false
+    }
+
+    /// 是否命中「屏幕 Logo」灯区：屏幕平面会挡住它，必须把所有命中都翻一遍
+    private func isScreenLogoPick(at point: NSPoint) -> Bool {
+        let hits = hitTest(point, options: [
+            .searchMode: SCNHitTestSearchMode.all.rawValue,
+            .ignoreHiddenNodes: true
+        ])
+        let target = "zone-\(LightZone.screenLogo.rawValue)"
+        for h in hits {
+            var node: SCNNode? = h.node
+            while let n = node {
+                if let name = n.name, name == target { return true }
+                node = n.parent
+            }
+        }
+        // 兜底：屏幕玻璃平面常把字标挡住，按字标自身的投影矩形判一次（放宽 8pt）
+        if let logo = scene?.rootNode.childNode(withName: target, recursively: true) {
+            let (minB, maxB) = logo.boundingBox
+            var xs: [CGFloat] = []
+            var ys: [CGFloat] = []
+            for x in [minB.x, maxB.x] {
+                for y in [minB.y, maxB.y] {
+                    let world = logo.convertPosition(SCNVector3(x, y, 0), to: nil)
+                    let p = projectPoint(world)
+                    xs.append(CGFloat(p.x)); ys.append(CGFloat(p.y))
+                }
+            }
+            if let x0 = xs.min(), let x1 = xs.max(), let y0 = ys.min(), let y1 = ys.max() {
+                // 屏幕上那张壁纸本身也印着大号 ALIENWARE，用户点的往往是它；
+                // 命中框往上放宽到下沿字标一带，保证「点屏幕上的 Logo」能落到这个灯区
+                let rect = CGRect(x: x0 - 8, y: y0 - 8, width: (x1 - x0) + 16, height: (y1 - y0) + 36)
+                if rect.contains(CGPoint(x: point.x, y: point.y)) { return true }
+            }
         }
         return false
     }
@@ -2906,6 +2960,12 @@ final class LaptopSceneNSView: SCNView {
         // 盖合状态下点顶盖 logo：选中「顶盖头像」灯区，绝不能触发开合盖
         if !lidIsOpen, isLogoPick(point) {
             onZoneTap?(.alienHead)
+            return
+        }
+
+        // 屏幕 Logo（ALIENWARE 字标）在屏幕下缘，命中的常常是屏幕平面，先把它挑出来
+        if isScreenLogoPick(at: point) {
+            onZoneTap?(.screenLogo)
             return
         }
 
