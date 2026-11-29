@@ -46,9 +46,36 @@ final class UpdateChecker: NSObject, ObservableObject {
         super.init()
     }
 
+    /// 应用支持目录（与设置文件同处一处）
+    static var supportDirectory: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/AlienMAC", isDirectory: true)
+    }
+
+    /// 自更新脚本失败回滚后会留下标记文件，启动时提示一次，避免“静默回到旧版”
+    func reportRollbackIfNeeded() {
+        let flag = Self.supportDirectory.appendingPathComponent("update-failed.txt")
+        guard let text = try? String(contentsOf: flag, encoding: .utf8) else { return }
+        try? FileManager.default.removeItem(at: flag)
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = "自动更新没有完成，已回滚到 v\(Self.currentVersion)"
+            alert.informativeText = "安装包已下载并校验通过，但新版没能启动，为防止打不开界面已自动恢复旧版本。\n\n\(text)\n点「下载安装包」可以手动安装。"
+            alert.addButton(withTitle: "下载安装包")
+            alert.addButton(withTitle: "稍后")
+            NSApp.activate(ignoringOtherApps: true)
+            if alert.runModal() == .alertFirstButtonReturn {
+                NSWorkspace.shared.open(URL(string: "https://github.com/\(self.repo)/releases/latest")!)
+            }
+        }
+    }
+
     /// 启动时调用：自动检查开启且距上次检查超过 1 小时就发请求，
     /// 之后在运行期间每 6 小时再查一次（原来只在 12 小时外的启动时查，等于基本不查）
     func checkOnLaunchIfNeeded() {
+        reportRollbackIfNeeded()
         guard autoCheckEnabled else { return }
         let last = UserDefaults.standard.double(forKey: Keys.lastCheck)
         if Date().timeIntervalSince1970 - last > 3600 { check() }
@@ -357,28 +384,79 @@ final class UpdateChecker: NSObject, ObservableObject {
             exec >>"\(work.path)/selfupdate.log" 2>&1
             TARGET="$1"
             STAGE="$2"
-            echo "[$(date)] target=$TARGET"
-            # 等旧进程彻底退出，最多 15 秒，之后就强杀
+            EXPECT="$3"
+            FLAG="$HOME/Library/Application Support/AlienMAC/update-failed.txt"
+            echo "[$(date)] target=$TARGET expect=$EXPECT"
+
+            # 1. 等旧进程自己退出，最多 15 秒；之后强杀，并反复确认它真的死透
             for i in $(seq 1 60); do pgrep -x AlienMAC >/dev/null || break; sleep 0.25; done
-            pgrep -x AlienMAC >/dev/null && pkill -9 -x AlienMAC
-            sleep 1
-            rm -rf "$TARGET.old"
-            if [ -d "$TARGET" ]; then mv "$TARGET" "$TARGET.old" || { echo "move fail"; open -a "$TARGET"; exit 1; }; fi
-            if ditto "$STAGE" "$TARGET" && codesign --verify --deep --strict "$TARGET" >/dev/null 2>&1; then
-              xattr -cr "$TARGET"
-              open -a "$TARGET"
-              for i in $(seq 1 40); do sleep 0.5; pgrep -x AlienMAC >/dev/null && break; done
-              GOT=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$TARGET/Contents/Info.plist" 2>/dev/null)
-              if pgrep -x AlienMAC >/dev/null && [ "$GOT" = "$3" ]; then
-                rm -rf "$TARGET.old" "$STAGE"; echo "installed ok"
-              else
-                echo "new app not running, rollback"
-                rm -rf "$TARGET"; [ -d "$TARGET.old" ] && mv "$TARGET.old" "$TARGET"; open -a "$TARGET"
-              fi
-            else
-              echo "install failed, rollback"
-              rm -rf "$TARGET"; [ -d "$TARGET.old" ] && mv "$TARGET.old" "$TARGET"; open -a "$TARGET"
+            for i in $(seq 1 6); do
+              pgrep -x AlienMAC >/dev/null || break
+              echo "kill old pid $(pgrep -x AlienMAC)"
+              pkill -9 -x AlienMAC
+              sleep 0.4
+            done
+            if pgrep -x AlienMAC >/dev/null; then
+              echo "old app still alive, abort"
+              /usr/bin/open -n -a "$TARGET"
+              exit 1
             fi
+            # LaunchServices 要把刚退出的实例标记为“不再运行”需要一点时间，
+            # 换包前多等 2 秒，否则随后的 open 只会去“激活”那个刚死的实例，新版起不来
+            sleep 2
+
+            # 2. 换包（任何一步失败都立刻回滚，保证 App 打得开）
+            rm -rf "$TARGET.old"
+            if [ -d "$TARGET" ]; then
+              mv "$TARGET" "$TARGET.old" || { echo "move fail"; /usr/bin/open -n -a "$TARGET"; exit 1; }
+            fi
+            if ! ditto "$STAGE" "$TARGET"; then
+              echo "ditto fail"
+              rm -rf "$TARGET"; [ -d "$TARGET.old" ] && mv "$TARGET.old" "$TARGET"
+              /usr/bin/open -n -a "$TARGET"; exit 1
+            fi
+            if ! codesign --verify --deep --strict "$TARGET" >/dev/null 2>&1; then
+              echo "codesign fail"
+              rm -rf "$TARGET"; [ -d "$TARGET.old" ] && mv "$TARGET.old" "$TARGET"
+              /usr/bin/open -n -a "$TARGET"; exit 1
+            fi
+            xattr -cr "$TARGET"
+
+            # 3. 拉起新版：open -n 强制新实例，最多试 3 次
+            OK=0
+            for a in 1 2 3; do
+              pgrep -x AlienMAC >/dev/null && { OK=1; break; }
+              echo "[$(date)] launch attempt $a"
+              /usr/bin/open -n -a "$TARGET"
+              echo "open rc=$?"
+              for i in $(seq 1 24); do
+                sleep 0.5
+                pgrep -x AlienMAC >/dev/null && { OK=1; break; }
+              done
+              [ "$OK" = "1" ] && break
+              sleep 1
+            done
+
+            GOT=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$TARGET/Contents/Info.plist" 2>/dev/null)
+            if [ "$OK" = "1" ] && [ "$GOT" = "$EXPECT" ]; then
+              rm -rf "$TARGET.old" "$STAGE"
+              echo "installed ok → $GOT"
+              exit 0
+            fi
+
+            # 4. 失败：先记现场，再回滚，并留标记让旧版启动时提示用户
+            echo "launch failed ok=$OK got=$GOT"
+            echo "pgrep: $(pgrep -fl AlienMAC)"
+            /usr/bin/lsappinfo info -only bundleID -only pid com.alienmac.AlienMAC 2>&1 | head -3
+            rm -rf "$TARGET"
+            [ -d "$TARGET.old" ] && mv "$TARGET.old" "$TARGET"
+            mkdir -p "$(dirname "$FLAG")"
+            {
+              echo "期望版本 $EXPECT，新版未能启动（open -n 重试 3 次仍无进程）"
+              echo "时间 $(date '+%Y-%m-%d %H:%M:%S')"
+            } > "$FLAG"
+            echo "rollback"
+            /usr/bin/open -n -a "$TARGET"
             """
             do {
                 try scriptBody.write(to: script, atomically: true, encoding: .utf8)
