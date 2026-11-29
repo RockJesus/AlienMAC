@@ -139,8 +139,8 @@ struct ContentView: View {
 
             controlPanel
                 .padding(.trailing, 18)
-                .padding(.top, 74)
-                .padding(.bottom, 88)
+                .padding(.top, 18)
+                .padding(.bottom, 18)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
         }
         .frame(minWidth: 1140, minHeight: 780)
