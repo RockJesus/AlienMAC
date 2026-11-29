@@ -133,7 +133,10 @@ struct ContentView: View {
             VStack(spacing: 0) {
                 topBar
                 Spacer(minLength: 0)
-                bottomBar
+                // 灯区选择条只在灯效页出现，外设/调试等一级页不再挂这条
+                if page == .light || page == .touchpad {
+                    bottomBar
+                }
             }
             .padding(18)
 
