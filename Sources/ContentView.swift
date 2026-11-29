@@ -61,7 +61,13 @@ struct ContentView: View {
     @State private var awcc6Animation = "不套用"
     @State private var powerMapExpanded = false
     @State private var lidOpen = true
-    @State private var pose: ScenePose = .hero
+    @State private var pose: ScenePose = {
+        switch ProcessInfo.processInfo.environment["ALIENMAC_POSE"] {
+        case "top": return .top
+        case "rear": return .rear
+        default: return .hero
+        }
+    }()
     @State private var page: SidebarPage = .light
     @State private var debugSection: Int = 0
     @State private var showPresets = false
@@ -96,8 +102,8 @@ struct ContentView: View {
     @State private var scheduleWeekdays: Set<Int> = []
     @State private var scheduleAction: ScheduleAction = .keyboardOff
 
-    /// 3D 拆解（爆炸视图）
-    @State private var exploded = false
+    /// 3D 拆解（爆炸视图）；ALIENMAC_EXPLODED=1 时直接进拆解（自检截图用）
+    @State private var exploded = ProcessInfo.processInfo.environment["ALIENMAC_EXPLODED"] == "1"
     @State private var lidBeforeExplode = true
 
     var body: some View {
@@ -109,6 +115,7 @@ struct ContentView: View {
                                 exploded: exploded,
                                 onScreenHover: { screenHoverPoint = $0 },
                                 onModelCenterRatio: { modelCenterRatio = $0 },
+                                onMouseTap: { page = .peripherals },
                                 keyPick: showKeyMap)
                     .frame(width: max(320, geo.size.width - AppTheme.sceneInset),
                            height: max(240, geo.size.height - 150))

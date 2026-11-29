@@ -61,6 +61,8 @@ struct LaptopSceneView: NSViewRepresentable {
     var onScreenHover: ((CGPoint?) -> Void)? = nil
     /// 机身底座中线在视图宽度上的归一化位置（0…1），窗口缩放时底部控制条按比例跟随
     var onModelCenterRatio: ((CGFloat) -> Void)? = nil
+    /// 点击鼠标模型：跳到「外设」一级页面
+    var onMouseTap: (() -> Void)? = nil
     /// 是否处于「单键映射」模式：仅当按键面板打开时点键帽才选单个按键，
     /// 其余时候点键盘应当选灯区，否则键盘四盏灯永远选不上。
     var keyPick: Bool = false
@@ -88,6 +90,7 @@ struct LaptopSceneView: NSViewRepresentable {
             viewModel.hoveredKey = id
         }
         view.onModelCenterRatio = onModelCenterRatio
+        view.onMouseTap = onMouseTap
         view.onScreenHover = { [weak view] point in
             guard let view = view else { return }
             guard let point = point else { onScreenHover?(nil); return }
@@ -120,6 +123,7 @@ struct LaptopSceneView: NSViewRepresentable {
         view.setExploded(exploded, animated: true)
         view.keyPickEnabled = keyPick
         view.onModelCenterRatio = onModelCenterRatio
+        view.onMouseTap = onMouseTap
     }
 
     static func dismantleNSView(_ nsView: LaptopSceneNSView, coordinator: Coordinator) {
@@ -180,6 +184,8 @@ final class LaptopSceneNSView: SCNView {
     static weak var shared: LaptopSceneNSView?
 
     var onZoneTap: ((LightZone?) -> Void)?
+    /// 点击 AW558 鼠标模型：跳到「外设」页
+    var onMouseTap: (() -> Void)?
     var onZoneHover: ((LightZone?) -> Void)?
     /// 单个按键点击（nil 表示点在空白处）
     var onKeyTap: ((String?) -> Void)?
@@ -636,18 +642,36 @@ final class LaptopSceneNSView: SCNView {
 
     private var mouseNode: SCNNode?
     private var mouseGlowMaterials: [SCNMaterial] = []
+    /// 鼠标灯条所在节点（拆解时单独浮起）
+    private var mouseGlowNodes: [(node: SCNNode, base: SCNVector3)] = []
     private let mouseBaseY: CGFloat = -1.36
+    private let mouseBaseX: CGFloat = 33.2
+    private let mouseExplodeX: CGFloat = 31.0
     private var cameraLookX: CGFloat = 0
+    /// 外设面板颜色缓存（AW558 控制台设置，0.2s 轮询保持实时）
+    private var mouseColorCache = NSColor(calibratedRed: 0.15, green: 0.9, blue: 1.0, alpha: 1)
+    private var mouseBrightnessCache: CGFloat = 1
+    private var lastAW558Poll: TimeInterval = -10
 
 
     private func buildMouse(_ root: SCNNode) {
         // 优先用 Blender 导出的 AW558.glb（真实尺寸硬表面模型），读不到再退回程序化模型
         let rig = AW558GLB.load() ?? AW558Mouse.build()
-        rig.node.position = SCNVector3(27.4, mouseBaseY, 6.2)
-        rig.node.eulerAngles = SCNVector3(0, -0.20, 0)
+        // 垂直翻转 180°：鼠标朝向屏幕（前后对调），并整体右移离开机身
+        rig.node.position = SCNVector3(mouseBaseX, mouseBaseY, 6.2)
+        rig.node.eulerAngles = SCNVector3(0, -0.20 + CGFloat.pi, 0)
         root.addChildNode(rig.node)
         mouseNode = rig.node
         mouseGlowMaterials = rig.glow
+
+        var glowNodes: [(SCNNode, SCNVector3)] = []
+        rig.node.enumerateChildNodes { node, _ in
+            guard let mats = node.geometry?.materials, !mats.isEmpty else { return }
+            if mats.contains(where: { m in rig.glow.contains { $0 === m } }) {
+                glowNodes.append((node, node.position))
+            }
+        }
+        mouseGlowNodes = glowNodes
     }
 
     // MARK: 机身
@@ -2143,10 +2167,10 @@ final class LaptopSceneNSView: SCNView {
         guard cameraReady, bounds.width > 10, bounds.height > 10 else { return }
         let fov = CGFloat((cameraNode.camera?.fieldOfView ?? 30) * .pi / 180)
         let aspect = bounds.width / bounds.height
-        let showMouse = !isExploded
-        cameraLookX = showMouse ? 6.0 : 0
-        let needH: CGFloat = showMouse ? 40 : 38
-        let needW: CGFloat = showMouse ? 61 : 44
+        // 鼠标常显（拆解时也保留），取景左右各留出模型与鼠标的位置
+        cameraLookX = isExploded ? 4.5 : 8.2
+        let needH: CGFloat = 40
+        let needW: CGFloat = isExploded ? 64 : 62
         let rH = (needW / 2) / tan(fov / 2)
         let rV = ((needH * aspect) / 2) / tan(fov / 2)
         baseRadius = max(rV, rH) * 1.04
@@ -2402,6 +2426,17 @@ final class LaptopSceneNSView: SCNView {
         SCNTransaction.animationDuration = animated ? 0.8 : 0
         SCNTransaction.animationTimingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
 
+        // 鼠标与它的 RGB 灯条也一起拆：整体抬升一层，灯条再从壳体上浮出来
+        mouseNode?.position = SCNVector3(value ? mouseExplodeX : mouseBaseX,
+                                         mouseBaseY + (value ? 3.4 : 0), 6.2)
+        for entry in mouseGlowNodes {
+            guard let parent = entry.node.parent else { continue }
+            // 灯条节点所在的父层可能带米→厘米的缩放，按世界坐标抬 2.6 cm 才不会飞太远
+            let world = parent.convertPosition(entry.base, to: nil)
+            let target = SCNVector3(world.x, world.y + (value ? 4.6 : 0), world.z)
+            entry.node.position = parent.convertPosition(target, from: nil)
+        }
+
         if value {
             lidPivot.position = SCNVector3(lidBasePosition.x, lidBasePosition.y + 20.0, lidBasePosition.z - 2.0)
             syncExplodeOffsets()
@@ -2425,8 +2460,8 @@ final class LaptopSceneNSView: SCNView {
         }
 
         SCNTransaction.commit()
-        mouseNode?.isHidden = value
-        cameraLookX = value ? 0 : 6.0
+        mouseNode?.isHidden = false
+        cameraLookX = value ? 4.5 : 8.2
         updateCamera()
 
         if !value, lidIsOpen != lidBeforeExplode {
@@ -2551,11 +2586,21 @@ final class LaptopSceneNSView: SCNView {
             }
         }
 
-        // 鼠标 AlienFX 灯条：跟随触控板灯色，轻微呼吸
+        // 鼠标 AlienFX 灯条：跟随「外设」页 AW558 控制台的颜色 / 亮度，轻微呼吸
         if !mouseGlowMaterials.isEmpty {
-            let base = NSColor(vm.zoneColors[.touchpad] ?? Color(red: 0.15, green: 0.9, blue: 1)).usingColorSpace(.sRGB) ?? .cyan
+            if time - lastAW558Poll > 0.2 {
+                lastAW558Poll = time
+                let settings = AW558SettingsStore.load(vid: 0x04CA, pid: 0x00A5)
+                let rgb = AW558Profile.rgb(settings.color1)
+                mouseColorCache = NSColor(srgbRed: CGFloat(rgb.0) / 255.0,
+                                          green: CGFloat(rgb.1) / 255.0,
+                                          blue: CGFloat(rgb.2) / 255.0,
+                                          alpha: 1)
+                mouseBrightnessCache = CGFloat(max(0, min(100, settings.brightness))) / 100.0
+            }
+            let base = mouseColorCache
             let breathe = 0.78 + 0.22 * CGFloat((sin(time * 1.2) + 1) / 2)
-            let intensity = vm.isLightsOff ? 0 : CGFloat(vm.brightness / 100.0) * breathe
+            let intensity = (vm.isLightsOff || mouseBrightnessCache <= 0) ? 0 : mouseBrightnessCache * breathe
             for m in mouseGlowMaterials {
                 m.emission.contents = base
                 m.emission.intensity = intensity * 1.6
@@ -2788,6 +2833,17 @@ final class LaptopSceneNSView: SCNView {
         return false
     }
 
+    /// 命中节点是否属于鼠标模型（含灯条 / 按键等子树）
+    private func isMouseHit(_ node: SCNNode?) -> Bool {
+        guard let mouse = mouseNode, let node = node else { return false }
+        var current: SCNNode? = node
+        while let n = current {
+            if n === mouse { return true }
+            current = n.parent
+        }
+        return false
+    }
+
     private func keyID(at point: NSPoint) -> String? {
         let hits = hitTest(point, options: [
             .searchMode: SCNHitTestSearchMode.all.rawValue,
@@ -2840,6 +2896,12 @@ final class LaptopSceneNSView: SCNView {
         hoveringScreen = overScreen
         onScreenHover?(overScreen ? point : nil)
         guard !didDrag else { return }
+
+        // 点到 AW558 鼠标模型：直接跳「外设」一级页面
+        if isMouseHit(hit?.node) {
+            onMouseTap?()
+            return
+        }
 
         // 盖合状态下点顶盖 logo：选中「顶盖头像」灯区，绝不能触发开合盖
         if !lidIsOpen, isLogoPick(point) {
