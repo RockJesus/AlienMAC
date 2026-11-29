@@ -1,0 +1,3115 @@
+{
+ "schema": "alienmac.awcc6/1",
+ "generated": "2026-11-29",
+ "source": "AWCC 6.14.105.0 FXMetadata（服务端下发，已签名 Base64 解密）",
+ "animations": [
+  {
+   "Description": "Color",
+   "ModelCount": 138,
+   "IDs": [
+    4
+   ]
+  },
+  {
+   "Description": "Breathing",
+   "ModelCount": 138,
+   "IDs": [
+    7
+   ]
+  },
+  {
+   "Description": "Spectrum",
+   "ModelCount": 138,
+   "IDs": [
+    8
+   ]
+  },
+  {
+   "Description": "Rainbow Wave",
+   "ModelCount": 136,
+   "IDs": [
+    16
+   ]
+  },
+  {
+   "Description": "Static Default Blue",
+   "ModelCount": 121,
+   "IDs": [
+    19
+   ]
+  },
+  {
+   "Description": "Morph",
+   "ModelCount": 102,
+   "IDs": [
+    1
+   ]
+  },
+  {
+   "Description": "Pulse",
+   "ModelCount": 102,
+   "IDs": [
+    2
+   ]
+  },
+  {
+   "Description": "AC - Sleep",
+   "ModelCount": 87,
+   "IDs": [
+    91
+   ]
+  },
+  {
+   "Description": "Scanner",
+   "ModelCount": 54,
+   "IDs": [
+    17
+   ]
+  },
+  {
+   "Description": "AC - Fully Charge",
+   "ModelCount": 42,
+   "IDs": [
+    92
+   ]
+  },
+  {
+   "Description": "AC - Charging",
+   "ModelCount": 42,
+   "IDs": [
+    93
+   ]
+  },
+  {
+   "Description": "DC - Sleep",
+   "ModelCount": 42,
+   "IDs": [
+    94
+   ]
+  },
+  {
+   "Description": "DC - Working",
+   "ModelCount": 42,
+   "IDs": [
+    95
+   ]
+  },
+  {
+   "Description": "DC - Low Battery",
+   "ModelCount": 42,
+   "IDs": [
+    96
+   ]
+  },
+  {
+   "Description": "Loop",
+   "ModelCount": 18,
+   "IDs": [
+    4103
+   ]
+  },
+  {
+   "Description": "Rainbow Wave Stadium",
+   "ModelCount": 18,
+   "IDs": [
+    21
+   ]
+  },
+  {
+   "Description": "Aurora",
+   "ModelCount": 18,
+   "IDs": [
+    24
+   ]
+  },
+  {
+   "Description": "Static Blue",
+   "ModelCount": 17,
+   "IDs": [
+    19
+   ]
+  },
+  {
+   "Description": "Gradient",
+   "ModelCount": 15,
+   "IDs": [
+    32
+   ]
+  },
+  {
+   "Description": "Rainbow Wave Touchpad",
+   "ModelCount": 5,
+   "IDs": [
+    22
+   ]
+  },
+  {
+   "Description": "Scanner (Knight Rider)",
+   "ModelCount": 4,
+   "IDs": [
+    17
+   ]
+  },
+  {
+   "Description": "Rainbow Loop Stadium",
+   "ModelCount": 3,
+   "IDs": [
+    23
+   ]
+  }
+ ],
+ "palette": [
+  "#0000F0",
+  "#1E3CF0",
+  "#28A0F0",
+  "#000000",
+  "#14DC12",
+  "#78F000",
+  "#C8F400",
+  "#F08000",
+  "#F00000",
+  "#B40078",
+  "#B400B4",
+  "#3200F0"
+ ],
+ "models": [
+  {
+   "model": "0x1403",
+   "name": "Alienware 14S DAS14260",
+   "vid": "0x187C",
+   "pid": "0x0551",
+   "type": "Laptop",
+   "leds": 3
+  },
+  {
+   "model": "0x1303",
+   "name": "Alienware 16 Area-51 AA16250",
+   "vid": "0x187C",
+   "pid": "0x0551",
+   "type": "Laptop",
+   "leds": 29
+  },
+  {
+   "model": "0x1303_Upsell",
+   "name": "Alienware 16 Area-51 AA16250",
+   "vid": "0x187C",
+   "pid": "0x0551",
+   "type": "Laptop",
+   "leds": 41
+  },
+  {
+   "model": "0x1401",
+   "name": "Alienware 16S Aurora DAS16263",
+   "vid": "0x187C",
+   "pid": "0x0551",
+   "type": "Laptop",
+   "leds": 12
+  },
+  {
+   "model": "0x1402",
+   "name": "Alienware 16S DAS16260",
+   "vid": "0x187C",
+   "pid": "0x0551",
+   "type": "Laptop",
+   "leds": 3
+  },
+  {
+   "model": "0x1304",
+   "name": "Alienware 18 Area-51 AA18250",
+   "vid": "0x187C",
+   "pid": "0x0551",
+   "type": "Laptop",
+   "leds": 33
+  },
+  {
+   "model": "0x1304_Upsell",
+   "name": "Alienware 18 Area-51 AA18250",
+   "vid": "0x187C",
+   "pid": "0x0551",
+   "type": "Laptop",
+   "leds": 45
+  },
+  {
+   "model": "0x1101",
+   "name": "Alienware M16 R1",
+   "vid": "0x187C",
+   "pid": "0x0551",
+   "type": "Laptop",
+   "leds": 4
+  },
+  {
+   "model": "0x1102",
+   "name": "Alienware M16 R2",
+   "vid": "0x187C",
+   "pid": "0x0551",
+   "type": "Laptop",
+   "leds": 3
+  },
+  {
+   "model": "0x1201",
+   "name": "Alienware M18 R1",
+   "vid": "0x187C",
+   "pid": "0x0551",
+   "type": "Laptop",
+   "leds": 4
+  },
+  {
+   "model": "0x1202",
+   "name": "Alienware M18 R2",
+   "vid": "0x187C",
+   "pid": "0x0551",
+   "type": "Laptop",
+   "leds": 4
+  },
+  {
+   "model": "0x0304",
+   "name": "Alienware m15 R4",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Laptop",
+   "leds": 4
+  },
+  {
+   "model": "0x0F01",
+   "name": "Alienware m15 R6",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Laptop",
+   "leds": 4
+  },
+  {
+   "model": "0x0F05",
+   "name": "Alienware m15 R7",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Laptop",
+   "leds": 4
+  },
+  {
+   "model": "0x0F02",
+   "name": "Alienware m15 Ryzen Ed. R5",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Laptop",
+   "leds": 4
+  },
+  {
+   "model": "0x0404",
+   "name": "Alienware m17 R4",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Laptop",
+   "leds": 4
+  },
+  {
+   "model": "0x0F04",
+   "name": "Alienware m17 R5",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Laptop",
+   "leds": 4
+  },
+  {
+   "model": "0x1001",
+   "name": "Alienware x14",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Laptop",
+   "leds": 2
+  },
+  {
+   "model": "0x1002",
+   "name": "Alienware x14 R2",
+   "vid": "0x187C",
+   "pid": "0x0551",
+   "type": "Laptop",
+   "leds": 2
+  },
+  {
+   "model": "0x0305",
+   "name": "Alienware x15 R1",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Laptop",
+   "leds": 12
+  },
+  {
+   "model": "0x0305_Upsell",
+   "name": "Alienware x15 R1",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Laptop",
+   "leds": 20
+  },
+  {
+   "model": "0x0306",
+   "name": "Alienware x15 R2",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Laptop",
+   "leds": 12
+  },
+  {
+   "model": "0x0306_Upsell",
+   "name": "Alienware x15 R2",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Laptop",
+   "leds": 20
+  },
+  {
+   "model": "0x1301",
+   "name": "Alienware x16 R1",
+   "vid": "0x187C",
+   "pid": "0x0551",
+   "type": "Laptop",
+   "leds": 60
+  },
+  {
+   "model": "0x1302",
+   "name": "Alienware x16 R2",
+   "vid": "0x187C",
+   "pid": "0x0551",
+   "type": "Laptop",
+   "leds": 60
+  },
+  {
+   "model": "0x1302_Upsell",
+   "name": "Alienware x16 R2",
+   "vid": "0x187C",
+   "pid": "0x0551",
+   "type": "Laptop",
+   "leds": 52
+  },
+  {
+   "model": "0x0405",
+   "name": "Alienware x17 R1",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Laptop",
+   "leds": 12
+  },
+  {
+   "model": "0x0405_Upsell",
+   "name": "Alienware x17 R1",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Laptop",
+   "leds": 20
+  },
+  {
+   "model": "0x0406",
+   "name": "Alienware x17 R2",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Laptop",
+   "leds": 12
+  },
+  {
+   "model": "0x0406_Upsell",
+   "name": "Alienware x17 R2",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Laptop",
+   "leds": 20
+  },
+  {
+   "model": "0x0E03",
+   "name": "Dell G15 5511",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Laptop",
+   "leds": 12
+  },
+  {
+   "model": "0x0E03_Upsell3",
+   "name": "Dell G15 5511",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Laptop",
+   "leds": 12
+  },
+  {
+   "model": "0x0E08",
+   "name": "Dell G15 Special Edition 5521",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Laptop",
+   "leds": 12
+  },
+  {
+   "model": "0x0E08_Upsell3",
+   "name": "Dell G15 Special Edition 5521",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Laptop",
+   "leds": 12
+  },
+  {
+   "model": "0x1403_StdKB",
+   "name": "Alienware 14S DAS14260 Standard KB",
+   "vid": "0x187C",
+   "pid": "0x0551",
+   "type": "Keyboard",
+   "leds": 1
+  },
+  {
+   "model": "0x0E0D",
+   "name": "Alienware 15 DA15265",
+   "vid": "0x187C",
+   "pid": "0x0000",
+   "type": "Keyboard",
+   "leds": 0
+  },
+  {
+   "model": "0x1303_AdvKB",
+   "name": "Alienware 16 Area-51 AA16250 Advanced KB",
+   "vid": "0x0D62",
+   "pid": "0x1BBC",
+   "type": "Keyboard",
+   "leds": 93
+  },
+  {
+   "model": "0x1303_AdvCherryMechanicalKB",
+   "name": "Alienware 16 Area-51 AA16250 Cherry Mechanical KB",
+   "vid": "0x0D62",
+   "pid": "0x2BBC",
+   "type": "Keyboard",
+   "leds": 92
+  },
+  {
+   "model": "0x0E0C",
+   "name": "Alienware 16 Aurora AC16250",
+   "vid": "0x187C",
+   "pid": "0x0000",
+   "type": "Keyboard",
+   "leds": 0
+  },
+  {
+   "model": "0x1401_StdKB",
+   "name": "Alienware 16S Aurora DAS16263 Standard KB",
+   "vid": "0x187C",
+   "pid": "0x0551",
+   "type": "Keyboard",
+   "leds": 1
+  },
+  {
+   "model": "0x1402_StdKB",
+   "name": "Alienware 16S DAS16260 Standard KB",
+   "vid": "0x187C",
+   "pid": "0x0551",
+   "type": "Keyboard",
+   "leds": 1
+  },
+  {
+   "model": "0x0E0C_StdKB",
+   "name": "Alienware 16X Aurora AC16251",
+   "vid": "0x187C",
+   "pid": "0x0551",
+   "type": "Keyboard",
+   "leds": 4
+  },
+  {
+   "model": "0x1304_AdvKB",
+   "name": "Alienware 18 Area-51 AA18250 Advanced KB",
+   "vid": "0x0D62",
+   "pid": "0x6ABC",
+   "type": "Keyboard",
+   "leds": 109
+  },
+  {
+   "model": "0x1304_AdvCherryMechanicalKB",
+   "name": "Alienware 18 Area-51 AA18250 Cherry Mechanical KB",
+   "vid": "0x0D62",
+   "pid": "0x9ABC",
+   "type": "Keyboard",
+   "leds": 109
+  },
+  {
+   "model": "0x1101_AdvKB",
+   "name": "Alienware M16 R1 Advanced KB",
+   "vid": "0x0D62",
+   "pid": "0xD2B0",
+   "type": "Keyboard",
+   "leds": 92
+  },
+  {
+   "model": "0x1101_AdvKB2",
+   "name": "Alienware M16 R1 Advanced KB",
+   "vid": "0x0D62",
+   "pid": "0xDABC",
+   "type": "Keyboard",
+   "leds": 90
+  },
+  {
+   "model": "0x1101_AdvCherryMechanicalKB",
+   "name": "Alienware M16 R1 Cherry Mechanical KB",
+   "vid": "0x0D62",
+   "pid": "0xC2B0",
+   "type": "Keyboard",
+   "leds": 90
+  },
+  {
+   "model": "0x1101_StdKB",
+   "name": "Alienware M16 R1 Standard KB",
+   "vid": "0x187C",
+   "pid": "0x0551",
+   "type": "Keyboard",
+   "leds": 1
+  },
+  {
+   "model": "0x1102_AdvKB",
+   "name": "Alienware M16 R2 Advanced KB",
+   "vid": "0x0D62",
+   "pid": "0xD2B1",
+   "type": "Keyboard",
+   "leds": 92
+  },
+  {
+   "model": "0x1102_StdKB",
+   "name": "Alienware M16 R2 Standard KB",
+   "vid": "0x187C",
+   "pid": "0x0551",
+   "type": "Keyboard",
+   "leds": 1
+  },
+  {
+   "model": "0x1201_AdvKB",
+   "name": "Alienware M18 R1 Advanced KB",
+   "vid": "0x0D62",
+   "pid": "0xAAB0",
+   "type": "Keyboard",
+   "leds": 109
+  },
+  {
+   "model": "0x1201_AdvCherryMechanicalKB",
+   "name": "Alienware M18 R1 Cherry Mechanical KB",
+   "vid": "0x0D62",
+   "pid": "0xBAB0",
+   "type": "Keyboard",
+   "leds": 109
+  },
+  {
+   "model": "0x1202_AdvKB",
+   "name": "Alienware M18 R2 Advanced KB",
+   "vid": "0x0D62",
+   "pid": "0xAAB1",
+   "type": "Keyboard",
+   "leds": 109
+  },
+  {
+   "model": "0x1202_AdvCherryMechanicalKB",
+   "name": "Alienware M18 R2 Cherry Mechanical AI KB",
+   "vid": "0x0D62",
+   "pid": "0xBAB2",
+   "type": "Keyboard",
+   "leds": 109
+  },
+  {
+   "model": "0x1202_AdvCherryMechanicalKB",
+   "name": "Alienware M18 R2 Cherry Mechanical KB",
+   "vid": "0x0D62",
+   "pid": "0xBAB1",
+   "type": "Keyboard",
+   "leds": 109
+  },
+  {
+   "model": "0x1301_AdvKB",
+   "name": "Alienware X16 R1 Advanced KB",
+   "vid": "0x0D62",
+   "pid": "0x1ABC",
+   "type": "Keyboard",
+   "leds": 92
+  },
+  {
+   "model": "0x1301_AdvCherryMechanicalKB",
+   "name": "Alienware X16 R1 Cherry Mechanical KB",
+   "vid": "0x0D62",
+   "pid": "0x2ABC",
+   "type": "Keyboard",
+   "leds": 92
+  },
+  {
+   "model": "0x1302_AdvKB",
+   "name": "Alienware X16 R2 Advanced KB",
+   "vid": "0x0D62",
+   "pid": "0x1ABC",
+   "type": "Keyboard",
+   "leds": 92
+  },
+  {
+   "model": "0x1302_AdvCherryMechanicalKB",
+   "name": "Alienware X16 R2 Cherry Mechanical AI KB",
+   "vid": "0x0D62",
+   "pid": "0x2ABE",
+   "type": "Keyboard",
+   "leds": 92
+  },
+  {
+   "model": "0x1302_AdvCherryMechanicalKB",
+   "name": "Alienware X16 R2 Cherry Mechanical KB",
+   "vid": "0x0D62",
+   "pid": "0x2ABC",
+   "type": "Keyboard",
+   "leds": 92
+  },
+  {
+   "model": "0x0304_AdvKB",
+   "name": "Alienware m15 R4 Advanced KB",
+   "vid": "0x0D62",
+   "pid": "0x0A1C",
+   "type": "Keyboard",
+   "leds": 88
+  },
+  {
+   "model": "0x0304_AdvCherryMechanicalKB",
+   "name": "Alienware m15 R4 Cherry Mechanical KB",
+   "vid": "0x0D62",
+   "pid": "0x4ABC",
+   "type": "Keyboard",
+   "leds": 88
+  },
+  {
+   "model": "0x0304_StdKB",
+   "name": "Alienware m15 R4 Standard KB",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Keyboard",
+   "leds": 4
+  },
+  {
+   "model": "0x0F01_AdvCherryMechanicalKB",
+   "name": "Alienware m15 R6 Cherry Mechanical KB",
+   "vid": "0x0D62",
+   "pid": "0xCABC",
+   "type": "Keyboard",
+   "leds": 92
+  },
+  {
+   "model": "0x0F01_StdKB",
+   "name": "Alienware m15 R6 Standard KB",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Keyboard",
+   "leds": 4
+  },
+  {
+   "model": "0x0F05_AdvKB",
+   "name": "Alienware m15 R7 Advanced KB",
+   "vid": "0x0D62",
+   "pid": "0xDABC",
+   "type": "Keyboard",
+   "leds": 92
+  },
+  {
+   "model": "0x0F05_AdvCherryMechanicalKB",
+   "name": "Alienware m15 R7 Cherry Mechanical KB",
+   "vid": "0x0D62",
+   "pid": "0xCABC",
+   "type": "Keyboard",
+   "leds": 92
+  },
+  {
+   "model": "0x0F05_StdKB",
+   "name": "Alienware m15 R7 Standard KB",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Keyboard",
+   "leds": 1
+  },
+  {
+   "model": "0x0F01_AdvCherryMechanicalKB",
+   "name": "Alienware m15 Ryzen Ed. R5 Cherry Mechanical KB",
+   "vid": "0x0D62",
+   "pid": "0xCABC",
+   "type": "Keyboard",
+   "leds": 90
+  },
+  {
+   "model": "0x0F01_StdKB",
+   "name": "Alienware m15 Ryzen Ed. R5 Standard KB",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Keyboard",
+   "leds": 5
+  },
+  {
+   "model": "0x0404_AdvKB",
+   "name": "Alienware m17 R4 Advanced KB",
+   "vid": "0x0D62",
+   "pid": "0x1A1C",
+   "type": "Keyboard",
+   "leds": 109
+  },
+  {
+   "model": "0x0404_AdvCherryMechanicalKB",
+   "name": "Alienware m17 R4 Cherry Mechanical KB",
+   "vid": "0x0D62",
+   "pid": "0x3ABC",
+   "type": "Keyboard",
+   "leds": 109
+  },
+  {
+   "model": "0x0404_StdKB",
+   "name": "Alienware m17 R4 Standard KB",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Keyboard",
+   "leds": 4
+  },
+  {
+   "model": "0x0F04_AdvKB",
+   "name": "Alienware m17 R5 Advanced KB",
+   "vid": "0x0D62",
+   "pid": "0xDABC",
+   "type": "Keyboard",
+   "leds": 92
+  },
+  {
+   "model": "0x0F04_AdvCherryMechanicalKB",
+   "name": "Alienware m17 R5 Cherry Mechanical KB",
+   "vid": "0x0D62",
+   "pid": "0xCABC",
+   "type": "Keyboard",
+   "leds": 92
+  },
+  {
+   "model": "0x0F04_StdKB",
+   "name": "Alienware m17 R5 Standard KB",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Keyboard",
+   "leds": 1
+  },
+  {
+   "model": "0x1002_StdKB",
+   "name": "Alienware x14 R2 Standard KB",
+   "vid": "0x187C",
+   "pid": "0x0551",
+   "type": "Keyboard",
+   "leds": 1
+  },
+  {
+   "model": "0x1001_StdKB",
+   "name": "Alienware x14 Standard KB",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Keyboard",
+   "leds": 1
+  },
+  {
+   "model": "0x0305_AdvKB",
+   "name": "Alienware x15 R1 Advanced KB",
+   "vid": "0x0D62",
+   "pid": "0xBABC",
+   "type": "Keyboard",
+   "leds": 92
+  },
+  {
+   "model": "0x0305_AdvCherryMechanicalKB",
+   "name": "Alienware x15 R1 Cherry Mechanical KB",
+   "vid": "0x0D62",
+   "pid": "0xCABC",
+   "type": "Keyboard",
+   "leds": 89
+  },
+  {
+   "model": "0x0306_AdvKB",
+   "name": "Alienware x15 R2 Advanced KB",
+   "vid": "0x0D62",
+   "pid": "0xBABC",
+   "type": "Keyboard",
+   "leds": 92
+  },
+  {
+   "model": "0x0306_AdvCherryMechanicalKB",
+   "name": "Alienware x15 R2 Cherry Mechanical KB",
+   "vid": "0x0D62",
+   "pid": "0xCABC",
+   "type": "Keyboard",
+   "leds": 89
+  },
+  {
+   "model": "0x0405_AdvKB",
+   "name": "Alienware x17 R1 Advanced KB",
+   "vid": "0x0D62",
+   "pid": "0xBABC",
+   "type": "Keyboard",
+   "leds": 92
+  },
+  {
+   "model": "0x0405_AdvCherryMechanicalKB",
+   "name": "Alienware x17 R1 Cherry Mechanical KB",
+   "vid": "0x0D62",
+   "pid": "0xCABC",
+   "type": "Keyboard",
+   "leds": 91
+  },
+  {
+   "model": "0x0406_AdvKB",
+   "name": "Alienware x17 R2 Advanced KB",
+   "vid": "0x0D62",
+   "pid": "0xBABC",
+   "type": "Keyboard",
+   "leds": 92
+  },
+  {
+   "model": "0x0406_AdvCherryMechanicalKB",
+   "name": "Alienware x17 R2 Cherry Mechanical KB",
+   "vid": "0x0D62",
+   "pid": "0xCABC",
+   "type": "Keyboard",
+   "leds": 91
+  },
+  {
+   "model": "0x0E01_StdKB",
+   "name": "Dell G15 5510 Standard KB",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Keyboard",
+   "leds": 4
+  },
+  {
+   "model": "0x0E03_StdKB",
+   "name": "Dell G15 5511 Standard KB",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Keyboard",
+   "leds": 4
+  },
+  {
+   "model": "0x0E07_StdKB",
+   "name": "Dell G15 5520",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Keyboard",
+   "leds": 4
+  },
+  {
+   "model": "0x0E06_StdKB",
+   "name": "Dell G15 5525",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Keyboard",
+   "leds": 4
+  },
+  {
+   "model": "0x0E05_StdKB",
+   "name": "Dell G15 AMD Edition 5515 Standard KB",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Keyboard",
+   "leds": 4
+  },
+  {
+   "model": "0x0E08_StdKB",
+   "name": "Dell G15 Special Edition 5521 Standard KB",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Keyboard",
+   "leds": 4
+  },
+  {
+   "model": "0x0E0A_StdKB",
+   "name": "Dell G15 Standard KB",
+   "vid": "0x187C",
+   "pid": "0x0551",
+   "type": "Keyboard",
+   "leds": 4
+  },
+  {
+   "model": "0x0E09_AdvKB",
+   "name": "Dell G16 7620 Advanced KB",
+   "vid": "0x0D62",
+   "pid": "0xDCBC",
+   "type": "Keyboard",
+   "leds": 93
+  },
+  {
+   "model": "0x0E09_AdvCherryMechanicalKB",
+   "name": "Dell G16 7620 Cherry Mechanical KB",
+   "vid": "0x0D62",
+   "pid": "0xCCBC",
+   "type": "Keyboard",
+   "leds": 93
+  },
+  {
+   "model": "0x0E09_StdKB",
+   "name": "Dell G16 7620 Standard KB",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Keyboard",
+   "leds": 1
+  },
+  {
+   "model": "0x0E0B_AdvCherryMechanicalKB",
+   "name": "Dell G16 Cherry Mechanical KB",
+   "vid": "0x0D62",
+   "pid": "0xCCBC",
+   "type": "Keyboard",
+   "leds": 92
+  },
+  {
+   "model": "0x0E0B_StdKB",
+   "name": "Dell G16 Standard KB",
+   "vid": "0x187C",
+   "pid": "0x0551",
+   "type": "Keyboard",
+   "leds": 1
+  },
+  {
+   "model": "0x0812_Upsell",
+   "name": "Alienware Area-51 AAT2250",
+   "vid": "0x187C",
+   "pid": "0x0551",
+   "type": "Desktop",
+   "leds": 99
+  },
+  {
+   "model": "0x0812_Upsell2",
+   "name": "Alienware Area-51 AAT2250",
+   "vid": "0x187C",
+   "pid": "0x0551",
+   "type": "Desktop",
+   "leds": 99
+  },
+  {
+   "model": "0x0812",
+   "name": "Alienware Area-51 AAT2250%FX%Area51Chassis%Area-51 Chassis",
+   "vid": "0x187C",
+   "pid": "0x0551",
+   "type": "Desktop",
+   "leds": 98
+  },
+  {
+   "model": "0x0812AMD_Upsell",
+   "name": "Alienware Area-51 AAT2265",
+   "vid": "0x187C",
+   "pid": "0x0551",
+   "type": "Desktop",
+   "leds": 99
+  },
+  {
+   "model": "0x0812AMD",
+   "name": "Alienware Area-51 AAT2265%FX%Area51Chassis%Area-51 Chassis",
+   "vid": "0x187C",
+   "pid": "0x0551",
+   "type": "Desktop",
+   "leds": 99
+  },
+  {
+   "model": "0x0813",
+   "name": "Alienware Area-51 DAAT6270",
+   "vid": "0x187C",
+   "pid": "0x0560",
+   "type": "Desktop",
+   "leds": 154
+  },
+  {
+   "model": "0x0813_Upsell",
+   "name": "Alienware Area-51 DAAT6270",
+   "vid": "0x187C",
+   "pid": "0x0560",
+   "type": "Desktop",
+   "leds": 154
+  },
+  {
+   "model": "0x0811",
+   "name": "Alienware Aurora ACT1250",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Desktop",
+   "leds": 63
+  },
+  {
+   "model": "0x0811_Upsell",
+   "name": "Alienware Aurora ACT1250",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Desktop",
+   "leds": 64
+  },
+  {
+   "model": "0x0811_Upsell2",
+   "name": "Alienware Aurora ACT1250",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Desktop",
+   "leds": 65
+  },
+  {
+   "model": "0x0811_Upsell3",
+   "name": "Alienware Aurora ACT1250",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Desktop",
+   "leds": 65
+  },
+  {
+   "model": "0x0814AMD",
+   "name": "Alienware Aurora DAT4275",
+   "vid": "0x187C",
+   "pid": "0x0560",
+   "type": "Desktop",
+   "leds": 54
+  },
+  {
+   "model": "0x0814AMD_Upsell",
+   "name": "Alienware Aurora DAT4275",
+   "vid": "0x187C",
+   "pid": "0x0560",
+   "type": "Desktop",
+   "leds": 54
+  },
+  {
+   "model": "0x0814AMD_Upsell2",
+   "name": "Alienware Aurora DAT4275",
+   "vid": "0x187C",
+   "pid": "0x0560",
+   "type": "Desktop",
+   "leds": 54
+  },
+  {
+   "model": "0x0814AMD_Upsell3",
+   "name": "Alienware Aurora DAT4275",
+   "vid": "0x187C",
+   "pid": "0x0560",
+   "type": "Desktop",
+   "leds": 54
+  },
+  {
+   "model": "0x080C",
+   "name": "Alienware Aurora R12",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Desktop",
+   "leds": 2
+  },
+  {
+   "model": "0x080C_Upsell",
+   "name": "Alienware Aurora R12",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Desktop",
+   "leds": 4
+  },
+  {
+   "model": "0x080E",
+   "name": "Alienware Aurora R13",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Desktop",
+   "leds": 36
+  },
+  {
+   "model": "0x080E",
+   "name": "Alienware Aurora R13",
+   "vid": "0x187C",
+   "pid": "0x0551",
+   "type": "Desktop",
+   "leds": 36
+  },
+  {
+   "model": "0x080E_Upsell",
+   "name": "Alienware Aurora R13",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Desktop",
+   "leds": 37
+  },
+  {
+   "model": "0x080E_Upsell",
+   "name": "Alienware Aurora R13",
+   "vid": "0x187C",
+   "pid": "0x0551",
+   "type": "Desktop",
+   "leds": 37
+  },
+  {
+   "model": "0x080E_Upsell2",
+   "name": "Alienware Aurora R13",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Desktop",
+   "leds": 72
+  },
+  {
+   "model": "0x080E_Upsell2",
+   "name": "Alienware Aurora R13",
+   "vid": "0x187C",
+   "pid": "0x0551",
+   "type": "Desktop",
+   "leds": 72
+  },
+  {
+   "model": "0x080E_Upsell3",
+   "name": "Alienware Aurora R13",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Desktop",
+   "leds": 73
+  },
+  {
+   "model": "0x080E_Upsell3",
+   "name": "Alienware Aurora R13",
+   "vid": "0x187C",
+   "pid": "0x0551",
+   "type": "Desktop",
+   "leds": 73
+  },
+  {
+   "model": "0x080E_Upsell4",
+   "name": "Alienware Aurora R13",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Desktop",
+   "leds": 75
+  },
+  {
+   "model": "0x080E_Upsell4",
+   "name": "Alienware Aurora R13",
+   "vid": "0x187C",
+   "pid": "0x0551",
+   "type": "Desktop",
+   "leds": 75
+  },
+  {
+   "model": "0x0BBF",
+   "name": "Alienware Aurora R15",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Desktop",
+   "leds": 70
+  },
+  {
+   "model": "0x0BBF_Upsell",
+   "name": "Alienware Aurora R15",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Desktop",
+   "leds": 70
+  },
+  {
+   "model": "0x0BBF_Upsell2",
+   "name": "Alienware Aurora R15",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Desktop",
+   "leds": 73
+  },
+  {
+   "model": "0x0BBF_Upsell3",
+   "name": "Alienware Aurora R15",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Desktop",
+   "leds": 73
+  },
+  {
+   "model": "0x0BBF_Upsell4",
+   "name": "Alienware Aurora R15",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Desktop",
+   "leds": 75
+  },
+  {
+   "model": "0x0BD9",
+   "name": "Alienware Aurora R15 AMD",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Desktop",
+   "leds": 70
+  },
+  {
+   "model": "0x0BD9_Upsell",
+   "name": "Alienware Aurora R15 AMD",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Desktop",
+   "leds": 70
+  },
+  {
+   "model": "0x0BD9_Upsell2",
+   "name": "Alienware Aurora R15 AMD",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Desktop",
+   "leds": 73
+  },
+  {
+   "model": "0x0BD9_Upsell3",
+   "name": "Alienware Aurora R15 AMD",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Desktop",
+   "leds": 73
+  },
+  {
+   "model": "0x0BD9_Upsell4",
+   "name": "Alienware Aurora R15 AMD",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Desktop",
+   "leds": 75
+  },
+  {
+   "model": "0x0810",
+   "name": "Alienware Aurora R16",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Desktop",
+   "leds": 63
+  },
+  {
+   "model": "0x0810_Upsell",
+   "name": "Alienware Aurora R16",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Desktop",
+   "leds": 63
+  },
+  {
+   "model": "0x0810_Upsell2",
+   "name": "Alienware Aurora R16",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Desktop",
+   "leds": 64
+  },
+  {
+   "model": "0x0810_Upsell3",
+   "name": "Alienware Aurora R16",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Desktop",
+   "leds": 64
+  },
+  {
+   "model": "0x0810_Upsell4",
+   "name": "Alienware Aurora R16",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Desktop",
+   "leds": 64
+  },
+  {
+   "model": "0x0810_Upsell5",
+   "name": "Alienware Aurora R16",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Desktop",
+   "leds": 66
+  },
+  {
+   "model": "0x0810_Upsell6",
+   "name": "Alienware Aurora R16",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Desktop",
+   "leds": 66
+  },
+  {
+   "model": "0x080F",
+   "name": "Alienware Aurora Ryzen Edition R14",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Desktop",
+   "leds": 36
+  },
+  {
+   "model": "0x080F_Upsell",
+   "name": "Alienware Aurora Ryzen Edition R14",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Desktop",
+   "leds": 37
+  },
+  {
+   "model": "0x080F_Upsell2",
+   "name": "Alienware Aurora Ryzen Edition R14",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Desktop",
+   "leds": 72
+  },
+  {
+   "model": "0x080F_Upsell3",
+   "name": "Alienware Aurora Ryzen Edition R14",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Desktop",
+   "leds": 73
+  },
+  {
+   "model": "0x080F_Upsell4",
+   "name": "Alienware Aurora Ryzen Edition R14",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Desktop",
+   "leds": 39
+  },
+  {
+   "model": "0x080F_Upsell5",
+   "name": "Alienware Aurora Ryzen Edition R14",
+   "vid": "0x187C",
+   "pid": "0x0550",
+   "type": "Desktop",
+   "leds": 75
+  },
+  {
+   "model": "0x2001",
+   "name": "KingstonRGBDIMM",
+   "vid": "0x187F",
+   "pid": "0x0000",
+   "type": "Component",
+   "leds": 4
+  }
+ ],
+ "devices": [
+  {
+   "VID": "0x187C",
+   "PID": "0x0000",
+   "Model": "0x0E0C",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0000",
+   "Model": "0x0E0D",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0000",
+   "Model": "0x0E0D",
+   "Version": "2.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0000",
+   "Model": "0x0E0D",
+   "Version": "3.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0000",
+   "Model": "0x0E0D",
+   "Version": "4.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187F",
+   "PID": "0x0000",
+   "Model": "0x2001",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0304",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0304_StdKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0305",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0305_Upsell",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0306",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0306_Upsell",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0404",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0404_StdKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0405",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0405_Upsell",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0406",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0406_Upsell",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x080C",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x080C_Upsell",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x080E",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x080E_Upsell",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x080E_Upsell2",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x080E_Upsell3",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x080E_Upsell4",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x080F",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x080F_Upsell",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x080F_Upsell2",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x080F_Upsell3",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x080F_Upsell4",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x080F_Upsell5",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0810",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0810_Upsell",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0810_Upsell2",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0810_Upsell3",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0810_Upsell4",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0810_Upsell5",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0810_Upsell6",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0811",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0811_Upsell",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0811_Upsell2",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0811_Upsell3",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0BBF",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0BBF_Upsell",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0BBF_Upsell2",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0BBF_Upsell3",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0BBF_Upsell4",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0BD9",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0BD9_Upsell",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0BD9_Upsell2",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0BD9_Upsell3",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0BD9_Upsell4",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0E01_StdKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0E03",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0E03_StdKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0E03_Upsell3",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0E05_StdKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0E06_StdKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0E07_StdKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0E08",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0E08_StdKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0E08_Upsell3",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0E09_StdKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0F01",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0F01_StdKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0F02",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0F02_StdKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0F04",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0F04_StdKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0F05",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x0F05_StdKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x1001",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0550",
+   "Model": "0x1001_StdKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0551",
+   "Model": "0x080E",
+   "Version": "2.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0551",
+   "Model": "0x080E_Upsell",
+   "Version": "2.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0551",
+   "Model": "0x080E_Upsell2",
+   "Version": "2.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0551",
+   "Model": "0x080E_Upsell3",
+   "Version": "2.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0551",
+   "Model": "0x080E_Upsell4",
+   "Version": "2.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0551",
+   "Model": "0x0812",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0551",
+   "Model": "0x0812AMD",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0551",
+   "Model": "0x0812AMD_Upsell",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0551",
+   "Model": "0x0812_Upsell",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0551",
+   "Model": "0x0812_Upsell2",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0551",
+   "Model": "0x0E0A_StdKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0551",
+   "Model": "0x0E0B_StdKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0551",
+   "Model": "0x0E0C_StdKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0551",
+   "Model": "0x1002",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0551",
+   "Model": "0x1002_StdKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0551",
+   "Model": "0x1101",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0551",
+   "Model": "0x1101_StdKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0551",
+   "Model": "0x1102",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0551",
+   "Model": "0x1102_StdKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0551",
+   "Model": "0x1201",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0551",
+   "Model": "0x1202",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0551",
+   "Model": "0x1301",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0551",
+   "Model": "0x1302",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0551",
+   "Model": "0x1302_Upsell",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0551",
+   "Model": "0x1303",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0551",
+   "Model": "0x1303_Upsell",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0551",
+   "Model": "0x1304",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0551",
+   "Model": "0x1304_Upsell",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0551",
+   "Model": "0x1401",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0551",
+   "Model": "0x1401_StdKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0551",
+   "Model": "0x1402",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0551",
+   "Model": "0x1402_StdKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0551",
+   "Model": "0x1403",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0551",
+   "Model": "0x1403_StdKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0560",
+   "Model": "0x0813",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0560",
+   "Model": "0x0813_Upsell",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0560",
+   "Model": "0x0814AMD",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0560",
+   "Model": "0x0814AMD_Upsell",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0560",
+   "Model": "0x0814AMD_Upsell2",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x0560",
+   "Model": "0x0814AMD_Upsell3",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x0D62",
+   "PID": "0x0A1C",
+   "Model": "0x0304_AdvKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x1005",
+   "Model": "AW2720HF",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x1006",
+   "Model": "AW2521HF",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x1007",
+   "Model": "AW2521HFL",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x1008",
+   "Model": "AW3821DW",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x1009",
+   "Model": "AW2721D",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x100A",
+   "Model": "AW2521H",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x100B",
+   "Model": "AW3423DW",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x100C",
+   "Model": "AW2723DF",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x100D",
+   "Model": "AW2523HF",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x100E",
+   "Model": "AW3423DWF",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x100F",
+   "Model": "AW2524H",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x1010",
+   "Model": "AW2724DM",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x1011",
+   "Model": "AW2724HF",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x1012",
+   "Model": "AW2524HF",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x1013",
+   "Model": "AW3225QF",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x1014",
+   "Model": "AW2725DF",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x1015",
+   "Model": "AW2725QF",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x1016",
+   "Model": "AW3225DM",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x1017",
+   "Model": "AW3425DWM",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x1018",
+   "Model": "AW2725DM",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x1019",
+   "Model": "AW2725Q",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x101A",
+   "Model": "AW3425DW",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x101B",
+   "Model": "AW2725D",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x101C",
+   "Model": "AW2525HM",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x101D",
+   "Model": "AW3426DW",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x101E",
+   "Model": "AW3426DWM",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x101F",
+   "Model": "AW3226DM",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x1020",
+   "Model": "AW3226Q",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x1021",
+   "Model": "AW3926QW",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x187C",
+   "PID": "0x1022",
+   "Model": "AW2527HX",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x04F2",
+   "PID": "0x1830",
+   "Model": "0x1830_Martell",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x04F2",
+   "PID": "0x1831",
+   "Model": "0x1831_Tully",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x04F2",
+   "PID": "0x1968",
+   "Model": "0x1968_TullyRGB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x0D62",
+   "PID": "0x1A1C",
+   "Model": "0x0404_AdvKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x0D62",
+   "PID": "0x1ABC",
+   "Model": "0x1301_AdvKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x0D62",
+   "PID": "0x1ABC",
+   "Model": "0x1302_AdvKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x0D62",
+   "PID": "0x1BBC",
+   "Model": "0x1303_AdvKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x413C",
+   "PID": "0x2118",
+   "Model": "0x2118_AW420K",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x413C",
+   "PID": "0x211C",
+   "Model": "0x211D_ProKBDongle",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x413C",
+   "PID": "0x211D",
+   "Model": "0x211D_ProKBDongle",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x413C",
+   "PID": "0x211E",
+   "Model": "0x211D_ProKBDongle",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x413C",
+   "PID": "0x211F",
+   "Model": "0x2120_ProMouseDongle",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x413C",
+   "PID": "0x2120",
+   "Model": "0x2120_ProMouseDongle",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x413C",
+   "PID": "0x2124",
+   "Model": "0x2126_AW920KDongle",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x413C",
+   "PID": "0x2125",
+   "Model": "0x2126_AW920KDongle",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x413C",
+   "PID": "0x2126",
+   "Model": "0x2126_AW920KDongle",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x0424",
+   "PID": "0x2741",
+   "Model": "AW5520QF",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x0424",
+   "PID": "0x2745",
+   "Model": "AW3420DW",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x0D62",
+   "PID": "0x2ABC",
+   "Model": "0x1301_AdvCherryMechanicalKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x0D62",
+   "PID": "0x2ABC",
+   "Model": "0x1302_AdvCherryMechanicalKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x0D62",
+   "PID": "0x2ABE",
+   "Model": "0x1302_AdvCherryMechanicalKB",
+   "Version": "2.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x0D62",
+   "PID": "0x2BBC",
+   "Model": "0x1303_AdvCherryMechanicalKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x413C",
+   "PID": "0x3028",
+   "Model": "0x3029_AW720MDongle",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x413C",
+   "PID": "0x3029",
+   "Model": "0x3029_AW720MDongle",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x413C",
+   "PID": "0x302D",
+   "Model": "0x302D_AW620MDongle",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x413C",
+   "PID": "0x302E",
+   "Model": "0x302D_AW620MDongle",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x413C",
+   "PID": "0x302a",
+   "Model": "0x302a_AW320M",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x0D62",
+   "PID": "0x3ABC",
+   "Model": "0x0404_AdvCherryMechanicalKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x0D62",
+   "PID": "0x4ABC",
+   "Model": "0x0304_AdvCherryMechanicalKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x0461",
+   "PID": "0x4e9d",
+   "Model": "0x4ec0_GregorDongle",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x0461",
+   "PID": "0x4e9e",
+   "Model": "0x4e9e_Snow",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x0461",
+   "PID": "0x4e9f",
+   "Model": "0x4e9f_Tyrion",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x0461",
+   "PID": "0x4ec0",
+   "Model": "0x4ec0_GregorDongle",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x0D62",
+   "PID": "0x6ABC",
+   "Model": "0x1304_AdvKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x413C",
+   "PID": "0x8206",
+   "Model": "0x3029_AW720MDongle",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x0D62",
+   "PID": "0x9ABC",
+   "Model": "0x1304_AdvCherryMechanicalKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x413C",
+   "PID": "0xA514",
+   "Model": "0xA515_AW920HDongle",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x413C",
+   "PID": "0xA515",
+   "Model": "0xA515_AW920HDongle",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x413C",
+   "PID": "0xA516",
+   "Model": "0xA515_AW920HDongle",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x413C",
+   "PID": "0xA517",
+   "Model": "0xA518_AW720HDongle",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x413C",
+   "PID": "0xA518",
+   "Model": "0xA518_AW720HDongle",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x413C",
+   "PID": "0xA519",
+   "Model": "0xA519_AW520H",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x413C",
+   "PID": "0xA528",
+   "Model": "0xA529_AWProHeadsetDongle",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x413C",
+   "PID": "0xA529",
+   "Model": "0xA529_AWProHeadsetDongle",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x413C",
+   "PID": "0xA52A",
+   "Model": "0xAB2B_AW725HDongle",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x0D62",
+   "PID": "0xAAB0",
+   "Model": "0x1201_AdvKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x0D62",
+   "PID": "0xAAB1",
+   "Model": "0x1202_AdvKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x413C",
+   "PID": "0xAB2B",
+   "Model": "0xAB2B_AW725HDongle",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x413C",
+   "PID": "0xAB2C",
+   "Model": "0xAB2B_AW725HDongle",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x413C",
+   "PID": "0xAB2D",
+   "Model": "0xA529_AWProHeadsetDongle",
+   "Version": "1.0.0.0",
+   "MetadataRequired": false,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x0D62",
+   "PID": "0xBAB0",
+   "Model": "0x1201_AdvCherryMechanicalKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x0D62",
+   "PID": "0xBAB1",
+   "Model": "0x1202_AdvCherryMechanicalKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x0D62",
+   "PID": "0xBAB2",
+   "Model": "0x1202_AdvCherryMechanicalKB",
+   "Version": "2.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x0D62",
+   "PID": "0xBABC",
+   "Model": "0x0305_AdvKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x0D62",
+   "PID": "0xBABC",
+   "Model": "0x0306_AdvKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x0D62",
+   "PID": "0xBABC",
+   "Model": "0x0405_AdvKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x0D62",
+   "PID": "0xBABC",
+   "Model": "0x0406_AdvKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x0D62",
+   "PID": "0xC2B0",
+   "Model": "0x1101_AdvCherryMechanicalKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x0D62",
+   "PID": "0xCABC",
+   "Model": "0x0305_AdvCherryMechanicalKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x0D62",
+   "PID": "0xCABC",
+   "Model": "0x0306_AdvCherryMechanicalKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x0D62",
+   "PID": "0xCABC",
+   "Model": "0x0405_AdvCherryMechanicalKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x0D62",
+   "PID": "0xCABC",
+   "Model": "0x0406_AdvCherryMechanicalKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x0D62",
+   "PID": "0xCABC",
+   "Model": "0x0F01_AdvCherryMechanicalKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x0D62",
+   "PID": "0xCABC",
+   "Model": "0x0F02_AdvCherryMechanicalKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": false
+  },
+  {
+   "VID": "0x0D62",
+   "PID": "0xCABC",
+   "Model": "0x0F04_AdvCherryMechanicalKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x0D62",
+   "PID": "0xCABC",
+   "Model": "0x0F05_AdvCherryMechanicalKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x0D62",
+   "PID": "0xCCBC",
+   "Model": "0x0E09_AdvCherryMechanicalKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x0D62",
+   "PID": "0xCCBC",
+   "Model": "0x0E0B_AdvCherryMechanicalKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x0D62",
+   "PID": "0xD2B0",
+   "Model": "0x1101_AdvKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x0D62",
+   "PID": "0xD2B1",
+   "Model": "0x1102_AdvKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x0D62",
+   "PID": "0xDABC",
+   "Model": "0x0F04_AdvKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x0D62",
+   "PID": "0xDABC",
+   "Model": "0x0F05_AdvKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x0D62",
+   "PID": "0xDABC",
+   "Model": "0x1101_AdvKB2",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  },
+  {
+   "VID": "0x0D62",
+   "PID": "0xDCBC",
+   "Model": "0x0E09_AdvKB",
+   "Version": "1.0.0.0",
+   "MetadataRequired": true,
+   "HasMetadata": true
+  }
+ ]
+}
