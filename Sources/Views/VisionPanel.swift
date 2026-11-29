@@ -1,5 +1,6 @@
 import SwiftUI
 import AVFoundation
+import AppKit
 
 struct VisionPanel: View {
     @ObservedObject private var camera = CameraService.shared
@@ -12,13 +13,24 @@ struct VisionPanel: View {
                     Text("视觉与在场")
                         .font(.system(size: 15.5 * AppTheme.fontScale, weight: .semibold))
                     Spacer()
-                    Button {
-                        camera.refreshDevices()
-                    } label: {
-                        Label("刷新设备", systemImage: "arrow.clockwise")
-                            .font(.system(size: 11.5 * AppTheme.fontScale))
+                    HStack(spacing: 12) {
+                        Button {
+                            camera.refreshDevices()
+                        } label: {
+                            Label("刷新设备", systemImage: "arrow.clockwise")
+                                .font(.system(size: 11.5 * AppTheme.fontScale))
+                        }
+                        .buttonStyle(.plain)
+                        Button {
+                            let pb = NSPasteboard.general
+                            pb.clearContents()
+                            pb.setString(camera.diagnosticText(), forType: .string)
+                        } label: {
+                            Label("复制诊断", systemImage: "doc.on.doc")
+                                .font(.system(size: 11.5 * AppTheme.fontScale))
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
 
                 deviceList
