@@ -84,6 +84,19 @@ final class CameraService: NSObject, ObservableObject {
         }
     }
 
+    /// 供面板一键复制的诊断文本：只列设备与格式，不含用户名、序列号等隐私
+    func diagnosticText() -> String {
+        var lines = ["AlienMAC 摄像头诊断", "生成时间：\(ISO8601DateFormatter().string(from: Date()))"]
+        if devices.isEmpty { lines.append("视频设备：0 个（未授权或被占用）") }
+        for (i, d) in devices.enumerated() {
+            lines.append("[\(i + 1)] \(d.name)  模型 \(d.modelID)  \(d.isIR ? "判定为红外(IR)" : "判定为彩色(RGB)")")
+            for f in d.formats.prefix(6) { lines.append("    · \(f)") }
+        }
+        lines.append("当前预览：\(isRunning ? "运行中" : "未开启")  \(framesPerSecond > 0 ? String(format: "%.1f fps", framesPerSecond) : "")")
+        lines.append("在场判定：\(facePresent ? "有人" : "无人")")
+        return lines.joined(separator: "\n")
+    }
+
     func stop() {
         awayTimer?.invalidate()
         awayTimer = nil
