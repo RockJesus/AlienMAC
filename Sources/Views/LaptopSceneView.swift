@@ -59,6 +59,8 @@ struct LaptopSceneView: NSViewRepresentable {
     var exploded: Bool = false
     /// 鼠标悬停在屏幕区域时回调（坐标为 SwiftUI 坐标系，原点左上）
     var onScreenHover: ((CGPoint?) -> Void)? = nil
+    /// 机身底座中线在视图宽度上的归一化位置（0…1），窗口缩放时底部控制条按比例跟随
+    var onModelCenterRatio: ((CGFloat) -> Void)? = nil
     /// 是否处于「单键映射」模式：仅当按键面板打开时点键帽才选单个按键，
     /// 其余时候点键盘应当选灯区，否则键盘四盏灯永远选不上。
     var keyPick: Bool = false
@@ -85,6 +87,7 @@ struct LaptopSceneView: NSViewRepresentable {
         view.onKeyHover = { id in
             viewModel.hoveredKey = id
         }
+        view.onModelCenterRatio = onModelCenterRatio
         view.onScreenHover = { [weak view] point in
             guard let view = view else { return }
             guard let point = point else { onScreenHover?(nil); return }
@@ -116,6 +119,7 @@ struct LaptopSceneView: NSViewRepresentable {
         }
         view.setExploded(exploded, animated: true)
         view.keyPickEnabled = keyPick
+        view.onModelCenterRatio = onModelCenterRatio
     }
 
     static func dismantleNSView(_ nsView: LaptopSceneNSView, coordinator: Coordinator) {
@@ -166,6 +170,11 @@ struct LaptopSceneView: NSViewRepresentable {
 // MARK: - 交互视图
 
 final class LaptopSceneNSView: SCNView {
+
+    var onModelCenterRatio: ((CGFloat) -> Void)?
+    /// 只在窗口宽度变化时重新量中线，切视角不再让底栏左右乱跳
+    private var lastReportedWidth: CGFloat = -1
+    private var hasReportedCenter = false
 
     /// 全局弱引用，供手机网页截取「app 同一套建模」的画面
     static weak var shared: LaptopSceneNSView?
@@ -663,6 +672,7 @@ final class LaptopSceneNSView: SCNView {
         let base = SCNBox(width: bodyWidth, height: 1.45, length: bodyDepth, chamferRadius: 0.72)
         base.materials = [bodyMat]
         let baseNode = SCNNode(geometry: base)
+        baseNode.name = "chassisBase"
         baseNode.position = SCNVector3(0, 0.72, 0)
         baseNode.categoryBitMask = 2
         root.addChildNode(baseNode)
@@ -2125,6 +2135,7 @@ final class LaptopSceneNSView: SCNView {
         cameraNode.position = position
         cameraNode.look(at: SCNVector3(cameraLookX, targetY, 0), up: SCNVector3(0, 1, 0),
                         localFront: SCNVector3(0, 0, -1))
+        reportModelFrame()
     }
 
     override func layout() {
@@ -2140,7 +2151,50 @@ final class LaptopSceneNSView: SCNView {
         let rV = ((needH * aspect) / 2) / tan(fov / 2)
         baseRadius = max(rV, rH) * 1.04
         updateCamera()
+        reportModelFrame()
 
+    }
+
+    /// 把底座包围盒 8 个角点投影到视图，取屏幕矩形；用于机身下缘中线贴底摆放底栏
+    private func reportModelFrame() {
+        guard let cb = onModelCenterRatio else { return }
+        if hasReportedCenter, abs(bounds.width - lastReportedWidth) < 1 { return }
+        guard bounds.width > 10, bounds.height > 10,
+              let base = scene?.rootNode.childNode(withName: "chassisBase", recursively: true) else {
+            cb(0.5); return
+        }
+        var points: [CGPoint] = []
+        let (minB, maxB) = base.boundingBox
+        for x in [minB.x, maxB.x] {
+            for y in [minB.y, maxB.y] {
+                for z in [minB.z, maxB.z] {
+                    let world = base.convertPosition(SCNVector3(x, y, z), to: nil)
+                    let p = projectPoint(world)
+                    points.append(CGPoint(x: CGFloat(p.x), y: CGFloat(p.y)))
+                }
+            }
+        }
+        guard !points.isEmpty else { cb(0.5); return }
+        let minX = points.map { $0.x }.min()!
+        let maxX = points.map { $0.x }.max()!
+        let minY = points.map { $0.y }.min()!
+        let maxY = points.map { $0.y }.max()!
+        // 透视下包围盒左右并不对称，横向用底座几何中心投影，保证落在机身中线上
+        let centerWorld = base.convertPosition(SCNVector3((minB.x + maxB.x) / 2,
+                                                        (minB.y + maxB.y) / 2,
+                                                        (minB.z + maxB.z) / 2), to: nil)
+        let cp = projectPoint(centerWorld)
+        let width = maxX - minX
+        // projectPoint 原点在左下，SwiftUI 叠加层原点在左上，这里翻一次 Y
+        _ = CGRect(x: CGFloat(cp.x) - width / 2, y: bounds.height - maxY, width: width, height: maxY - minY)
+        let ratio = max(0.2, min(0.8, CGFloat(cp.x) / bounds.width))
+        let w = bounds.width
+        lastReportedWidth = w
+        hasReportedCenter = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self, abs(self.bounds.width - w) < 1 else { return }
+            cb(ratio)
+        }
     }
 
     /// 摄像头手势：把角度增量并入当前机位（与鼠标拖动共享同一套 theta / phi）

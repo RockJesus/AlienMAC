@@ -82,6 +82,7 @@ struct ContentView: View {
     @State private var showImportResult = false
     @State private var newPresetName = ""
     @State private var screenHoverPoint: CGPoint?
+    @State private var modelCenterRatio: CGFloat = 0.5
     @State private var showKeyMap = false
     @State private var showUpdate = false
     @StateObject private var updater = UpdateChecker()
@@ -107,15 +108,22 @@ struct ContentView: View {
                 LaptopSceneView(viewModel: viewModel, lidOpen: $lidOpen, pose: pose,
                                 exploded: exploded,
                                 onScreenHover: { screenHoverPoint = $0 },
+                                onModelCenterRatio: { modelCenterRatio = $0 },
                                 keyPick: showKeyMap)
                     .frame(width: max(320, geo.size.width - AppTheme.sceneInset),
                            height: max(240, geo.size.height - 150))
                     .overlay(alignment: .topLeading) { screenHoverCapsule(in: geo.size) }
-                    .overlay(alignment: .bottom) {
-                        // 场景区为了右侧面板整体左移了，这里右移半格让它落在窗口正中
-                        cameraPill
-                            .padding(.bottom, 8)
-                            .offset(x: AppTheme.sceneInset / 2)
+                    .overlay(alignment: .topLeading) {
+                        // 贴着笔记本底座下缘、机身中线摆放，机位一动就跟着走
+                        GeometryReader { proxy in
+                            cameraPill
+                                .position(
+                                    x: proxy.size.width * modelCenterRatio,
+                                    // 场景框底距窗口底 84pt，+68 让胶囊正好贴住 App 底部
+                                    y: proxy.size.height + 56
+                                )
+                        }
+                        .allowsHitTesting(true)
                     }
                     .overlay(alignment: .bottomLeading) {
                         if exploded {
