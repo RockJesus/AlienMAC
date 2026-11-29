@@ -55,7 +55,9 @@ struct ContentView: View {
     @EnvironmentObject var viewModel: LightingViewModel
     /// 直接观察 HID 控制器，保证调试日志实时刷新（日志追加不会触发 viewModel 的 objectWillChange）
     @ObservedObject private var fx = AlienFXController.shared
+    @ObservedObject private var awcc6 = AWCC6Presets.shared
 
+    @State private var awcc6Animation = "不套用"
     @State private var lidOpen = true
     @State private var pose: ScenePose = .hero
     @State private var page: SidebarPage = .light
@@ -634,6 +636,68 @@ struct ContentView: View {
                                 .foregroundColor(viewModel.currentEffect == effect ? .primary : .secondary)
                         }
                         .buttonStyle(.plain)
+                    }
+                }
+            }
+
+            // AWCC 6 官方预设：22 种动画名 + 12 色官方色板
+            if !awcc6.animations.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("AWCC 6 官方预设")
+                            .font(.system(size: 13 * AppTheme.fontScale))
+                            .foregroundColor(.secondary)
+                        Spacer()
+                        Text(verbatim: "\(awcc6.runnableCount) 可套用 / \(awcc6.animations.count) 条")
+                            .font(.system(size: 11 * AppTheme.fontScale, design: .monospaced))
+                            .foregroundColor(.secondary)
+                    }
+
+                    HStack(spacing: 6) {
+                        ForEach(awcc6.palette, id: \.self) { hex in
+                            Button {
+                                if let c = HexColor.color(hex) {
+                                    viewModel.currentColor = c
+                                }
+                            } label: {
+                                Circle()
+                                    .fill(HexColor.color(hex) ?? .clear)
+                                    .frame(width: 16, height: 16)
+                                    .overlay(Circle().stroke(Color.white.opacity(0.18), lineWidth: 1))
+                            }
+                            .buttonStyle(.plain)
+                            .help(hex)
+                        }
+                        Text("官方色板")
+                            .font(.system(size: 11 * AppTheme.fontScale))
+                            .foregroundColor(.secondary)
+                            .padding(.leading, 4)
+                        Spacer()
+                    }
+
+                    Picker("官方动画", selection: $awcc6Animation) {
+                        Text("不套用").tag("不套用")
+                        ForEach(awcc6.animations) { a in
+                            Text(verbatim: "\(a.Description) · \(a.ModelCount) 款").tag(a.Description)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .onChange(of: awcc6Animation) { name in
+                        guard let a = awcc6.animations.first(where: { $0.Description == name }) else { return }
+                        guard a.isRunnable else { return }
+                        viewModel.currentEffect = a.effect
+                        if a.effect == .wave || a.effect == .spectrum {
+                            viewModel.tempo = 2500
+                        }
+                    }
+
+                    if let a = awcc6.animations.first(where: { $0.Description == awcc6Animation }) {
+                        Text(verbatim: "\(a.Description)：\(a.note)，AWCC 6 中 \(a.ModelCount) 款机型支持")
+                            .font(.system(size: 11 * AppTheme.fontScale))
+                            .foregroundColor(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
