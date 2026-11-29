@@ -64,16 +64,28 @@ enum FXMouseCodec {
     /// 开机灯效：05 5A 01 00 00 A5
     static func bootLight() -> [UInt8] { frame([0x5A, 0x01, 0x00, 0x00]) }
 
-    /// 休眠灯效：06 5A 02 00 00 00 A5
-    static func sleepLight() -> [UInt8] { frame([0x5A, 0x02, 0x00, 0x00, 0x00]) }
+    /// 休眠灯效（2/0）：06 5A 02 00 sleepTimer sleepLighting A5
+    /// sleepTimer 0=关 / 1=10 / 2=15 / 3=30 / 4=45 / 5=60 / 6=90 min；sleepLighting 0=熄灭 / 1=呼吸
+    static func sleepTimer(index: Int, breathing: Bool = true) -> [UInt8] {
+        frame([0x5A, 0x02, 0x00, UInt8(clamping: index), breathing ? 1 : 0])
+    }
 
     /// 恢复默认：09 5A 10 00 "Reset" A5
     static func resetDefault() -> [UInt8] {
         frame([0x5A, 0x10, 0x00] + Array("Reset".utf8))
     }
 
-    /// 回报率：05 5A 11 00 00 A5
-    static func reportRate() -> [UInt8] { frame([0x5A, 0x11, 0x00, 0x00]) }
+    /// 回报率：05 5A 11 00 index A5（index 0…7 → 1…8 ms）
+    static func reportRate(index: Int) -> [UInt8] {
+        frame([0x5A, 0x11, 0x00, UInt8(clamping: index)])
+    }
+
+    /// DPI 启用（18/2）：09 5A 12 02 b1..b5 A5
+    static func dpiEnable(_ flags: [Bool]) -> [UInt8] {
+        var bytes: [UInt8] = []
+        for i in 0..<5 { bytes.append(i < flags.count && flags[i] ? 1 : 0) }
+        return frame([0x5A, 0x12, 0x02] + bytes)
+    }
 
     /// DPI：07 5A 12 00 DpiNo DpiX DpiY A5
     static func dpi(index: Int, x: Int, y: Int) -> [UInt8] {

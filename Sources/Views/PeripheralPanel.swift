@@ -44,6 +44,13 @@ struct PeripheralPanel: View {
     @AppStorage(PeripheralMouseRestore.autoKey) private var mouseAutoRestore: Bool = true
     @AppStorage("peripheralMouseBrightness") private var mouseBrightness: Double = 100
     @State private var mousePickColor: Color = Color(.sRGB, red: 0, green: 0.82, blue: 1, opacity: 1)
+    @State private var mouseColor2: Color = Color(.sRGB, red: 0.94, green: 0, blue: 0.94, opacity: 1)
+    @State private var mouseEffect: AW558Profile.Effect = .color
+    @State private var mouseTempo: Int = 2
+    @State private var dpiValues: [Double] = [800, 1600, 3200]
+    @State private var dpiOn: [Bool] = [true, true, true]
+    @State private var reportRateIndex: Int = 0
+    @State private var sleepIndex: Int = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -288,12 +295,15 @@ struct PeripheralPanel: View {
                             Text("亮度")
                                 .font(.system(size: 10 * AppTheme.fontScale))
                                 .foregroundColor(.secondary)
-                            Slider(value: $mouseBrightness, in: 20...100, step: 5)
+                            Slider(value: $mouseBrightness, in: 0...100, step: 10)
                                 .frame(width: 120)
                             Text("\(Int(mouseBrightness))%")
                                 .font(.system(size: 10 * AppTheme.fontScale, design: .monospaced))
                                 .foregroundColor(Color.cyan.opacity(0.8))
                         }
+                        effectRow(device)
+                        dpiRow(device)
+                        rateRow(device)
                         if let hint = PeripheralOccupancy.hint(for: NSWorkspaceProcessNames.all) {
                             Text(hint)
                                 .font(.system(size: 10 * AppTheme.fontScale))
@@ -511,6 +521,115 @@ struct PeripheralPanel: View {
         receiptDevice = device.vidPid
     }
 
+    // MARK: - 官方特效 / DPI / 回报率 / 睡眠（AWCC 5.10.2.0 对齐）
+
+    @ViewBuilder
+    private func effectRow(_ device: PeripheralDevice) -> some View {
+        HStack(spacing: 6) {
+                Picker("", selection: $mouseEffect) {
+                    ForEach(AW558Profile.Effect.allCases, id: \.rawValue) { e in
+                        Text(e.title).tag(e)
+                    }
+                }
+                .labelsHidden()
+                .frame(width: 132)
+                .controlSize(.mini)
+
+                if mouseEffect.colorCount > 0 {
+                    ColorPicker("", selection: $mousePickColor, supportsOpacity: false)
+                        .labelsHidden().frame(width: 26)
+                }
+                if mouseEffect.colorCount > 1 {
+                    ColorPicker("", selection: $mouseColor2, supportsOpacity: false)
+                        .labelsHidden().frame(width: 26)
+                }
+                if mouseEffect.usesTempo {
+                    Picker("", selection: $mouseTempo) {
+                        ForEach(0..<3, id: \.self) { i in
+                            Text(AW558Profile.tempoTitles[i]).tag(i)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(width: 60)
+                    .controlSize(.mini)
+                }
+                Button("应用特效") { applyMouseEffect(device) }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 10.5 * AppTheme.fontScale, weight: .medium))
+                    .padding(.horizontal, 7).padding(.vertical, 2)
+                    .background(Color.cyan.opacity(0.18), in: Capsule())
+                    .foregroundColor(.cyan)
+                Spacer(minLength: 0)
+        }
+    }
+
+    @ViewBuilder
+    private func dpiRow(_ device: PeripheralDevice) -> some View {
+        HStack(spacing: 6) {
+                Text("DPI")
+                    .font(.system(size: 10 * AppTheme.fontScale))
+                    .foregroundColor(.secondary)
+                ForEach(0..<3, id: \.self) { i in
+                    HStack(spacing: 3) {
+                        Button(dpiOn[i] ? "●" : "○") { dpiOn[i].toggle() }
+                            .buttonStyle(.plain)
+                            .font(.system(size: 9 * AppTheme.fontScale))
+                            .foregroundColor(dpiOn[i] ? .cyan : Color.secondary.opacity(0.6))
+                            .help("这一档是否参与循环切换（DPI1 官方固定启用）")
+                        TextField("", value: Binding(
+                            get: { Int(dpiValues[i]) },
+                            set: { dpiValues[i] = Double(min(max($0, 200), 12000)) }
+                        ), format: .number)
+                        .textFieldStyle(.plain)
+                        .frame(width: 48)
+                        .font(.system(size: 10 * AppTheme.fontScale, design: .monospaced))
+                        .padding(.horizontal, 4).padding(.vertical, 2)
+                        .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
+                    }
+                }
+                Button("应用 DPI") { applyMouseDPI(device) }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 10.5 * AppTheme.fontScale))
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(Color.white.opacity(0.08), in: Capsule())
+                    .foregroundColor(.secondary)
+                Spacer(minLength: 0)
+        }
+    }
+
+    @ViewBuilder
+    private func rateRow(_ device: PeripheralDevice) -> some View {
+        HStack(spacing: 6) {
+                Text("回报率")
+                    .font(.system(size: 10 * AppTheme.fontScale))
+                    .foregroundColor(.secondary)
+                Picker("", selection: $reportRateIndex) {
+                    ForEach(0..<8, id: \.self) { i in Text("\(i + 1) ms").tag(i) }
+                }
+                .labelsHidden().frame(width: 66).controlSize(.mini)
+                Button("应用") { applyMouseReportRate(device) }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 10.5 * AppTheme.fontScale))
+                    .foregroundColor(.cyan)
+
+                Text("睡眠灯")
+                    .font(.system(size: 10 * AppTheme.fontScale))
+                    .foregroundColor(.secondary)
+                Picker("", selection: $sleepIndex) {
+                    Text("关").tag(0)
+                    ForEach(1..<7, id: \.self) { i in
+                        Text(["", "10", "15", "30", "45", "60", "90"][i] + " 分").tag(i)
+                    }
+                }
+                .labelsHidden().frame(width: 72).controlSize(.mini)
+                Button("应用") { applyMouseSleep(device) }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 10.5 * AppTheme.fontScale))
+                    .foregroundColor(.cyan)
+                Spacer(minLength: 0)
+        }
+    }
+
     /// 鼠标族单色应用（0x5A · 64 字节 Output Report）；成功就把颜色记下来，供插拔/唤醒重放
     private func sendMouseColor(_ device: PeripheralDevice, preset: MousePreset) {
         sendMouseRGB(device, r: preset.r, g: preset.g, b: preset.b, label: "「\(preset.name)」")
@@ -538,6 +657,53 @@ struct PeripheralPanel: View {
             PeripheralMouseRestore.remember(r: r, g: g, b: b, brightness: brightness,
                                             vid: device.vendorID, pid: device.productID)
         }
+    }
+
+    /// 亮度按官方刻度取整（0–100，步进 10）
+    private var mouseBrightnessStepped: Int {
+        min(100, max(0, Int((mouseBrightness / 10).rounded()) * 10))
+    }
+
+    private func applyMouseEffect(_ device: PeripheralDevice) {
+        let c1 = sRGBComponents(mousePickColor)
+        var colors = [(c1.r, c1.g, c1.b)]
+        if mouseEffect.colorCount > 1 {
+            let c2 = sRGBComponents(mouseColor2)
+            colors.append((c2.r, c2.g, c2.b))
+        }
+        if mouseEffect.colorCount == 0 { colors = [] }
+        let frames = AW558Profile.frames(effect: mouseEffect, colors: colors,
+                                         tempo: AW558Profile.tempoIndex(mouseTempo),
+                                         brightness: mouseBrightnessStepped)
+        for (label, frame) in frames {
+            let outcome = PeripheralLightSender.send(payload: frame, vid: device.vendorID, pid: device.productID)
+            record("特效 \(label) \(outcome.message)", device: device)
+        }
+    }
+
+    private func applyMouseDPI(_ device: PeripheralDevice) {
+        for i in 0..<3 {
+            let v = Int(dpiValues[i])
+            let code = Int(AW558Profile.dpiCode(v))
+            let frame = FXMouseCodec.dpi(index: i, x: code, y: code)
+            let outcome = PeripheralLightSender.send(payload: frame, vid: device.vendorID, pid: device.productID)
+            record("DPI\(i + 1) \(v)（码 \(code)）\(outcome.message)", device: device)
+        }
+        let enable = FXMouseCodec.dpiEnable(dpiOn + [false, false])
+        let outcome = PeripheralLightSender.send(payload: enable, vid: device.vendorID, pid: device.productID)
+        record("DPI 启用 \(dpiOn.map { $0 ? "1" : "0" }.joined())\(outcome.message)", device: device)
+    }
+
+    private func applyMouseReportRate(_ device: PeripheralDevice) {
+        let frame = FXMouseCodec.reportRate(index: reportRateIndex)
+        let outcome = PeripheralLightSender.send(payload: frame, vid: device.vendorID, pid: device.productID)
+        record("回报率 \(reportRateIndex + 1) ms\(outcome.message)", device: device)
+    }
+
+    private func applyMouseSleep(_ device: PeripheralDevice) {
+        let frame = FXMouseCodec.sleepTimer(index: sleepIndex, breathing: sleepIndex > 0)
+        let outcome = PeripheralLightSender.send(payload: frame, vid: device.vendorID, pid: device.productID)
+        record("睡眠灯 \(sleepIndex == 0 ? "关" : "呼吸") \(outcome.message)", device: device)
     }
 
     private func sRGBComponents(_ color: Color) -> (r: Int, g: Int, b: Int) {
