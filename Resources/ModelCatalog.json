@@ -780,7 +780,14 @@
       "kind": "台式机",
       "chassisCodes": {
         "187C:0550": 110
-      }
+      },
+      "chassisCode": "0x080C",
+      "chassisVariants": [
+        "0x080C",
+        "0x080C_Upsell"
+      ],
+      "chassisLEDCount": 2,
+      "chassisDeviceType": "Desktop"
     },
     {
       "name": "Dell G5 5515",
@@ -2463,7 +2470,14 @@
       "chassisCodes": {
         "187C:0550": 110,
         "0D62:CABC": 9
-      }
+      },
+      "chassisCode": "0x0405",
+      "chassisVariants": [
+        "0x0405",
+        "0x0405_Upsell"
+      ],
+      "chassisLEDCount": 12,
+      "chassisDeviceType": "Laptop"
     },
     {
       "name": "Alienware x15/17R2",
@@ -3887,7 +3901,13 @@
       "chassisCodes": {
         "0D62:DABC": 3,
         "187C:0550": 110
-      }
+      },
+      "chassisCode": "0x0F04",
+      "chassisVariants": [
+        "0x0F04"
+      ],
+      "chassisLEDCount": 4,
+      "chassisDeviceType": "Laptop"
     },
     {
       "name": "Alienware 17R3",
@@ -5584,7 +5604,13 @@
       "chassisCodes": {
         "187C:0551": 28,
         "0D62:D2B0": 1
-      }
+      },
+      "chassisCode": "0x1101",
+      "chassisVariants": [
+        "0x1101"
+      ],
+      "chassisLEDCount": 4,
+      "chassisDeviceType": "Laptop"
     },
     {
       "name": "Alienware Area 51 R4",
@@ -6312,7 +6338,13 @@
       "chassisCodes": {
         "187C:0551": 28,
         "0D62:D2B0": 1
-      }
+      },
+      "chassisCode": "0x1101",
+      "chassisVariants": [
+        "0x1101"
+      ],
+      "chassisLEDCount": 4,
+      "chassisDeviceType": "Laptop"
     },
     {
       "name": "Alienware m18R1",
@@ -7657,7 +7689,13 @@
       "chassisCodes": {
         "187C:0551": 28,
         "0D62:BAB0": 1
-      }
+      },
+      "chassisCode": "0x1201",
+      "chassisVariants": [
+        "0x1201"
+      ],
+      "chassisLEDCount": 4,
+      "chassisDeviceType": "Laptop"
     },
     {
       "name": "Aurora R16",
@@ -8180,7 +8218,19 @@
       "kind": "台式机",
       "chassisCodes": {
         "187C:0550": 110
-      }
+      },
+      "chassisCode": "0x0810",
+      "chassisVariants": [
+        "0x0810",
+        "0x0810_Upsell",
+        "0x0810_Upsell2",
+        "0x0810_Upsell3",
+        "0x0810_Upsell4",
+        "0x0810_Upsell5",
+        "0x0810_Upsell6"
+      ],
+      "chassisLEDCount": 63,
+      "chassisDeviceType": "Desktop"
     },
     {
       "name": "Alienware m16R2 (US)",
@@ -8782,7 +8832,13 @@
       "chassisCodes": {
         "187C:0551": 28,
         "0D62:D2B1": 1
-      }
+      },
+      "chassisCode": "0x1102",
+      "chassisVariants": [
+        "0x1102"
+      ],
+      "chassisLEDCount": 3,
+      "chassisDeviceType": "Laptop"
     },
     {
       "name": "Area 51m R1",
@@ -12328,7 +12384,13 @@
       "chassisCodes": {
         "0D62:AAB1": 1,
         "187C:0551": 28
-      }
+      },
+      "chassisCode": "0x1202",
+      "chassisVariants": [
+        "0x1202"
+      ],
+      "chassisLEDCount": 4,
+      "chassisDeviceType": "Laptop"
     },
     {
       "name": "Alienware Aurora R15",
@@ -12809,7 +12871,17 @@
       "kind": "台式机",
       "chassisCodes": {
         "187C:0550": 110
-      }
+      },
+      "chassisCode": "0x0BBF",
+      "chassisVariants": [
+        "0x0BBF",
+        "0x0BBF_Upsell",
+        "0x0BBF_Upsell2",
+        "0x0BBF_Upsell3",
+        "0x0BBF_Upsell4"
+      ],
+      "chassisLEDCount": 70,
+      "chassisDeviceType": "Desktop"
     },
     {
       "name": "Alienware Aurora ACT1250",
@@ -13230,7 +13302,16 @@
       "kind": "台式机",
       "chassisCodes": {
         "187C:0550": 110
-      }
+      },
+      "chassisCode": "0x0811",
+      "chassisVariants": [
+        "0x0811",
+        "0x0811_Upsell",
+        "0x0811_Upsell2",
+        "0x0811_Upsell3"
+      ],
+      "chassisLEDCount": 63,
+      "chassisDeviceType": "Desktop"
     },
     {
       "name": "Alienware 14S DAS14260",
@@ -13270,7 +13351,13 @@
       "summaryZones": 3,
       "summaryLedTotal": 3,
       "kind": "笔记本",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x1403",
+      "chassisVariants": [
+        "0x1403"
+      ],
+      "chassisLEDCount": 3,
+      "chassisDeviceType": "Laptop"
     },
     {
       "name": "Alienware 16 Area-51 AA16250",
@@ -13466,7 +13553,14 @@
       "summaryZones": 29,
       "summaryLedTotal": 29,
       "kind": "笔记本",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x1303",
+      "chassisVariants": [
+        "0x1303",
+        "0x1303_Upsell"
+      ],
+      "chassisLEDCount": 29,
+      "chassisDeviceType": "Laptop"
     },
     {
       "name": "Alienware 16S Aurora DAS16263",
@@ -13560,7 +13654,13 @@
       "summaryZones": 12,
       "summaryLedTotal": 12,
       "kind": "笔记本",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x1401",
+      "chassisVariants": [
+        "0x1401"
+      ],
+      "chassisLEDCount": 12,
+      "chassisDeviceType": "Laptop"
     },
     {
       "name": "Alienware 16S DAS16260",
@@ -13600,7 +13700,13 @@
       "summaryZones": 3,
       "summaryLedTotal": 3,
       "kind": "笔记本",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x1402",
+      "chassisVariants": [
+        "0x1402"
+      ],
+      "chassisLEDCount": 3,
+      "chassisDeviceType": "Laptop"
     },
     {
       "name": "Alienware 18 Area-51 AA18250",
@@ -13820,7 +13926,14 @@
       "summaryZones": 33,
       "summaryLedTotal": 33,
       "kind": "笔记本",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x1304",
+      "chassisVariants": [
+        "0x1304",
+        "0x1304_Upsell"
+      ],
+      "chassisLEDCount": 33,
+      "chassisDeviceType": "Laptop"
     },
     {
       "name": "Alienware M16 R1",
@@ -13866,7 +13979,13 @@
       "summaryZones": 4,
       "summaryLedTotal": 4,
       "kind": "笔记本",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x1101",
+      "chassisVariants": [
+        "0x1101"
+      ],
+      "chassisLEDCount": 4,
+      "chassisDeviceType": "Laptop"
     },
     {
       "name": "Alienware M16 R2",
@@ -13906,7 +14025,13 @@
       "summaryZones": 3,
       "summaryLedTotal": 3,
       "kind": "笔记本",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x1102",
+      "chassisVariants": [
+        "0x1102"
+      ],
+      "chassisLEDCount": 3,
+      "chassisDeviceType": "Laptop"
     },
     {
       "name": "Alienware M18 R1",
@@ -13952,7 +14077,13 @@
       "summaryZones": 4,
       "summaryLedTotal": 4,
       "kind": "笔记本",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x1201",
+      "chassisVariants": [
+        "0x1201"
+      ],
+      "chassisLEDCount": 4,
+      "chassisDeviceType": "Laptop"
     },
     {
       "name": "Alienware M18 R2",
@@ -13998,7 +14129,13 @@
       "summaryZones": 4,
       "summaryLedTotal": 4,
       "kind": "笔记本",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x1202",
+      "chassisVariants": [
+        "0x1202"
+      ],
+      "chassisLEDCount": 4,
+      "chassisDeviceType": "Laptop"
     },
     {
       "name": "Alienware m15 R4",
@@ -14044,7 +14181,13 @@
       "summaryZones": 4,
       "summaryLedTotal": 4,
       "kind": "笔记本",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0304",
+      "chassisVariants": [
+        "0x0304"
+      ],
+      "chassisLEDCount": 4,
+      "chassisDeviceType": "Laptop"
     },
     {
       "name": "Alienware m15 R6",
@@ -14090,7 +14233,13 @@
       "summaryZones": 4,
       "summaryLedTotal": 4,
       "kind": "笔记本",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0F01",
+      "chassisVariants": [
+        "0x0F01"
+      ],
+      "chassisLEDCount": 4,
+      "chassisDeviceType": "Laptop"
     },
     {
       "name": "Alienware m15 R7",
@@ -14136,7 +14285,13 @@
       "summaryZones": 4,
       "summaryLedTotal": 4,
       "kind": "笔记本",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0F05",
+      "chassisVariants": [
+        "0x0F05"
+      ],
+      "chassisLEDCount": 4,
+      "chassisDeviceType": "Laptop"
     },
     {
       "name": "Alienware m15 Ryzen Ed. R5",
@@ -14182,7 +14337,13 @@
       "summaryZones": 4,
       "summaryLedTotal": 4,
       "kind": "笔记本",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0F02",
+      "chassisVariants": [
+        "0x0F02"
+      ],
+      "chassisLEDCount": 4,
+      "chassisDeviceType": "Laptop"
     },
     {
       "name": "Alienware m17 R4",
@@ -14228,7 +14389,13 @@
       "summaryZones": 4,
       "summaryLedTotal": 4,
       "kind": "笔记本",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0404",
+      "chassisVariants": [
+        "0x0404"
+      ],
+      "chassisLEDCount": 4,
+      "chassisDeviceType": "Laptop"
     },
     {
       "name": "Alienware m17 R5",
@@ -14274,7 +14441,13 @@
       "summaryZones": 4,
       "summaryLedTotal": 4,
       "kind": "笔记本",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0F04",
+      "chassisVariants": [
+        "0x0F04"
+      ],
+      "chassisLEDCount": 4,
+      "chassisDeviceType": "Laptop"
     },
     {
       "name": "Alienware x14",
@@ -14308,7 +14481,13 @@
       "summaryZones": 2,
       "summaryLedTotal": 2,
       "kind": "笔记本",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x1001",
+      "chassisVariants": [
+        "0x1001"
+      ],
+      "chassisLEDCount": 2,
+      "chassisDeviceType": "Laptop"
     },
     {
       "name": "Alienware x14 R2",
@@ -14342,7 +14521,13 @@
       "summaryZones": 2,
       "summaryLedTotal": 2,
       "kind": "笔记本",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x1002",
+      "chassisVariants": [
+        "0x1002"
+      ],
+      "chassisLEDCount": 2,
+      "chassisDeviceType": "Laptop"
     },
     {
       "name": "Alienware x15 R1",
@@ -14436,7 +14621,14 @@
       "summaryZones": 12,
       "summaryLedTotal": 12,
       "kind": "笔记本",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0305",
+      "chassisVariants": [
+        "0x0305",
+        "0x0305_Upsell"
+      ],
+      "chassisLEDCount": 12,
+      "chassisDeviceType": "Laptop"
     },
     {
       "name": "Alienware x15 R2",
@@ -14530,7 +14722,14 @@
       "summaryZones": 12,
       "summaryLedTotal": 12,
       "kind": "笔记本",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0306",
+      "chassisVariants": [
+        "0x0306",
+        "0x0306_Upsell"
+      ],
+      "chassisLEDCount": 12,
+      "chassisDeviceType": "Laptop"
     },
     {
       "name": "Alienware x16 R1",
@@ -14912,7 +15111,13 @@
       "summaryZones": 60,
       "summaryLedTotal": 60,
       "kind": "笔记本",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x1301",
+      "chassisVariants": [
+        "0x1301"
+      ],
+      "chassisLEDCount": 60,
+      "chassisDeviceType": "Laptop"
     },
     {
       "name": "Alienware x16 R2",
@@ -15294,7 +15499,14 @@
       "summaryZones": 60,
       "summaryLedTotal": 60,
       "kind": "笔记本",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x1302",
+      "chassisVariants": [
+        "0x1302",
+        "0x1302_Upsell"
+      ],
+      "chassisLEDCount": 60,
+      "chassisDeviceType": "Laptop"
     },
     {
       "name": "Alienware x17 R1 · 550",
@@ -15388,7 +15600,14 @@
       "summaryZones": 12,
       "summaryLedTotal": 12,
       "kind": "笔记本",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0405",
+      "chassisVariants": [
+        "0x0405",
+        "0x0405_Upsell"
+      ],
+      "chassisLEDCount": 12,
+      "chassisDeviceType": "Laptop"
     },
     {
       "name": "Alienware x17 R2",
@@ -15482,7 +15701,14 @@
       "summaryZones": 12,
       "summaryLedTotal": 12,
       "kind": "笔记本",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0406",
+      "chassisVariants": [
+        "0x0406",
+        "0x0406_Upsell"
+      ],
+      "chassisLEDCount": 12,
+      "chassisDeviceType": "Laptop"
     },
     {
       "name": "Dell G15 5511",
@@ -15576,7 +15802,14 @@
       "summaryZones": 12,
       "summaryLedTotal": 12,
       "kind": "笔记本",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0E03",
+      "chassisVariants": [
+        "0x0E03",
+        "0x0E03_Upsell3"
+      ],
+      "chassisLEDCount": 12,
+      "chassisDeviceType": "Laptop"
     },
     {
       "name": "Dell G15 Special Edition 5521",
@@ -15670,7 +15903,14 @@
       "summaryZones": 12,
       "summaryLedTotal": 12,
       "kind": "笔记本",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0E08",
+      "chassisVariants": [
+        "0x0E08",
+        "0x0E08_Upsell3"
+      ],
+      "chassisLEDCount": 12,
+      "chassisDeviceType": "Laptop"
     },
     {
       "name": "Alienware 14S DAS14260 Standard KB",
@@ -15698,7 +15938,13 @@
       "summaryZones": 1,
       "summaryLedTotal": 1,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x1403_StdKB",
+      "chassisVariants": [
+        "0x1403_StdKB"
+      ],
+      "chassisLEDCount": 1,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware 15 DA15265",
@@ -15719,7 +15965,13 @@
       "summaryZones": 0,
       "summaryLedTotal": 0,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0E0D",
+      "chassisVariants": [
+        "0x0E0D"
+      ],
+      "chassisLEDCount": 0,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware 16 Area-51 AA16250 Advanced KB",
@@ -16299,7 +16551,13 @@
       "summaryZones": 93,
       "summaryLedTotal": 93,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x1303_AdvKB",
+      "chassisVariants": [
+        "0x1303_AdvKB"
+      ],
+      "chassisLEDCount": 93,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware 16 Area-51 AA16250 Cherry Mechanical KB",
@@ -16873,7 +17131,13 @@
       "summaryZones": 92,
       "summaryLedTotal": 92,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x1303_AdvCherryMechanicalKB",
+      "chassisVariants": [
+        "0x1303_AdvCherryMechanicalKB"
+      ],
+      "chassisLEDCount": 92,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware 16 Aurora AC16250",
@@ -16894,7 +17158,13 @@
       "summaryZones": 0,
       "summaryLedTotal": 0,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0E0C",
+      "chassisVariants": [
+        "0x0E0C"
+      ],
+      "chassisLEDCount": 0,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware 16S Aurora DAS16263 Standard KB",
@@ -16922,7 +17192,13 @@
       "summaryZones": 1,
       "summaryLedTotal": 1,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x1401_StdKB",
+      "chassisVariants": [
+        "0x1401_StdKB"
+      ],
+      "chassisLEDCount": 1,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware 16S DAS16260 Standard KB",
@@ -16950,7 +17226,13 @@
       "summaryZones": 1,
       "summaryLedTotal": 1,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x1402_StdKB",
+      "chassisVariants": [
+        "0x1402_StdKB"
+      ],
+      "chassisLEDCount": 1,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware 16X Aurora AC16251",
@@ -16996,7 +17278,13 @@
       "summaryZones": 4,
       "summaryLedTotal": 4,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0E0C_StdKB",
+      "chassisVariants": [
+        "0x0E0C_StdKB"
+      ],
+      "chassisLEDCount": 4,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware 18 Area-51 AA18250 Advanced KB",
@@ -17672,7 +17960,13 @@
       "summaryZones": 109,
       "summaryLedTotal": 109,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x1304_AdvKB",
+      "chassisVariants": [
+        "0x1304_AdvKB"
+      ],
+      "chassisLEDCount": 109,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware 18 Area-51 AA18250 Cherry Mechanical KB",
@@ -18348,7 +18642,13 @@
       "summaryZones": 109,
       "summaryLedTotal": 109,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x1304_AdvCherryMechanicalKB",
+      "chassisVariants": [
+        "0x1304_AdvCherryMechanicalKB"
+      ],
+      "chassisLEDCount": 109,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware M16 R1 Advanced KB · D2B0",
@@ -18922,7 +19222,14 @@
       "summaryZones": 92,
       "summaryLedTotal": 92,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x1101_AdvKB",
+      "chassisVariants": [
+        "0x1101_AdvKB",
+        "0x1101_AdvKB2"
+      ],
+      "chassisLEDCount": 92,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware M16 R1 Advanced KB · DABC",
@@ -19484,7 +19791,14 @@
       "summaryZones": 90,
       "summaryLedTotal": 90,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x1101_AdvKB",
+      "chassisVariants": [
+        "0x1101_AdvKB",
+        "0x1101_AdvKB2"
+      ],
+      "chassisLEDCount": 92,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware M16 R1 Cherry Mechanical KB",
@@ -20046,7 +20360,13 @@
       "summaryZones": 90,
       "summaryLedTotal": 90,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x1101_AdvCherryMechanicalKB",
+      "chassisVariants": [
+        "0x1101_AdvCherryMechanicalKB"
+      ],
+      "chassisLEDCount": 90,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware M16 R1 Standard KB",
@@ -20074,7 +20394,13 @@
       "summaryZones": 1,
       "summaryLedTotal": 1,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x1101_StdKB",
+      "chassisVariants": [
+        "0x1101_StdKB"
+      ],
+      "chassisLEDCount": 1,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware M16 R2 Advanced KB",
@@ -20648,7 +20974,13 @@
       "summaryZones": 92,
       "summaryLedTotal": 92,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x1102_AdvKB",
+      "chassisVariants": [
+        "0x1102_AdvKB"
+      ],
+      "chassisLEDCount": 92,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware M16 R2 Standard KB",
@@ -20676,7 +21008,13 @@
       "summaryZones": 1,
       "summaryLedTotal": 1,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x1102_StdKB",
+      "chassisVariants": [
+        "0x1102_StdKB"
+      ],
+      "chassisLEDCount": 1,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware M18 R1 Advanced KB",
@@ -21352,7 +21690,13 @@
       "summaryZones": 109,
       "summaryLedTotal": 109,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x1201_AdvKB",
+      "chassisVariants": [
+        "0x1201_AdvKB"
+      ],
+      "chassisLEDCount": 109,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware M18 R1 Cherry Mechanical KB",
@@ -22028,7 +22372,13 @@
       "summaryZones": 109,
       "summaryLedTotal": 109,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x1201_AdvCherryMechanicalKB",
+      "chassisVariants": [
+        "0x1201_AdvCherryMechanicalKB"
+      ],
+      "chassisLEDCount": 109,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware M18 R2 Advanced KB",
@@ -22704,7 +23054,13 @@
       "summaryZones": 109,
       "summaryLedTotal": 109,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x1202_AdvKB",
+      "chassisVariants": [
+        "0x1202_AdvKB"
+      ],
+      "chassisLEDCount": 109,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware M18 R2 Cherry Mechanical AI KB",
@@ -23380,7 +23736,13 @@
       "summaryZones": 109,
       "summaryLedTotal": 109,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x1202_AdvCherryMechanicalKB",
+      "chassisVariants": [
+        "0x1202_AdvCherryMechanicalKB"
+      ],
+      "chassisLEDCount": 109,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware M18 R2 Cherry Mechanical KB",
@@ -24056,7 +24418,13 @@
       "summaryZones": 109,
       "summaryLedTotal": 109,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x1202_AdvCherryMechanicalKB",
+      "chassisVariants": [
+        "0x1202_AdvCherryMechanicalKB"
+      ],
+      "chassisLEDCount": 109,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware X16 R1 Advanced KB",
@@ -24630,7 +24998,13 @@
       "summaryZones": 92,
       "summaryLedTotal": 92,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x1301_AdvKB",
+      "chassisVariants": [
+        "0x1301_AdvKB"
+      ],
+      "chassisLEDCount": 92,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware X16 R1 Cherry Mechanical KB",
@@ -25204,7 +25578,13 @@
       "summaryZones": 92,
       "summaryLedTotal": 92,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x1301_AdvCherryMechanicalKB",
+      "chassisVariants": [
+        "0x1301_AdvCherryMechanicalKB"
+      ],
+      "chassisLEDCount": 92,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware X16 R2 Advanced KB",
@@ -25778,7 +26158,13 @@
       "summaryZones": 92,
       "summaryLedTotal": 92,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x1302_AdvKB",
+      "chassisVariants": [
+        "0x1302_AdvKB"
+      ],
+      "chassisLEDCount": 92,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware X16 R2 Cherry Mechanical AI KB",
@@ -26352,7 +26738,13 @@
       "summaryZones": 92,
       "summaryLedTotal": 92,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x1302_AdvCherryMechanicalKB",
+      "chassisVariants": [
+        "0x1302_AdvCherryMechanicalKB"
+      ],
+      "chassisLEDCount": 92,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware X16 R2 Cherry Mechanical KB",
@@ -26926,7 +27318,13 @@
       "summaryZones": 92,
       "summaryLedTotal": 92,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x1302_AdvCherryMechanicalKB",
+      "chassisVariants": [
+        "0x1302_AdvCherryMechanicalKB"
+      ],
+      "chassisLEDCount": 92,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware m15 R4 Advanced KB",
@@ -27476,7 +27874,13 @@
       "summaryZones": 88,
       "summaryLedTotal": 88,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0304_AdvKB",
+      "chassisVariants": [
+        "0x0304_AdvKB"
+      ],
+      "chassisLEDCount": 88,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware m15 R4 Cherry Mechanical KB",
@@ -28026,7 +28430,13 @@
       "summaryZones": 88,
       "summaryLedTotal": 88,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0304_AdvCherryMechanicalKB",
+      "chassisVariants": [
+        "0x0304_AdvCherryMechanicalKB"
+      ],
+      "chassisLEDCount": 88,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware m15 R4 Standard KB",
@@ -28072,7 +28482,13 @@
       "summaryZones": 4,
       "summaryLedTotal": 4,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0304_StdKB",
+      "chassisVariants": [
+        "0x0304_StdKB"
+      ],
+      "chassisLEDCount": 4,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware m15 R6 Cherry Mechanical KB",
@@ -28646,7 +29062,13 @@
       "summaryZones": 92,
       "summaryLedTotal": 92,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0F01_AdvCherryMechanicalKB",
+      "chassisVariants": [
+        "0x0F01_AdvCherryMechanicalKB"
+      ],
+      "chassisLEDCount": 92,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware m15 R6 Standard KB",
@@ -28692,7 +29114,13 @@
       "summaryZones": 4,
       "summaryLedTotal": 4,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0F01_StdKB",
+      "chassisVariants": [
+        "0x0F01_StdKB"
+      ],
+      "chassisLEDCount": 4,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware m15 R7 Advanced KB",
@@ -29266,7 +29694,13 @@
       "summaryZones": 92,
       "summaryLedTotal": 92,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0F05_AdvKB",
+      "chassisVariants": [
+        "0x0F05_AdvKB"
+      ],
+      "chassisLEDCount": 92,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware m15 R7 Cherry Mechanical KB",
@@ -29840,7 +30274,13 @@
       "summaryZones": 92,
       "summaryLedTotal": 92,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0F05_AdvCherryMechanicalKB",
+      "chassisVariants": [
+        "0x0F05_AdvCherryMechanicalKB"
+      ],
+      "chassisLEDCount": 92,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware m15 R7 Standard KB",
@@ -29868,7 +30308,13 @@
       "summaryZones": 1,
       "summaryLedTotal": 1,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0F05_StdKB",
+      "chassisVariants": [
+        "0x0F05_StdKB"
+      ],
+      "chassisLEDCount": 1,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware m15 Ryzen Ed. R5 Cherry Mechanical KB",
@@ -30430,7 +30876,13 @@
       "summaryZones": 90,
       "summaryLedTotal": 90,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0F01_AdvCherryMechanicalKB",
+      "chassisVariants": [
+        "0x0F01_AdvCherryMechanicalKB"
+      ],
+      "chassisLEDCount": 90,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware m15 Ryzen Ed. R5 Standard KB",
@@ -30482,7 +30934,13 @@
       "summaryZones": 5,
       "summaryLedTotal": 5,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0F01_StdKB",
+      "chassisVariants": [
+        "0x0F01_StdKB"
+      ],
+      "chassisLEDCount": 5,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware m17 R4 Advanced KB",
@@ -31158,7 +31616,13 @@
       "summaryZones": 109,
       "summaryLedTotal": 109,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0404_AdvKB",
+      "chassisVariants": [
+        "0x0404_AdvKB"
+      ],
+      "chassisLEDCount": 109,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware m17 R4 Cherry Mechanical KB",
@@ -31834,7 +32298,13 @@
       "summaryZones": 109,
       "summaryLedTotal": 109,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0404_AdvCherryMechanicalKB",
+      "chassisVariants": [
+        "0x0404_AdvCherryMechanicalKB"
+      ],
+      "chassisLEDCount": 109,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware m17 R4 Standard KB",
@@ -31880,7 +32350,13 @@
       "summaryZones": 4,
       "summaryLedTotal": 4,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0404_StdKB",
+      "chassisVariants": [
+        "0x0404_StdKB"
+      ],
+      "chassisLEDCount": 4,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware m17 R5 Advanced KB",
@@ -32454,7 +32930,13 @@
       "summaryZones": 92,
       "summaryLedTotal": 92,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0F04_AdvKB",
+      "chassisVariants": [
+        "0x0F04_AdvKB"
+      ],
+      "chassisLEDCount": 92,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware m17 R5 Cherry Mechanical KB",
@@ -33028,7 +33510,13 @@
       "summaryZones": 92,
       "summaryLedTotal": 92,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0F04_AdvCherryMechanicalKB",
+      "chassisVariants": [
+        "0x0F04_AdvCherryMechanicalKB"
+      ],
+      "chassisLEDCount": 92,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware m17 R5 Standard KB",
@@ -33056,7 +33544,13 @@
       "summaryZones": 1,
       "summaryLedTotal": 1,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0F04_StdKB",
+      "chassisVariants": [
+        "0x0F04_StdKB"
+      ],
+      "chassisLEDCount": 1,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware x14 R2 Standard KB",
@@ -33084,7 +33578,13 @@
       "summaryZones": 1,
       "summaryLedTotal": 1,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x1002_StdKB",
+      "chassisVariants": [
+        "0x1002_StdKB"
+      ],
+      "chassisLEDCount": 1,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware x14 Standard KB",
@@ -33112,7 +33612,13 @@
       "summaryZones": 1,
       "summaryLedTotal": 1,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x1001_StdKB",
+      "chassisVariants": [
+        "0x1001_StdKB"
+      ],
+      "chassisLEDCount": 1,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware x15 R1 Advanced KB",
@@ -33686,7 +34192,13 @@
       "summaryZones": 92,
       "summaryLedTotal": 92,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0305_AdvKB",
+      "chassisVariants": [
+        "0x0305_AdvKB"
+      ],
+      "chassisLEDCount": 92,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware x15 R1 Cherry Mechanical KB",
@@ -34242,7 +34754,13 @@
       "summaryZones": 89,
       "summaryLedTotal": 89,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0305_AdvCherryMechanicalKB",
+      "chassisVariants": [
+        "0x0305_AdvCherryMechanicalKB"
+      ],
+      "chassisLEDCount": 89,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware x15 R2 Advanced KB",
@@ -34816,7 +35334,13 @@
       "summaryZones": 92,
       "summaryLedTotal": 92,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0306_AdvKB",
+      "chassisVariants": [
+        "0x0306_AdvKB"
+      ],
+      "chassisLEDCount": 92,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware x15 R2 Cherry Mechanical KB",
@@ -35372,7 +35896,13 @@
       "summaryZones": 89,
       "summaryLedTotal": 89,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0306_AdvCherryMechanicalKB",
+      "chassisVariants": [
+        "0x0306_AdvCherryMechanicalKB"
+      ],
+      "chassisLEDCount": 89,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware x17 R1 Advanced KB",
@@ -35946,7 +36476,13 @@
       "summaryZones": 92,
       "summaryLedTotal": 92,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0405_AdvKB",
+      "chassisVariants": [
+        "0x0405_AdvKB"
+      ],
+      "chassisLEDCount": 92,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware x17 R1 Cherry Mechanical KB",
@@ -36514,7 +37050,13 @@
       "summaryZones": 91,
       "summaryLedTotal": 91,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0405_AdvCherryMechanicalKB",
+      "chassisVariants": [
+        "0x0405_AdvCherryMechanicalKB"
+      ],
+      "chassisLEDCount": 91,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware x17 R2 Advanced KB",
@@ -37088,7 +37630,13 @@
       "summaryZones": 92,
       "summaryLedTotal": 92,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0406_AdvKB",
+      "chassisVariants": [
+        "0x0406_AdvKB"
+      ],
+      "chassisLEDCount": 92,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware x17 R2 Cherry Mechanical KB",
@@ -37656,7 +38204,13 @@
       "summaryZones": 91,
       "summaryLedTotal": 91,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0406_AdvCherryMechanicalKB",
+      "chassisVariants": [
+        "0x0406_AdvCherryMechanicalKB"
+      ],
+      "chassisLEDCount": 91,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Dell G15 5510 Standard KB",
@@ -37702,7 +38256,13 @@
       "summaryZones": 4,
       "summaryLedTotal": 4,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0E01_StdKB",
+      "chassisVariants": [
+        "0x0E01_StdKB"
+      ],
+      "chassisLEDCount": 4,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Dell G15 5511 Standard KB",
@@ -37748,7 +38308,13 @@
       "summaryZones": 4,
       "summaryLedTotal": 4,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0E03_StdKB",
+      "chassisVariants": [
+        "0x0E03_StdKB"
+      ],
+      "chassisLEDCount": 4,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Dell G15 5520",
@@ -37794,7 +38360,13 @@
       "summaryZones": 4,
       "summaryLedTotal": 4,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0E07_StdKB",
+      "chassisVariants": [
+        "0x0E07_StdKB"
+      ],
+      "chassisLEDCount": 4,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Dell G15 5525",
@@ -37840,7 +38412,13 @@
       "summaryZones": 4,
       "summaryLedTotal": 4,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0E06_StdKB",
+      "chassisVariants": [
+        "0x0E06_StdKB"
+      ],
+      "chassisLEDCount": 4,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Dell G15 AMD Edition 5515 Standard KB",
@@ -37886,7 +38464,13 @@
       "summaryZones": 4,
       "summaryLedTotal": 4,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0E05_StdKB",
+      "chassisVariants": [
+        "0x0E05_StdKB"
+      ],
+      "chassisLEDCount": 4,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Dell G15 Special Edition 5521 Standard KB",
@@ -37932,7 +38516,13 @@
       "summaryZones": 4,
       "summaryLedTotal": 4,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0E08_StdKB",
+      "chassisVariants": [
+        "0x0E08_StdKB"
+      ],
+      "chassisLEDCount": 4,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Dell G15 Standard KB",
@@ -37978,7 +38568,13 @@
       "summaryZones": 4,
       "summaryLedTotal": 4,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0E0A_StdKB",
+      "chassisVariants": [
+        "0x0E0A_StdKB"
+      ],
+      "chassisLEDCount": 4,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Dell G16 7620 Advanced KB",
@@ -38558,7 +39154,13 @@
       "summaryZones": 93,
       "summaryLedTotal": 93,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0E09_AdvKB",
+      "chassisVariants": [
+        "0x0E09_AdvKB"
+      ],
+      "chassisLEDCount": 93,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Dell G16 7620 Cherry Mechanical KB",
@@ -39138,7 +39740,13 @@
       "summaryZones": 93,
       "summaryLedTotal": 93,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0E09_AdvCherryMechanicalKB",
+      "chassisVariants": [
+        "0x0E09_AdvCherryMechanicalKB"
+      ],
+      "chassisLEDCount": 93,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Dell G16 7620 Standard KB",
@@ -39166,7 +39774,13 @@
       "summaryZones": 1,
       "summaryLedTotal": 1,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0E09_StdKB",
+      "chassisVariants": [
+        "0x0E09_StdKB"
+      ],
+      "chassisLEDCount": 1,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Dell G16 Cherry Mechanical KB",
@@ -39740,7 +40354,13 @@
       "summaryZones": 92,
       "summaryLedTotal": 92,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0E0B_AdvCherryMechanicalKB",
+      "chassisVariants": [
+        "0x0E0B_AdvCherryMechanicalKB"
+      ],
+      "chassisLEDCount": 92,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Dell G16 Standard KB",
@@ -39768,7 +40388,13 @@
       "summaryZones": 1,
       "summaryLedTotal": 1,
       "kind": "内置键盘",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0E0B_StdKB",
+      "chassisVariants": [
+        "0x0E0B_StdKB"
+      ],
+      "chassisLEDCount": 1,
+      "chassisDeviceType": "Keyboard"
     },
     {
       "name": "Alienware Area-51 AAT2250",
@@ -40384,7 +41010,14 @@
       "summaryZones": 99,
       "summaryLedTotal": 99,
       "kind": "台式机",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0812",
+      "chassisVariants": [
+        "0x0812_Upsell",
+        "0x0812_Upsell2"
+      ],
+      "chassisLEDCount": 99,
+      "chassisDeviceType": "Desktop"
     },
     {
       "name": "Alienware Area-51 AAT2250 · Area51Chassis Area-51 Chassis",
@@ -40994,7 +41627,14 @@
       "summaryZones": 98,
       "summaryLedTotal": 98,
       "kind": "台式机",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0812",
+      "chassisVariants": [
+        "0x0812_Upsell",
+        "0x0812_Upsell2"
+      ],
+      "chassisLEDCount": 99,
+      "chassisDeviceType": "Desktop"
     },
     {
       "name": "Alienware Area-51 AAT2265",
@@ -41610,7 +42250,13 @@
       "summaryZones": 99,
       "summaryLedTotal": 99,
       "kind": "台式机",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0812AMD",
+      "chassisVariants": [
+        "0x0812AMD_Upsell"
+      ],
+      "chassisLEDCount": 99,
+      "chassisDeviceType": "Desktop"
     },
     {
       "name": "Alienware Area-51 AAT2265 · Area51Chassis Area-51 Chassis",
@@ -42226,7 +42872,13 @@
       "summaryZones": 99,
       "summaryLedTotal": 99,
       "kind": "台式机",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0812AMD",
+      "chassisVariants": [
+        "0x0812AMD_Upsell"
+      ],
+      "chassisLEDCount": 99,
+      "chassisDeviceType": "Desktop"
     },
     {
       "name": "Alienware Area-51 DAAT6270",
@@ -43172,7 +43824,14 @@
       "summaryZones": 154,
       "summaryLedTotal": 154,
       "kind": "台式机",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0813",
+      "chassisVariants": [
+        "0x0813",
+        "0x0813_Upsell"
+      ],
+      "chassisLEDCount": 154,
+      "chassisDeviceType": "Desktop"
     },
     {
       "name": "Alienware Aurora DAT4275",
@@ -43518,7 +44177,16 @@
       "summaryZones": 54,
       "summaryLedTotal": 54,
       "kind": "台式机",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0814AMD",
+      "chassisVariants": [
+        "0x0814AMD",
+        "0x0814AMD_Upsell",
+        "0x0814AMD_Upsell2",
+        "0x0814AMD_Upsell3"
+      ],
+      "chassisLEDCount": 54,
+      "chassisDeviceType": "Desktop"
     },
     {
       "name": "Alienware Aurora R13 · 550",
@@ -43756,7 +44424,17 @@
       "summaryZones": 36,
       "summaryLedTotal": 36,
       "kind": "台式机",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x080E",
+      "chassisVariants": [
+        "0x080E",
+        "0x080E_Upsell",
+        "0x080E_Upsell2",
+        "0x080E_Upsell3",
+        "0x080E_Upsell4"
+      ],
+      "chassisLEDCount": 36,
+      "chassisDeviceType": "Desktop"
     },
     {
       "name": "Alienware Aurora R13 · 551",
@@ -43994,7 +44672,17 @@
       "summaryZones": 36,
       "summaryLedTotal": 36,
       "kind": "台式机",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x080E",
+      "chassisVariants": [
+        "0x080E",
+        "0x080E_Upsell",
+        "0x080E_Upsell2",
+        "0x080E_Upsell3",
+        "0x080E_Upsell4"
+      ],
+      "chassisLEDCount": 36,
+      "chassisDeviceType": "Desktop"
     },
     {
       "name": "Alienware Aurora R15 AMD",
@@ -44436,7 +45124,17 @@
       "summaryZones": 70,
       "summaryLedTotal": 70,
       "kind": "台式机",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0BD9",
+      "chassisVariants": [
+        "0x0BD9",
+        "0x0BD9_Upsell",
+        "0x0BD9_Upsell2",
+        "0x0BD9_Upsell3",
+        "0x0BD9_Upsell4"
+      ],
+      "chassisLEDCount": 70,
+      "chassisDeviceType": "Desktop"
     },
     {
       "name": "Alienware Aurora R16",
@@ -44836,7 +45534,19 @@
       "summaryZones": 63,
       "summaryLedTotal": 63,
       "kind": "台式机",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x0810",
+      "chassisVariants": [
+        "0x0810",
+        "0x0810_Upsell",
+        "0x0810_Upsell2",
+        "0x0810_Upsell3",
+        "0x0810_Upsell4",
+        "0x0810_Upsell5",
+        "0x0810_Upsell6"
+      ],
+      "chassisLEDCount": 63,
+      "chassisDeviceType": "Desktop"
     },
     {
       "name": "Alienware Aurora Ryzen Edition R14",
@@ -45074,7 +45784,18 @@
       "summaryZones": 36,
       "summaryLedTotal": 36,
       "kind": "台式机",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x080F",
+      "chassisVariants": [
+        "0x080F",
+        "0x080F_Upsell",
+        "0x080F_Upsell2",
+        "0x080F_Upsell3",
+        "0x080F_Upsell4",
+        "0x080F_Upsell5"
+      ],
+      "chassisLEDCount": 36,
+      "chassisDeviceType": "Desktop"
     },
     {
       "name": "KingstonRGBDIMM",
@@ -45120,7 +45841,13 @@
       "summaryZones": 4,
       "summaryLedTotal": 4,
       "kind": "组件",
-      "chassisCodes": {}
+      "chassisCodes": {},
+      "chassisCode": "0x2001",
+      "chassisVariants": [
+        "0x2001"
+      ],
+      "chassisLEDCount": 4,
+      "chassisDeviceType": "Component"
     }
   ],
   "protocolAliases": [

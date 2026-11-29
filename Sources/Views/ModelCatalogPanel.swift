@@ -75,6 +75,9 @@ struct ModelCatalogPanel: View {
             Text(verbatim: catalog.kindCounts.map { "\($0.0) \($0.1)" }.joined(separator: " · "))
                 .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
                 .foregroundColor(.secondary)
+            Text(verbatim: "整机码 \(catalog.chassisCodeCount)/\(catalog.modelCount)")
+                .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
+                .foregroundColor(catalog.chassisCodeCount == catalog.modelCount ? .green : .orange)
             Spacer()
             if let m = selected {
                 Button("导出 JSON") { exportJSON(m) }
@@ -190,6 +193,13 @@ struct ModelCatalogPanel: View {
                             .background(Capsule().fill(Color.cyan.opacity(0.15)))
                             .foregroundColor(.cyan)
                     }
+                    if let code = m.chassisCode {
+                        Text(code)
+                            .font(.system(size: 9 * AppTheme.fontScale, design: .monospaced))
+                            .padding(.horizontal, 5).padding(.vertical, 1)
+                            .background(Capsule().fill(Color.purple.opacity(0.16)))
+                            .foregroundColor(.purple)
+                    }
                     Spacer(minLength: 0)
                     if m.hasPerKey {
                         Text("逐键")
@@ -211,6 +221,19 @@ struct ModelCatalogPanel: View {
             )
         }
         .buttonStyle(.plain)
+    }
+
+    private func chassisChip(_ label: String, _ value: String) -> some View {
+        HStack(spacing: 4) {
+            Text(label)
+                .font(.system(size: 9 * AppTheme.fontScale))
+                .foregroundColor(.secondary)
+            Text(value)
+                .font(.system(size: 9.5 * AppTheme.fontScale, design: .monospaced))
+                .foregroundColor(.purple)
+        }
+        .padding(.horizontal, 6).padding(.vertical, 2)
+        .background(RoundedRectangle(cornerRadius: 5).fill(Color.purple.opacity(0.12)))
     }
 
     // MARK: - 右侧详情
@@ -254,6 +277,22 @@ struct ModelCatalogPanel: View {
                         .font(.system(size: 9 * AppTheme.fontScale))
                         .foregroundColor(.secondary.opacity(0.85))
                         .lineLimit(2)
+                }
+
+                HStack(spacing: 8) {
+                    if let code = m.chassisCode {
+                        chassisChip("官方整机码", code)
+                        if let t = m.chassisDeviceType { chassisChip("官方类型", t) }
+                        if let n = m.chassisLEDCount { chassisChip("官方灯珠", "\(n)") }
+                        if m.chassisVariants.count > 1 {
+                            chassisChip("变体", m.chassisVariants.joined(separator: " / "))
+                        }
+                    } else {
+                        Text("AWCC 5 旧机型：无 6.x 元数据，未挂官方整机码")
+                            .font(.system(size: 9.5 * AppTheme.fontScale))
+                            .foregroundColor(.orange.opacity(0.9))
+                    }
+                    Spacer(minLength: 0)
                 }
 
                 HStack(spacing: 10) {

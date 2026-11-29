@@ -116,6 +116,35 @@ final class LightingViewModel: ObservableObject {
     /// 每区独立动作（非空表示该灯区不再跟随全局配色）
     @Published var zoneActions: [LightZone: ZoneAction] = [:]
 
+    /// 最近套用的 AWCC 6 官方动画名与官方 ID（随预设一起导出）
+    @Published var awcc6AnimationName: String? = UserDefaults.standard.string(forKey: "awcc6.lastAnimation") {
+        didSet { UserDefaults.standard.set(awcc6AnimationName, forKey: "awcc6.lastAnimation") }
+    }
+    @Published var awcc6AnimationID: Int? = {
+        let v = UserDefaults.standard.integer(forKey: "awcc6.lastAnimationID")
+        return v == 0 ? nil : v
+    }() {
+        didSet { UserDefaults.standard.set(awcc6AnimationID ?? 0, forKey: "awcc6.lastAnimationID") }
+    }
+
+    /// 电源状态联动（只驱动电源键灯区，不打扰其他灯区）
+    @Published var awcc6PowerLink: Bool = {
+        if UserDefaults.standard.object(forKey: "awcc6.powerLink") == nil { return true }
+        return UserDefaults.standard.bool(forKey: "awcc6.powerLink")
+    }() {
+        didSet {
+            UserDefaults.standard.set(awcc6PowerLink, forKey: "awcc6.powerLink")
+            if !awcc6PowerLink {
+                zoneActions.removeValue(forKey: .powerButton)
+                dispatchColors()
+                persistState()
+                controller.log("电源状态联动：已关闭，电源键恢复跟随全局")
+            } else {
+                PowerStateWatcher.shared.reapply()
+            }
+        }
+    }
+
     /// TactX 宏键绑定
     @Published var macroBindings: [String: MacroBinding] = [:]
 
@@ -866,6 +895,37 @@ final class LightingViewModel: ObservableObject {
 
     // MARK: - 每区动作
 
+    /// 套用一条 AWCC 6 官方动画，并记下官方 ID（预设导出与日志都用它）
+    func applyAWCC6(_ a: AWCC6Animation) {
+        guard a.isRunnable else { return }
+        currentEffect = a.effect
+        if a.effect == .wave || a.effect == .spectrum { tempo = 2500 }
+        awcc6AnimationName = a.Description
+        awcc6AnimationID = a.primaryID
+        controller.log("套用 AWCC 6 官方动画 \(a.Description) #\(a.idList)（\(a.ModelCount) 款机型支持）")
+    }
+
+    /// 电源状态联动：只把电源键灯区换成官方状态动画的颜色/效果
+    func applyPowerStateLight(_ state: AWCC6PowerState, animation: AWCC6Animation?) {
+        guard awcc6PowerLink else { return }
+        let color = RGBColor(color: HexColor.color(state.colorHex) ?? .blue)
+        zoneActions[.powerButton] = ZoneAction(
+            zone: .powerButton,
+            primary: color,
+            secondary: .off,
+            effectCode: state.effectCode,
+            tempo: state.tempo,
+            durationMs: 0,
+            loop: true
+        )
+        awcc6AnimationName = state.officialName
+        awcc6AnimationID = animation?.primaryID
+        dispatchColors()
+        persistState()
+        syncSoftwareAnimation()
+        controller.log("电源状态联动：\(state.label) → \(state.officialName) #\(animation?.idList ?? "—")，已作用电源键灯区")
+    }
+
     /// 用当前编辑的配色/效果给选中灯区建立独立动作
     func assignActionToSelected() {
         guard !selectedZones.isEmpty else { return }
@@ -1315,7 +1375,9 @@ final class LightingViewModel: ObservableObject {
             primary: RGBColor(color: currentColor),
             secondary: RGBColor(color: secondaryColor),
             effect: currentEffect,
-            tempo: UInt16(tempo)
+            tempo: UInt16(tempo),
+            awcc6Animation: awcc6AnimationName,
+            awcc6AnimationID: awcc6AnimationID
         )
 
         store.addPreset(preset)

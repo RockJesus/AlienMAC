@@ -16,6 +16,11 @@ struct AWCC6Animation: Codable, Identifiable, Hashable {
 
     var id: String { Description }
 
+    /// 官方主 ID（组包下发的第一个动画编号）
+    var primaryID: Int? { IDs.first }
+    /// 全部官方 ID 文案
+    var idList: String { IDs.map(String.init).joined(separator: "/") }
+
     /// 映射到本 App 能下发的效果
     var effect: LightEffect {
         let n = Description.lowercased()
@@ -35,7 +40,7 @@ struct AWCC6Animation: Codable, Identifiable, Hashable {
     }
 
     var note: String {
-        if !isRunnable { return "电源状态动画，仅记录" }
+        if !isRunnable { return "电源状态动画，已接入电源联动（只驱动电源键灯区）" }
         switch effect {
         case .color: return "常亮，单色"
         case .pulse: return "脉冲，单色呼吸式闪动"
@@ -80,6 +85,21 @@ final class AWCC6Presets: ObservableObject {
     }
 
     var runnableCount: Int { animations.filter { $0.isRunnable }.count }
+
+    var powerAnimations: [AWCC6Animation] { animations.filter { !$0.isRunnable } }
+
+    func animation(named name: String) -> AWCC6Animation? {
+        if let exact = animations.first(where: { $0.Description == name }) { return exact }
+        // 兼容 "AC-Fully Charge" 与官方 "AC - Fully Charge" 两种写法
+        let key = AWCC6Presets.key(name)
+        return animations.first { AWCC6Presets.key($0.Description) == key }
+    }
+
+    static func key(_ s: String) -> String {
+        s.lowercased().replacingOccurrences(of: " - ", with: "")
+            .replacingOccurrences(of: "-", with: "")
+            .replacingOccurrences(of: " ", with: "")
+    }
 }
 
 // MARK: - 色值工具

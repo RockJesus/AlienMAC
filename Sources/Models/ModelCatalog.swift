@@ -96,6 +96,14 @@ struct ModelEntry: Codable, Hashable, Identifiable {
     let summaryLedTotal: Int
     /// 机型域分类：笔记本 / 台式机 / 内置键盘 / 组件
     let kind: String?
+    /// AWCC 6.14 官方整机码（基础码，如 0x0304）；AWCC 5 旧机型可能为空
+    let chassisCode: String?
+    /// 同一机型在官方里的全部码（含 _Upsell 变体）
+    let chassisVariants: [String]
+    /// 官方灯珠数（来自 LigthingInfo.Leds）
+    let chassisLEDCount: Int?
+    /// 官方设备类型：Laptop / Desktop / Keyboard / Component
+    let chassisDeviceType: String?
 
     var id: String { name }
 
@@ -104,6 +112,7 @@ struct ModelEntry: Codable, Hashable, Identifiable {
         case protocolRule = "protocol"
         case zoneCount, zoneLedTotal, perKeyCount, keyLedTotal, summaryZones, summaryLedTotal
         case kind
+        case chassisCode, chassisVariants, chassisLEDCount, chassisDeviceType
     }
 
     init(from decoder: Decoder) throws {
@@ -121,6 +130,10 @@ struct ModelEntry: Codable, Hashable, Identifiable {
         summaryZones = try c.decodeIfPresent(Int.self, forKey: .summaryZones) ?? zoneCount
         summaryLedTotal = try c.decodeIfPresent(Int.self, forKey: .summaryLedTotal) ?? 0
         kind = try c.decodeIfPresent(String.self, forKey: .kind)
+        chassisCode = try c.decodeIfPresent(String.self, forKey: .chassisCode)
+        chassisVariants = try c.decodeIfPresent([String].self, forKey: .chassisVariants) ?? []
+        chassisLEDCount = try c.decodeIfPresent(Int.self, forKey: .chassisLEDCount)
+        chassisDeviceType = try c.decodeIfPresent(String.self, forKey: .chassisDeviceType)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -138,13 +151,23 @@ struct ModelEntry: Codable, Hashable, Identifiable {
         try c.encode(summaryZones, forKey: .summaryZones)
         try c.encode(summaryLedTotal, forKey: .summaryLedTotal)
         try c.encodeIfPresent(kind, forKey: .kind)
+        try c.encodeIfPresent(chassisCode, forKey: .chassisCode)
+        try c.encode(chassisVariants, forKey: .chassisVariants)
+        try c.encodeIfPresent(chassisLEDCount, forKey: .chassisLEDCount)
+        try c.encodeIfPresent(chassisDeviceType, forKey: .chassisDeviceType)
     }
 
     init(name: String, typeCode: Int, controllers: [ModelController], zones: [ModelZone],
          keys: [ModelKey], protocolRule: ModelProtocolRule?,
          zoneCount: Int, zoneLedTotal: Int, perKeyCount: Int, keyLedTotal: Int,
-         summaryZones: Int, summaryLedTotal: Int, kind: String? = nil) {
+         summaryZones: Int, summaryLedTotal: Int, kind: String? = nil,
+         chassisCode: String? = nil, chassisVariants: [String] = [],
+         chassisLEDCount: Int? = nil, chassisDeviceType: String? = nil) {
         self.kind = kind
+        self.chassisCode = chassisCode
+        self.chassisVariants = chassisVariants
+        self.chassisLEDCount = chassisLEDCount
+        self.chassisDeviceType = chassisDeviceType
         self.name = name
         self.typeCode = typeCode
         self.controllers = controllers
@@ -165,7 +188,9 @@ struct ModelEntry: Codable, Hashable, Identifiable {
                    keys: keys, protocolRule: p,
                    zoneCount: zoneCount, zoneLedTotal: zoneLedTotal,
                    perKeyCount: perKeyCount, keyLedTotal: keyLedTotal,
-                   summaryZones: summaryZones, summaryLedTotal: summaryLedTotal, kind: kind)
+                   summaryZones: summaryZones, summaryLedTotal: summaryLedTotal, kind: kind,
+                   chassisCode: chassisCode, chassisVariants: chassisVariants,
+                   chassisLEDCount: chassisLEDCount, chassisDeviceType: chassisDeviceType)
     }
 
     var hasPerKey: Bool { !keys.isEmpty }
@@ -219,6 +244,9 @@ final class ModelCatalog: ObservableObject {
         return c.sorted { $0.value > $1.value }.map { ($0.key, $0.value) }
     }
     var builtInProtocolCount: Int { models.filter { $0.protocolRule != nil && $0.protocolRule?.category != "外部对照" }.count }
+    /// 已挂官方 AWCC 6 整机码的机型数
+    var chassisCodeCount: Int { models.filter { $0.chassisCode != nil }.count }
+    var chassisVariantCount: Int { models.reduce(0) { $0 + $1.chassisVariants.count } }
 
     /// 把外部对照规则并进来：只补仍然没有协议行的机型，已内置的不覆盖。
     /// 返回实际补上的机型数。

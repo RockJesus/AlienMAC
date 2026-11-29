@@ -31,6 +31,10 @@ struct CustomPreset: Identifiable, Codable, Equatable {
     var snapshot: ZoneSnapshot
     /// 创建时间
     var createdAt: Date = Date()
+    /// 套用的 AWCC 6 官方动画名（可选，旧预设没有）
+    var awcc6Animation: String? = nil
+    /// 官方动画 ID（组包下发用的官方编号）
+    var awcc6AnimationID: Int? = nil
 
     var color: Color { snapshot.primary.swiftUIColor }
     var secondaryColor: Color { snapshot.secondary.swiftUIColor }
@@ -47,12 +51,22 @@ struct CustomPreset: Identifiable, Codable, Equatable {
     }
 
     /// 从当前 UI 状态创建一个预设
-    static func make(name: String, zones: LightZone, primary: RGBColor, secondary: RGBColor, effect: LightEffect, tempo: UInt16) -> CustomPreset {
+    static func make(name: String, zones: LightZone, primary: RGBColor, secondary: RGBColor, effect: LightEffect, tempo: UInt16,
+                     awcc6Animation: String? = nil, awcc6AnimationID: Int? = nil) -> CustomPreset {
         CustomPreset(
             name: name,
             zonesRaw: zones.rawValue,
-            snapshot: ZoneSnapshot(primary: primary, secondary: secondary, effectCode: effect.code, tempo: tempo)
+            snapshot: ZoneSnapshot(primary: primary, secondary: secondary, effectCode: effect.code, tempo: tempo),
+            awcc6Animation: awcc6Animation,
+            awcc6AnimationID: awcc6AnimationID
         )
+    }
+
+    /// 行内展示官方动画标记
+    var officialMark: String? {
+        guard let awcc6Animation else { return nil }
+        if let id = awcc6AnimationID { return "AWCC 6 #\(id) · \(awcc6Animation)" }
+        return "AWCC 6 · \(awcc6Animation)"
     }
 }
 

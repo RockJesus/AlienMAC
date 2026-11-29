@@ -56,6 +56,7 @@ struct ContentView: View {
     /// 直接观察 HID 控制器，保证调试日志实时刷新（日志追加不会触发 viewModel 的 objectWillChange）
     @ObservedObject private var fx = AlienFXController.shared
     @ObservedObject private var awcc6 = AWCC6Presets.shared
+    @ObservedObject private var power = PowerStateWatcher.shared
 
     @State private var awcc6Animation = "不套用"
     @State private var lidOpen = true
@@ -174,6 +175,12 @@ struct ContentView: View {
             if ProcessInfo.processInfo.environment["ALIENMAC_SHEET"] == "peripherals" {
                 showPeripherals = true
             }
+        }
+        .onAppear {
+            power.applyHandler = { state, anim in
+                viewModel.applyPowerStateLight(state, animation: anim)
+            }
+            power.start()
         }
         .onAppear {
             updater.checkOnLaunchIfNeeded()
@@ -687,16 +694,44 @@ struct ContentView: View {
                     .onChange(of: awcc6Animation) { name in
                         guard let a = awcc6.animations.first(where: { $0.Description == name }) else { return }
                         guard a.isRunnable else { return }
-                        viewModel.currentEffect = a.effect
-                        if a.effect == .wave || a.effect == .spectrum {
-                            viewModel.tempo = 2500
-                        }
+                        viewModel.applyAWCC6(a)
                     }
 
                     if let a = awcc6.animations.first(where: { $0.Description == awcc6Animation }) {
-                        Text(verbatim: "\(a.Description)：\(a.note)，AWCC 6 中 \(a.ModelCount) 款机型支持")
+                        Text(verbatim: "\(a.Description) · ID \(a.idList)：\(a.note)，AWCC 6 中 \(a.ModelCount) 款机型支持")
                             .font(.system(size: 11 * AppTheme.fontScale))
                             .foregroundColor(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    // 电源状态联动：AC 充满 / 充电中 / 电池工作中 / 低电量 → 官方状态动画
+                    HStack(spacing: 8) {
+                        Toggle(isOn: $viewModel.awcc6PowerLink) {
+                            Text("电源状态联动")
+                                .font(.system(size: 11.5 * AppTheme.fontScale))
+                                .foregroundColor(.secondary)
+                        }
+                        .toggleStyle(.switch)
+                        .controlSize(.mini)
+                        Text(viewModel.awcc6PowerLink ? "开" : "关")
+                            .font(.system(size: 10.5 * AppTheme.fontScale))
+                            .foregroundColor(viewModel.awcc6PowerLink ? .green : .secondary)
+                        Button("立即套用") { power.reapply() }
+                            .buttonStyle(.plain)
+                            .font(.system(size: 10.5 * AppTheme.fontScale))
+                            .foregroundColor(.cyan)
+                            .disabled(!viewModel.awcc6PowerLink)
+                        Spacer(minLength: 0)
+                    }
+                    if viewModel.awcc6PowerLink {
+                        Text(verbatim: power.statusText)
+                            .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
+                            .foregroundColor(.secondary)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text(verbatim: "电源状态动画只驱动电源键灯区：充满常亮绿、充电呼吸橙、电池蓝、低电量脉冲红。")
+                            .font(.system(size: 10 * AppTheme.fontScale))
+                            .foregroundColor(.secondary.opacity(0.8))
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -2487,6 +2522,12 @@ struct CustomPresetCard: View {
                 .shadow(color: preset.color.opacity(0.35), radius: 6)
 
             Text(preset.name).font(.system(size: 14 * AppTheme.fontScale, weight: .medium)).lineLimit(1)
+            if let mark = preset.officialMark {
+                Text(mark)
+                    .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
+                    .foregroundColor(.purple)
+                    .lineLimit(1)
+            }
             HStack {
                 Text(preset.effect.rawValue)
                 Text("·")
