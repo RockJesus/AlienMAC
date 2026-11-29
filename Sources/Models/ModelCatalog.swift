@@ -104,6 +104,12 @@ struct ModelEntry: Codable, Hashable, Identifiable {
     let chassisLEDCount: Int?
     /// 官方设备类型：Laptop / Desktop / Keyboard / Component
     let chassisDeviceType: String?
+    /// 官方世代：6.x 有整机码时为空；AWCC 5 旧机型为 "AWCC 5"
+    let chassisGeneration: String?
+    /// AWCC 5 官方模型 id（如 Area51R4），旧表里没有则为空
+    let chassisLegacyID: String?
+    /// AWCC 5 官方灯珠数
+    let chassisLegacyLEDCount: Int?
 
     var id: String { name }
 
@@ -113,6 +119,7 @@ struct ModelEntry: Codable, Hashable, Identifiable {
         case zoneCount, zoneLedTotal, perKeyCount, keyLedTotal, summaryZones, summaryLedTotal
         case kind
         case chassisCode, chassisVariants, chassisLEDCount, chassisDeviceType
+        case chassisGeneration, chassisLegacyID, chassisLegacyLEDCount
     }
 
     init(from decoder: Decoder) throws {
@@ -134,6 +141,9 @@ struct ModelEntry: Codable, Hashable, Identifiable {
         chassisVariants = try c.decodeIfPresent([String].self, forKey: .chassisVariants) ?? []
         chassisLEDCount = try c.decodeIfPresent(Int.self, forKey: .chassisLEDCount)
         chassisDeviceType = try c.decodeIfPresent(String.self, forKey: .chassisDeviceType)
+        chassisGeneration = try c.decodeIfPresent(String.self, forKey: .chassisGeneration)
+        chassisLegacyID = try c.decodeIfPresent(String.self, forKey: .chassisLegacyID)
+        chassisLegacyLEDCount = try c.decodeIfPresent(Int.self, forKey: .chassisLegacyLEDCount)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -155,6 +165,9 @@ struct ModelEntry: Codable, Hashable, Identifiable {
         try c.encode(chassisVariants, forKey: .chassisVariants)
         try c.encodeIfPresent(chassisLEDCount, forKey: .chassisLEDCount)
         try c.encodeIfPresent(chassisDeviceType, forKey: .chassisDeviceType)
+        try c.encodeIfPresent(chassisGeneration, forKey: .chassisGeneration)
+        try c.encodeIfPresent(chassisLegacyID, forKey: .chassisLegacyID)
+        try c.encodeIfPresent(chassisLegacyLEDCount, forKey: .chassisLegacyLEDCount)
     }
 
     init(name: String, typeCode: Int, controllers: [ModelController], zones: [ModelZone],
@@ -162,12 +175,17 @@ struct ModelEntry: Codable, Hashable, Identifiable {
          zoneCount: Int, zoneLedTotal: Int, perKeyCount: Int, keyLedTotal: Int,
          summaryZones: Int, summaryLedTotal: Int, kind: String? = nil,
          chassisCode: String? = nil, chassisVariants: [String] = [],
-         chassisLEDCount: Int? = nil, chassisDeviceType: String? = nil) {
+         chassisLEDCount: Int? = nil, chassisDeviceType: String? = nil,
+         chassisGeneration: String? = nil, chassisLegacyID: String? = nil,
+         chassisLegacyLEDCount: Int? = nil) {
         self.kind = kind
         self.chassisCode = chassisCode
         self.chassisVariants = chassisVariants
         self.chassisLEDCount = chassisLEDCount
         self.chassisDeviceType = chassisDeviceType
+        self.chassisGeneration = chassisGeneration
+        self.chassisLegacyID = chassisLegacyID
+        self.chassisLegacyLEDCount = chassisLegacyLEDCount
         self.name = name
         self.typeCode = typeCode
         self.controllers = controllers
@@ -190,7 +208,9 @@ struct ModelEntry: Codable, Hashable, Identifiable {
                    perKeyCount: perKeyCount, keyLedTotal: keyLedTotal,
                    summaryZones: summaryZones, summaryLedTotal: summaryLedTotal, kind: kind,
                    chassisCode: chassisCode, chassisVariants: chassisVariants,
-                   chassisLEDCount: chassisLEDCount, chassisDeviceType: chassisDeviceType)
+                   chassisLEDCount: chassisLEDCount, chassisDeviceType: chassisDeviceType,
+                   chassisGeneration: chassisGeneration, chassisLegacyID: chassisLegacyID,
+                   chassisLegacyLEDCount: chassisLegacyLEDCount)
     }
 
     var hasPerKey: Bool { !keys.isEmpty }
@@ -246,6 +266,11 @@ final class ModelCatalog: ObservableObject {
     var builtInProtocolCount: Int { models.filter { $0.protocolRule != nil && $0.protocolRule?.category != "外部对照" }.count }
     /// 已挂官方 AWCC 6 整机码的机型数
     var chassisCodeCount: Int { models.filter { $0.chassisCode != nil }.count }
+    var chassisLegacyCount: Int { models.filter { $0.chassisCode == nil && $0.chassisGeneration != nil }.count }
+    /// 官方归属覆盖率：6.x 整机码 + AWCC 5 世代标记
+    var chassisIdentityCount: Int {
+        models.filter { $0.chassisCode != nil || $0.chassisGeneration != nil }.count
+    }
     var chassisVariantCount: Int { models.reduce(0) { $0 + $1.chassisVariants.count } }
 
     /// 把外部对照规则并进来：只补仍然没有协议行的机型，已内置的不覆盖。

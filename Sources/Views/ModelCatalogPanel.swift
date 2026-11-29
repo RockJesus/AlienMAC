@@ -75,9 +75,12 @@ struct ModelCatalogPanel: View {
             Text(verbatim: catalog.kindCounts.map { "\($0.0) \($0.1)" }.joined(separator: " · "))
                 .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
                 .foregroundColor(.secondary)
-            Text(verbatim: "整机码 \(catalog.chassisCodeCount)/\(catalog.modelCount)")
+            Text(verbatim: "官方归属 \(catalog.chassisIdentityCount)/\(catalog.modelCount)")
                 .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
-                .foregroundColor(catalog.chassisCodeCount == catalog.modelCount ? .green : .orange)
+                .foregroundColor(catalog.chassisIdentityCount == catalog.modelCount ? .green : .orange)
+            Text(verbatim: "6.x 整机码 \(catalog.chassisCodeCount) · AWCC 5 世代 \(catalog.chassisLegacyCount)")
+                .font(.system(size: 10 * AppTheme.fontScale, design: .monospaced))
+                .foregroundColor(.purple.opacity(0.85))
             Spacer()
             if let m = selected {
                 Button("导出 JSON") { exportJSON(m) }
@@ -199,6 +202,12 @@ struct ModelCatalogPanel: View {
                             .padding(.horizontal, 5).padding(.vertical, 1)
                             .background(Capsule().fill(Color.purple.opacity(0.16)))
                             .foregroundColor(.purple)
+                    } else if let gen = m.chassisGeneration {
+                        Text(verbatim: m.chassisLegacyID ?? gen)
+                            .font(.system(size: 9 * AppTheme.fontScale, design: .monospaced))
+                            .padding(.horizontal, 5).padding(.vertical, 1)
+                            .background(Capsule().fill(Color.orange.opacity(0.16)))
+                            .foregroundColor(.orange)
                     }
                     Spacer(minLength: 0)
                     if m.hasPerKey {
@@ -287,8 +296,18 @@ struct ModelCatalogPanel: View {
                         if m.chassisVariants.count > 1 {
                             chassisChip("变体", m.chassisVariants.joined(separator: " / "))
                         }
+                    } else if let gen = m.chassisGeneration {
+                        chassisChip("官方世代", gen)
+                        if let legacy = m.chassisLegacyID {
+                            chassisChip("AWCC 5 标识", legacy)
+                            if let n = m.chassisLegacyLEDCount { chassisChip("旧表灯珠", "\(n)") }
+                        } else {
+                            Text("AWCC 5 旧表无此机型，仅按机型名归档")
+                                .font(.system(size: 9.5 * AppTheme.fontScale))
+                                .foregroundColor(.orange.opacity(0.9))
+                        }
                     } else {
-                        Text("AWCC 5 旧机型：无 6.x 元数据，未挂官方整机码")
+                        Text("无官方归属信息")
                             .font(.system(size: 9.5 * AppTheme.fontScale))
                             .foregroundColor(.orange.opacity(0.9))
                     }

@@ -40,7 +40,7 @@ struct AWCC6Animation: Codable, Identifiable, Hashable {
     }
 
     var note: String {
-        if !isRunnable { return "电源状态动画，已接入电源联动（只驱动电源键灯区）" }
+        if !isRunnable { return "电源状态动画，六态全部接入电源联动（含 AC/DC Sleep，只驱动电源键灯区）" }
         switch effect {
         case .color: return "常亮，单色"
         case .pulse: return "脉冲，单色呼吸式闪动"

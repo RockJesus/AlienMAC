@@ -15,7 +15,7 @@ struct PeripheralCatalogPanel: View {
     @State private var keyword: String = ""
     @State private var category: String = "全部"
     @State private var importNote: String = ""
-    @State private var showModels = false
+    @State private var showModels = ProcessInfo.processInfo.environment["ALIENMAC_MODELS"] == "1"
 
     private var categories: [String] {
         var list = ["全部", "有元数据"]

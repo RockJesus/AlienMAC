@@ -59,6 +59,7 @@ struct ContentView: View {
     @ObservedObject private var power = PowerStateWatcher.shared
 
     @State private var awcc6Animation = "不套用"
+    @State private var powerMapExpanded = false
     @State private var lidOpen = true
     @State private var pose: ScenePose = .hero
     @State private var page: SidebarPage = .light
@@ -187,6 +188,34 @@ struct ContentView: View {
             // 手机访问：开机即开服务，扫码就能用，不需要手动开关
             WebBridge.shared.bind(viewModel)
             WebBridge.shared.start()
+        }
+    }
+
+    /// 单条「电源状态 → 官方动画」映射
+    private func powerMapRow(_ st: AWCC6PowerState) -> some View {
+        let current = power.overrideName(for: st)
+        let official = power.officialAnimation(for: st)
+        return HStack(spacing: 6) {
+            Text(st.label)
+                .font(.system(size: 10 * AppTheme.fontScale))
+                .frame(width: 118, alignment: .leading)
+            Text(verbatim: "官方 \(official?.Description ?? st.officialName) #\(official?.primaryID.map(String.init) ?? "-")")
+                .font(.system(size: 9 * AppTheme.fontScale, design: .monospaced))
+                .foregroundColor(.secondary)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+            Menu(current ?? "跟随官方") {
+                Button("跟随官方") { power.setOverride(nil, for: st) }
+                Divider()
+                ForEach(awcc6.animations) { a in
+                    Button("\(a.Description) #\(a.primaryID.map(String.init) ?? "-")") {
+                        power.setOverride(a.Description, for: st)
+                    }
+                }
+            }
+            .menuStyle(.borderlessButton)
+            .font(.system(size: 10 * AppTheme.fontScale, design: .monospaced))
+            .frame(width: 210)
         }
     }
 
@@ -729,10 +758,37 @@ struct ContentView: View {
                             .foregroundColor(.secondary)
                             .lineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
-                        Text(verbatim: "电源状态动画只驱动电源键灯区：充满常亮绿、充电呼吸橙、电池蓝、低电量脉冲红。")
+                        Text(verbatim: "电源状态动画只驱动电源键灯区：充满常亮绿、充电呼吸橙、休眠慢呼吸、电池蓝、低电量脉冲红；休眠两态在合盖/系统睡眠前套用。")
                             .font(.system(size: 10 * AppTheme.fontScale))
                             .foregroundColor(.secondary.opacity(0.8))
                             .fixedSize(horizontal: false, vertical: true)
+
+                        DisclosureGroup(isExpanded: $powerMapExpanded) {
+                            VStack(spacing: 5) {
+                                ForEach(AWCC6PowerState.allCases, id: \.rawValue) { st in
+                                    powerMapRow(st)
+                                }
+                                HStack(spacing: 6) {
+                                    Text(verbatim: "映射只换效果与节奏，颜色仍按电源状态语义。")
+                                        .font(.system(size: 9.5 * AppTheme.fontScale))
+                                        .foregroundColor(.secondary.opacity(0.8))
+                                    Spacer(minLength: 0)
+                                    Button("全部恢复官方") { power.resetOverrides() }
+                                        .buttonStyle(.plain)
+                                        .font(.system(size: 10 * AppTheme.fontScale))
+                                        .foregroundColor(.cyan)
+                                }
+                            }
+                            .padding(.top, 4)
+                        } label: {
+                            HStack(spacing: 6) {
+                                Text("电源状态映射")
+                                    .font(.system(size: 11 * AppTheme.fontScale))
+                                Text(verbatim: power.overrides.isEmpty ? "全部跟随官方" : "\(power.overrides.count) 项自定义")
+                                    .font(.system(size: 9.5 * AppTheme.fontScale, design: .monospaced))
+                                    .foregroundColor(power.overrides.isEmpty ? .secondary : .purple)
+                            }
+                        }
                     }
                 }
             }

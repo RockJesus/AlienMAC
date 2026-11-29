@@ -909,21 +909,34 @@ final class LightingViewModel: ObservableObject {
     func applyPowerStateLight(_ state: AWCC6PowerState, animation: AWCC6Animation?) {
         guard awcc6PowerLink else { return }
         let color = RGBColor(color: HexColor.color(state.colorHex) ?? .blue)
+        // 自定义映射到可运行动画时用该动画的效果；映射到官方电源动画或未映射时用状态默认效果
+        var effectCode = state.effectCode
+        var tempo = state.tempo
+        if let animation, animation.isRunnable {
+            effectCode = animation.effect.code
+            switch animation.effect {
+            case .breathing: tempo = state.isSleep ? 4000 : 2500
+            case .pulse: tempo = 1200
+            case .wave, .spectrum, .scanner: tempo = 2500
+            default: tempo = 2000
+            }
+        }
         zoneActions[.powerButton] = ZoneAction(
             zone: .powerButton,
             primary: color,
             secondary: .off,
-            effectCode: state.effectCode,
-            tempo: state.tempo,
+            effectCode: effectCode,
+            tempo: tempo,
             durationMs: 0,
             loop: true
         )
-        awcc6AnimationName = state.officialName
+        awcc6AnimationName = animation?.Description ?? state.officialName
         awcc6AnimationID = animation?.primaryID
         dispatchColors()
         persistState()
         syncSoftwareAnimation()
-        controller.log("电源状态联动：\(state.label) → \(state.officialName) #\(animation?.idList ?? "—")，已作用电源键灯区")
+        let mapNote = PowerStateWatcher.shared.overrideName(for: state) != nil ? "（自定义映射）" : ""
+        controller.log("电源状态联动：\(state.label) → \(animation?.Description ?? state.officialName)\(mapNote) #\(animation?.idList ?? "—")，已作用电源键灯区")
     }
 
     /// 用当前编辑的配色/效果给选中灯区建立独立动作
