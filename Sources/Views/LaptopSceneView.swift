@@ -632,7 +632,8 @@ final class LaptopSceneNSView: SCNView {
 
 
     private func buildMouse(_ root: SCNNode) {
-        let rig = AW558Mouse.build()
+        // 优先用 Blender 导出的 AW558.glb（真实尺寸硬表面模型），读不到再退回程序化模型
+        let rig = AW558GLB.load() ?? AW558Mouse.build()
         rig.node.position = SCNVector3(27.4, mouseBaseY, 6.2)
         rig.node.eulerAngles = SCNVector3(0, -0.20, 0)
         root.addChildNode(rig.node)
