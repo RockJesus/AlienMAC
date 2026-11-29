@@ -16,7 +16,7 @@ extension Notification.Name {
 
 /// 右侧竖排一级入口（原顶栏那一排按钮）
 enum SidebarPage: String, CaseIterable, Identifiable {
-    case light, touchpad, keys, presets, models, phone, triggers, peripherals, settings, debug
+    case light, touchpad, keys, presets, models, phone, triggers, peripherals, thermal, vision, settings, debug
 
     var id: String { rawValue }
 
@@ -30,6 +30,8 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .phone: return "手机"
         case .triggers: return "触发"
         case .peripherals: return "外设"
+        case .thermal: return "散热"
+        case .vision: return "视觉"
         case .settings: return "设置"
         case .debug: return "调试"
         }
@@ -45,6 +47,8 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .phone: return "iphone"
         case .triggers: return "bolt.badge.clock"
         case .peripherals: return "keyboard.badge.ellipsis"
+        case .thermal: return "thermometer.medium"
+        case .vision: return "eye"
         case .settings: return "gearshape"
         case .debug: return "waveform.path.ecg"
         }
@@ -68,7 +72,11 @@ struct ContentView: View {
         default: return .hero
         }
     }()
-    @State private var page: SidebarPage = .light
+    @State private var page: SidebarPage = {
+        if let raw = ProcessInfo.processInfo.environment["ALIENMAC_PAGE"],
+           let p = SidebarPage(rawValue: raw) { return p }
+        return .light
+    }()
     @State private var debugSection: Int = 0
     @State private var showPresets = false
     @State private var showModels = false
@@ -572,6 +580,10 @@ struct ContentView: View {
                     TriggerSettingsView().environmentObject(viewModel)
                 case .peripherals:
                     PeripheralPanel(startPage: .console)
+                case .thermal:
+                    ThermalPanel()
+                case .vision:
+                    VisionPanel()
                 case .settings:
                     settingsSheet
                 case .debug:
