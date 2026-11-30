@@ -484,14 +484,17 @@ struct ContentView: View {
     // MARK: - 右侧控制面板
 
     private var controlPanel: some View {
-        HStack(spacing: 0) {
-            sidebarRail
-            Rectangle()
-                .fill(Color.white.opacity(0.07))
-                .frame(width: 1)
-                .padding(.vertical, 12)
-            sidebarContent
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                sidebarRail
+                Rectangle()
+                    .fill(Color.white.opacity(0.07))
+                    .frame(width: 1)
+                    .padding(.vertical, 12)
+                sidebarContent
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+            panelStatusBar
         }
         .frame(width: 620)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
@@ -506,6 +509,37 @@ struct ContentView: View {
         .onChange(of: viewModel.currentEffect) { _ in viewModel.liveApply() }
         .onChange(of: viewModel.tempo) { _ in viewModel.liveApply() }
         .onChange(of: viewModel.brightness) { _ in viewModel.onBrightnessChanged() }
+    }
+
+    /// 面板底部状态条：短内容页不再留一截空玻璃，同时把设备/效果/版本固定在手边
+    private var panelStatusBar: some View {
+        VStack(spacing: 0) {
+            Rectangle()
+                .fill(Color.white.opacity(0.07))
+                .frame(height: 1)
+            HStack(spacing: 7) {
+                PulsingDot(active: viewModel.isConnected)
+                Text(viewModel.isConnected ? viewModel.controller.model.shortName : "未连接")
+                    .font(.system(size: 11 * AppTheme.fontScale, weight: .medium))
+                    .foregroundColor(.secondary)
+                Circle().fill(Color.white.opacity(0.12)).frame(width: 2.5, height: 2.5)
+                Text(page.title)
+                    .font(.system(size: 11 * AppTheme.fontScale))
+                    .foregroundColor(.secondary.opacity(0.85))
+                if page == .light || page == .touchpad {
+                    Spacer(minLength: 10)
+                    Text("\(viewModel.currentEffect.rawValue) · \(Int(viewModel.brightness.rounded()))%")
+                        .font(.system(size: 11 * AppTheme.fontScale, design: .monospaced))
+                        .foregroundColor(.secondary.opacity(0.9))
+                }
+                Spacer(minLength: 10)
+                Text("v\(AppInfo.shortVersion)")
+                    .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
+                    .foregroundColor(.secondary.opacity(0.6))
+            }
+            .padding(.horizontal, 16)
+            .frame(height: 30)
+        }
     }
 
     /// 竖排一级入口：原顶栏那一排按钮，挪到面板左缘
@@ -2388,7 +2422,9 @@ struct ContentView: View {
                         .padding(.top, 2)
                     }
                 }
-                .padding(22)
+                .padding(.horizontal, 22)
+                .padding(.top, 22)
+                .padding(.bottom, 34)
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -2736,10 +2772,41 @@ struct InfoRow: View {    let label: String
 // MARK: - 版本信息
 
 enum AppInfo {
+    static var shortVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.1.0"
+    }
     static var version: String {
-        let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.1.0"
+        let short = shortVersion
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
         return "\(short) (\(build))"
+    }
+}
+
+/// 状态条上的呼吸点：连接时青色慢呼吸，断开时灰点常亮
+struct PulsingDot: View {
+    let active: Bool
+    @State private var on = false
+
+    var body: some View {
+        Circle()
+            .fill(active ? Color(red: 0, green: 0.82, blue: 1) : Color.white.opacity(0.28))
+            .frame(width: 6, height: 6)
+            .overlay(
+                Circle()
+                    .stroke(active ? Color(red: 0, green: 0.82, blue: 1) : .clear, lineWidth: 1)
+                    .scaleEffect(on ? 2.1 : 1)
+                    .opacity(on ? 0 : 0.8)
+            )
+            .onAppear {
+                guard active else { return }
+                withAnimation(.easeOut(duration: 1.6).repeatForever(autoreverses: false)) { on = true }
+            }
+            .onChange(of: active) { now in
+                on = false
+                if now {
+                    withAnimation(.easeOut(duration: 1.6).repeatForever(autoreverses: false)) { on = true }
+                }
+            }
     }
 }
 
