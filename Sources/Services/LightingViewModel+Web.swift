@@ -76,7 +76,8 @@ extension LightingViewModel {
             "canUndo": canUndo,
             "canRedo": canRedo,
             "hasUnappliedEdits": hasUnappliedEdits,
-            "zoneActions": zoneActionPayload
+            "zoneActions": zoneActionPayload,
+            "aw558": AW558Sync.shared.payload() ?? [:]
         ]
     }
 
@@ -194,6 +195,7 @@ extension LightingViewModel {
             if let v = Self.doubleValue(action["brightness"]) { brightness = min(100, max(0, v)) }
             if let v = Self.doubleValue(action["tempo"]) { tempo = min(8000, max(500, v)) }
             if let off = action["lightsOff"] as? Bool, off != isLightsOff { toggleLights() }
+            if let aw = action["aw558"] as? [String: Any] { AW558Sync.shared.applyRemote(aw) }
             if abs(brightness - beforeBrightness) > 0.5 {
                 onBrightnessChanged()
             } else {

@@ -36,6 +36,7 @@ struct AW558ConsoleView: View {
         }
     }
 
+    @ObservedObject private var sync = AW558Sync.shared
     @State private var tab: Tab = .lighting
     @State private var settings: AW558ControlSettings
     @State private var statusLine: String = "就绪"
@@ -51,6 +52,7 @@ struct AW558ConsoleView: View {
         self.device = device
         self.onClose = onClose
         _settings = State(initialValue: AW558SettingsStore.load(vid: device.vendorID, pid: device.productID))
+        AW558Sync.shared.attach(vid: device.vendorID, pid: device.productID, name: device.product)
         switch ProcessInfo.processInfo.environment["ALIENMAC_AW558_TAB"]?.lowercased() {
         case "dpi": _tab = State(initialValue: .dpi)
         case "perf": _tab = State(initialValue: .performance)
@@ -77,6 +79,11 @@ struct AW558ConsoleView: View {
         .background(Color(nsColor: .windowBackgroundColor).opacity(0.98))
         .onChange(of: settings) { newValue in
             AW558SettingsStore.save(newValue.sanitized(), vid: device.vendorID, pid: device.productID)
+            sync.update(from: newValue, vid: device.vendorID, pid: device.productID, name: device.product)
+        }
+        .onReceive(sync.$revision.dropFirst()) { _ in
+            // 局域网对端改了参数：把面板同步过去（值相同就不动，避免回推）
+            if sync.settings != settings { settings = sync.settings }
         }
     }
 

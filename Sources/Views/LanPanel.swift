@@ -151,9 +151,16 @@ struct LanPanel: View {
                     .foregroundColor(.secondary.opacity(0.75))
             }
             HStack(spacing: 8) {
-                Text("\(peer.effectName.isEmpty ? "—" : peer.effectName) · \(peer.brightness)%" + (peer.lightsOff ? " · 已关灯" : ""))
-                    .font(.system(size: 10.5 * AppTheme.fontScale))
-                    .foregroundColor(.secondary)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("\(peer.effectName.isEmpty ? "—" : peer.effectName) · \(peer.brightness)%" + (peer.lightsOff ? " · 已关灯" : ""))
+                        .font(.system(size: 10.5 * AppTheme.fontScale))
+                        .foregroundColor(.secondary)
+                    if !peer.aw558Summary.isEmpty {
+                        Text(peer.aw558Summary)
+                            .font(.system(size: 10 * AppTheme.fontScale))
+                            .foregroundColor(Color(red: 0.72, green: 0.55, blue: 1.0).opacity(0.9))
+                    }
+                }
                 Spacer()
                 if peer.paused {
                     Text("对方已拒绝")

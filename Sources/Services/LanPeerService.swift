@@ -32,6 +32,7 @@ struct LanPeer: Identifiable, Equatable {
     var lastSeen: Date?
     var manual: Bool = false
     var paused: Bool = false    // 对方拒绝被控
+    var aw558Summary: String = ""
 
     var reachable: Bool {
         guard let lastSeen else { return false }
@@ -229,6 +230,14 @@ final class LanPeerService: NSObject, ObservableObject {
         let newPrimary = obj["primary"] as? String ?? ""
         let newOff = obj["lightsOff"] as? Bool ?? false
         let changed = newBrightness != peer.brightness || newEffect != (obj["effect"] as? String ?? "")
+        if let aw = obj["aw558"] as? [String: Any] {
+            let dpi = (aw["dpi"] as? [Int])?.first ?? 0
+            let bright = aw["brightness"] as? Int ?? 0
+            let name = aw["name"] as? String ?? "AW558"
+            updated.aw558Summary = "\(name) · DPI \(dpi) · 亮度 \(bright)%"
+        } else {
+            updated.aw558Summary = ""
+        }
         peers[idx] = updated
         // 跟随状态：对方变了就把变化落到本机
         if syncIDs.contains(id), Date() > suppressUntil,
@@ -260,7 +269,7 @@ final class LanPeerService: NSObject, ObservableObject {
 
     private func localActionBody(_ vm: LightingViewModel) -> [String: Any]? {
         let snap = vm.webSnapshot()
-        return [
+        var body: [String: Any] = [
             "type": "sync",
             "effect": snap["effect"] as? String ?? "",
             "primary": snap["primary"] as? String ?? "",
@@ -268,6 +277,8 @@ final class LanPeerService: NSObject, ObservableObject {
             "tempo": snap["tempo"] as? Int ?? 1000,
             "lightsOff": snap["lightsOff"] as? Bool ?? false
         ]
+        if let aw = AW558Sync.shared.payload() { body["aw558"] = aw }
+        return body
     }
 
     /// 本机改动后，稍等 0.6 秒合并，再推给所有跟随的对端
