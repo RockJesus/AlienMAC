@@ -29,6 +29,7 @@ struct PeripheralPanel: View {
     @ObservedObject private var monitor = PeripheralMonitor.shared
     @ObservedObject private var viewModel = LightingViewModel.shared
     @ObservedObject private var overrides = PeripheralOverridesStore.shared
+    @ObservedObject private var lan = LanPeerService.shared
     @Environment(\.dismiss) private var dismiss
     @State private var bindSlot: String = "m1"
     enum PanelMode { case devices, catalog, debug }
@@ -58,6 +59,8 @@ struct PeripheralPanel: View {
     @State private var reportRateIndex: Int = 0
     @State private var sleepIndex: Int = 0
     @State private var consoleTarget: PeripheralDevice?
+    @State private var consoleRemote: AW558RemoteTarget?
+    @State private var remoteDevice: PeripheralDevice?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -96,7 +99,9 @@ struct PeripheralPanel: View {
                                         transport: "USB")
                 consoleTarget = device
             }
+            autoOpenRemoteIfAsked()
         }
+        .onChange(of: lan.peers.count) { _ in autoOpenRemoteIfAsked() }
     }
 
     /// 外设页只有控制台：AW558 直接摊开，没有设备时给一句提示
@@ -121,7 +126,16 @@ struct PeripheralPanel: View {
             .padding(.top, 14)
             .padding(.bottom, 10)
 
-            if let target = consoleTarget {
+            if !aw558Peers.isEmpty {
+                remoteStrip
+            }
+
+            if let remote = consoleRemote, let device = remoteDevice {
+                AW558ConsoleView(device: device, remote: remote) {
+                    consoleRemote = nil
+                    remoteDevice = nil
+                }
+            } else if let target = consoleTarget {
                 AW558ConsoleView(device: target)
             } else {
                 emptyConsole
@@ -129,6 +143,91 @@ struct PeripheralPanel: View {
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    // MARK: - 对端鼠标（局域网）
+
+    private var aw558Peers: [LanPeer] {
+        lan.peers.filter { $0.reachable && !$0.aw558Summary.isEmpty }
+    }
+
+    private var remoteStrip: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: "wifi")
+                    .font(.system(size: 10.5 * AppTheme.fontScale, weight: .semibold))
+                    .foregroundColor(.orange)
+                Text("对端鼠标")
+                    .font(.system(size: 11 * AppTheme.fontScale, weight: .semibold))
+                Text("另一台机器上插着 AW558，可直接在这里控制")
+                    .font(.system(size: 10 * AppTheme.fontScale))
+                    .foregroundColor(.secondary)
+                Spacer(minLength: 0)
+            }
+            ForEach(aw558Peers) { peer in
+                HStack(spacing: 8) {
+                    Circle()
+                        .fill(peer.reachable ? Color.green : Color.gray)
+                        .frame(width: 6, height: 6)
+                    Text(peer.name)
+                        .font(.system(size: 11 * AppTheme.fontScale, weight: .medium))
+                    Text("\(peer.host):\(peer.port)")
+                        .font(.system(size: 9.5 * AppTheme.fontScale, design: .monospaced))
+                        .foregroundColor(.secondary)
+                    Text(peer.aw558Summary)
+                        .font(.system(size: 9.5 * AppTheme.fontScale))
+                        .foregroundColor(.cyan.opacity(0.85))
+                    Text("v\(peer.version)")
+                        .font(.system(size: 9 * AppTheme.fontScale))
+                        .foregroundColor(Color.secondary.opacity(0.7))
+                    Spacer(minLength: 0)
+                    if consoleRemote?.id == peer.id {
+                        Button("正在控制") {} 
+                            .buttonStyle(.plain)
+                            .font(.system(size: 10 * AppTheme.fontScale))
+                            .foregroundColor(.orange)
+                            .disabled(true)
+                    } else {
+                        Button("控制这台") { openRemote(peer) }
+                            .buttonStyle(.plain)
+                            .font(.system(size: 10 * AppTheme.fontScale, weight: .medium))
+                            .padding(.horizontal, 8).padding(.vertical, 3)
+                            .background(Color.orange.opacity(0.18), in: Capsule())
+                            .foregroundColor(.orange)
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 8)
+        .background(Color.white.opacity(0.03))
+    }
+
+    private func openRemote(_ peer: LanPeer) {
+        openRemote(host: peer.host, port: peer.port, name: peer.name, id: peer.id)
+    }
+
+    private func openRemote(host: String, port: Int, name: String, id: String) {
+        remoteDevice = PeripheralDevice(id: 0xA5580002,
+                                        product: "AW558 @ \(name)",
+                                        manufacturer: "Alienware",
+                                        vendorID: 0x04CA, productID: 0x00A5,
+                                        usagePage: 0x0C, usage: 0x01,
+                                        maxInputReportSize: 64, transport: "LAN")
+        consoleRemote = AW558RemoteTarget(id: id, name: name, host: host, port: port)
+    }
+
+    /// 取证 / 演示用：ALIENMAC_AW558_REMOTE=host:port 直接打开对端控制台
+    private func autoOpenRemoteIfAsked() {
+        guard consoleRemote == nil,
+              let raw = ProcessInfo.processInfo.environment["ALIENMAC_AW558_REMOTE"] else { return }
+        let parts = raw.split(separator: ":")
+        guard parts.count == 2, let port = Int(parts[1]) else { return }
+        let host = String(parts[0])
+        let peer = lan.peers.first(where: { $0.host == host })
+        openRemote(host: host, port: port,
+                   name: peer?.name ?? "对端", id: peer?.id ?? "\(host):\(port)")
     }
 
     /// 没插鼠标时的空态：说清插什么、会自动发生什么、去哪里看别的外设
@@ -141,7 +240,9 @@ struct PeripheralPanel: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("没有检测到 AW558")
                         .font(.system(size: 12.5 * AppTheme.fontScale, weight: .semibold))
-                    Text("插上鼠标后这里自动切成控制台，不用再点一次")
+                    Text(aw558Peers.isEmpty
+                         ? "插上鼠标后这里自动切成控制台，不用再点一次"
+                         : "本机没插鼠标；上面检测到对端有 AW558，可直接远程控制")
                         .font(.system(size: 10.5 * AppTheme.fontScale))
                         .foregroundColor(.secondary)
                 }

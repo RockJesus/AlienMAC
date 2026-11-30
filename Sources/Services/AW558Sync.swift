@@ -76,9 +76,14 @@ final class AW558Sync: ObservableObject {
     func payload() -> [String: Any]? {
         syncWithMonitor()
         guard present else { return nil }
+        return Self.payload(settings: settings, name: deviceName ?? "AW558")
+    }
+
+    /// 把任意一份参数打包成互控载荷（本机没插鼠标时也能用，供远程控制）
+    static func payload(settings: AW558ControlSettings, name: String) -> [String: Any] {
         let s = settings.sanitized()
         return [
-            "name": deviceName ?? "AW558",
+            "name": name,
             "dpi": s.dpiValues,
             "dpiY": s.dpiYValues,
             "enabled": s.dpiEnabled,
@@ -92,12 +97,9 @@ final class AW558Sync: ObservableObject {
         ]
     }
 
-    /// 套用对端推来的 AW558 参数；本地接了鼠标就把参数写到硬件
-    @discardableResult
-    func applyRemote(_ dict: [String: Any]) -> Bool {
-        syncWithMonitor()
-        guard present else { return false }
-        var s = settings
+    /// 对端推来的载荷 → 设置对象
+    static func settings(from dict: [String: Any], base: AW558ControlSettings = AW558ControlSettings()) -> AW558ControlSettings {
+        var s = base
         if let v = dict["dpi"] as? [Int] { s.dpiValues = AW558ControlSettings.normalizedDPI(v) }
         if let v = dict["dpiY"] as? [Int] { s.dpiYValues = AW558ControlSettings.normalizedDPI(v) }
         if let v = dict["enabled"] as? [Bool], v.count == 5 { s.dpiEnabled = v }
@@ -108,7 +110,15 @@ final class AW558Sync: ObservableObject {
         if let v = dict["color1"] as? String { s.color1 = v.uppercased() }
         if let v = dict["color2"] as? String { s.color2 = v.uppercased() }
         if let v = dict["tempo"] as? Int { s.tempo = v }
-        s = s.sanitized()
+        return s.sanitized()
+    }
+
+    /// 套用对端推来的 AW558 参数；本地接了鼠标就把参数写到硬件
+    @discardableResult
+    func applyRemote(_ dict: [String: Any]) -> Bool {
+        syncWithMonitor()
+        guard present else { return false }
+        let s = Self.settings(from: dict, base: settings)
         AW558SettingsStore.save(s, vid: vid, pid: pid)
         settings = s
         revision += 1

@@ -8,8 +8,17 @@
 
 import SwiftUI
 
+/// 局域网里的另一台机器上的 AW558：本机只做界面与下发，硬件在对端
+struct AW558RemoteTarget: Identifiable, Hashable {
+    let id: String      // host:port
+    let name: String    // 对端机器名
+    let host: String
+    let port: Int
+}
+
 struct AW558ConsoleView: View {
     let device: PeripheralDevice
+    let remote: AW558RemoteTarget?
     var onClose: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
 
@@ -47,12 +56,17 @@ struct AW558ConsoleView: View {
     @State private var macroScript: String = "KEY 04\nDELAY 120\nKEY 05"
     @State private var confirmReset = false
     @State private var showAdvancedMacro = false
+    @State private var remoteLoaded = false
+    @State private var remotePushTask: DispatchWorkItem?
 
-    init(device: PeripheralDevice, onClose: (() -> Void)? = nil) {
+    init(device: PeripheralDevice, remote: AW558RemoteTarget? = nil, onClose: (() -> Void)? = nil) {
         self.device = device
+        self.remote = remote
         self.onClose = onClose
         _settings = State(initialValue: AW558SettingsStore.load(vid: device.vendorID, pid: device.productID))
-        AW558Sync.shared.attach(vid: device.vendorID, pid: device.productID, name: device.product)
+        if remote == nil {
+            AW558Sync.shared.attach(vid: device.vendorID, pid: device.productID, name: device.product)
+        }
         switch ProcessInfo.processInfo.environment["ALIENMAC_AW558_TAB"]?.lowercased() {
         case "dpi": _tab = State(initialValue: .dpi)
         case "perf": _tab = State(initialValue: .performance)
@@ -65,6 +79,7 @@ struct AW558ConsoleView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
+            if let remote { remoteBanner(remote) }
             tabStrip
             Divider().opacity(0.3)
             ScrollView {
@@ -78,12 +93,20 @@ struct AW558ConsoleView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Color(nsColor: .windowBackgroundColor).opacity(0.98))
         .onChange(of: settings) { newValue in
-            AW558SettingsStore.save(newValue.sanitized(), vid: device.vendorID, pid: device.productID)
-            sync.update(from: newValue, vid: device.vendorID, pid: device.productID, name: device.product)
+            if remote != nil {
+                scheduleRemotePush()
+            } else {
+                AW558SettingsStore.save(newValue.sanitized(), vid: device.vendorID, pid: device.productID)
+                sync.update(from: newValue, vid: device.vendorID, pid: device.productID, name: device.product)
+            }
         }
         .onReceive(sync.$revision.dropFirst()) { _ in
+            guard remote == nil else { return }
             // 局域网对端改了参数：把面板同步过去（值相同就不动，避免回推）
             if sync.settings != settings { settings = sync.settings }
+        }
+        .onAppear {
+            if let remote, !remoteLoaded { loadRemote(remote) }
         }
     }
 
@@ -119,6 +142,13 @@ struct AW558ConsoleView: View {
                 Text("AW558 控制台")
                     .font(.system(size: 14 * AppTheme.fontScale, weight: .semibold))
                 HStack(spacing: 6) {
+                    if let remote {
+                        Text("远程 · \(remote.name)")
+                            .font(.system(size: 9.5 * AppTheme.fontScale, weight: .semibold))
+                            .padding(.horizontal, 6).padding(.vertical, 1.5)
+                            .background(Color.orange.opacity(0.18), in: Capsule())
+                            .foregroundColor(.orange)
+                    }
                     Text(device.vidPid)
                         .font(.system(size: 9.5 * AppTheme.fontScale, design: .monospaced))
                         .foregroundColor(.secondary)
@@ -140,7 +170,7 @@ struct AW558ConsoleView: View {
             Button {
                 applyAll()
             } label: {
-                Label("全套应用", systemImage: "arrow.down.circle.fill")
+                Label(remote == nil ? "全套应用" : "发送到对端", systemImage: "arrow.down.circle.fill")
                     .font(.system(size: 10.5 * AppTheme.fontScale, weight: .medium))
                     .padding(.horizontal, 9).padding(.vertical, 5)
                     .background(Color.cyan.opacity(0.2), in: Capsule())
@@ -151,6 +181,22 @@ struct AW558ConsoleView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
+    }
+
+    private func remoteBanner(_ remote: AW558RemoteTarget) -> some View {
+        HStack(spacing: 7) {
+            Image(systemName: "wifi")
+                .font(.system(size: 10 * AppTheme.fontScale, weight: .semibold))
+                .foregroundColor(.orange)
+            Text("正在控制 \(remote.name)（\(remote.host):\(remote.port)）上的 AW558：改动实时发送过去并写进对方鼠标。宏序列只在本机生效。")
+                .font(.system(size: 10 * AppTheme.fontScale))
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(Color.orange.opacity(0.08))
     }
 
     private var tabStrip: some View {
@@ -904,6 +950,77 @@ struct AW558ConsoleView: View {
         PeripheralMonitor.shared.devices.filter { $0.vidPid == device.vidPid }.count
     }
 
+    // MARK: - 远程控制（局域网）
+
+    private func loadRemote(_ remote: AW558RemoteTarget) {
+        remoteLoaded = true
+        guard let url = URL(string: "http://\(remote.host):\(remote.port)/api/state") else { return }
+        URLSession.shared.dataTask(with: url) { data, _, _ in
+            guard let data,
+                  let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+                  let aw = obj["aw558"] as? [String: Any] else {
+                DispatchQueue.main.async {
+                    statusOK = false
+                    statusLine = "读取 \(remote.name) 的鼠标参数失败"
+                }
+                return
+            }
+            let parsed = AW558Sync.settings(from: aw)
+            DispatchQueue.main.async {
+                settings = parsed
+                statusOK = true
+                statusLine = "已读取 \(remote.name) 当前参数"
+                log.append("远程目标 \(remote.name) · DPI \(parsed.dpiValues.first ?? 0) · \(parsed.brightness)%")
+                if ProcessInfo.processInfo.environment["ALIENMAC_AW558_PUSH"] == "1" {
+                    // 取证：读完立刻推一组固定参数，验证「界面 → 对端 → 鼠标」整条链路
+                    settings.color1 = "00FF88"
+                    settings.brightness = 60
+                    pushRemote(label: "自检")
+                }
+            }
+        }.resume()
+    }
+
+    /// 改动合并 250ms 再发，避免拖滑杆时刷一屏请求
+    private func scheduleRemotePush() {
+        remotePushTask?.cancel()
+        let item = DispatchWorkItem { pushRemote(label: nil) }
+        remotePushTask = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: item)
+    }
+
+    private func pushRemote(label: String?) {
+        guard let remote else { return }
+        let clean = settings.sanitized()
+        let body: [String: Any] = [
+            "type": "sync",
+            "aw558": AW558Sync.payload(settings: clean, name: device.product)
+        ]
+        guard let url = URL(string: "http://\(remote.host):\(remote.port)/api/peer"),
+              let data = try? JSONSerialization.data(withJSONObject: body) else { return }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = data
+        request.timeoutInterval = 3
+        URLSession.shared.dataTask(with: request) { _, response, error in
+            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+            DispatchQueue.main.async {
+                if let error {
+                    statusOK = false
+                    statusLine = "发送到 \(remote.name) 失败：\(error.localizedDescription)"
+                } else if code == 403 {
+                    statusOK = false
+                    statusLine = "\(remote.name) 关了「允许被控」"
+                } else {
+                    statusOK = true
+                    let prefix = label.map { "\($0) · " } ?? ""
+                    statusLine = "\(prefix)已发送 \(remote.name) · DPI \(clean.dpiValues.first ?? 0) · \(clean.brightness)%"
+                }
+            }
+        }.resume()
+    }
+
     // MARK: - 动作
 
     private func run(_ label: String, _ work: () -> AW558Console.Report) {
@@ -920,18 +1037,26 @@ struct AW558ConsoleView: View {
     }
 
     private func applyLighting() {
+        if remote != nil { pushRemote(label: "灯效"); return }
         run("灯效") { AW558Console.applyLighting(settings, vid: device.vendorID, pid: device.productID) }
     }
 
     private func applyDPI() {
+        if remote != nil { pushRemote(label: "DPI"); return }
         run("DPI") { AW558Console.applyDPI(settings, vid: device.vendorID, pid: device.productID) }
     }
 
     private func applyPerformance() {
+        if remote != nil { pushRemote(label: "性能与省电"); return }
         run("性能与省电") { AW558Console.applyPerformance(settings, vid: device.vendorID, pid: device.productID) }
     }
 
     private func applyMacroSwitch() {
+        if remote != nil {
+            statusOK = false
+            statusLine = "远程模式不传宏功能码，插到本机再改"
+            return
+        }
         run("宏功能码") { AW558Console.applyMacroSwitchCodes(settings, vid: device.vendorID, pid: device.productID) }
     }
 
@@ -950,6 +1075,7 @@ struct AW558ConsoleView: View {
     }
 
     private func applyAll() {
+        if remote != nil { pushRemote(label: "全套"); return }
         run("全套应用") { AW558Console.applyAll(settings, vid: device.vendorID, pid: device.productID) }
     }
 
