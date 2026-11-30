@@ -566,6 +566,15 @@ struct ContentView: View {
                 PulsingDot(active: viewModel.isConnected)
                 Menu {
                     Button("打开机型库") { page = .models }
+                    Menu("手动指定机型") {
+                        Button("自动识别") { viewModel.controller.selectModel(nil) }
+                        Divider()
+                        ForEach(AlienwareCatalog.models) { item in
+                            Button((viewModel.controller.manualModelID == item.id ? "✓ " : "") + "\(item.name) · \(item.protocol.rawValue)") {
+                                viewModel.controller.selectModel(item.id)
+                            }
+                        }
+                    }
                     Button("重新检测设备") { viewModel.controller.redetect() }
                     Button("复制设备信息") { copyDeviceSummary() }
                 } label: {
