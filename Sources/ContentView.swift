@@ -323,20 +323,8 @@ struct ContentView: View {
                 }
             }
 
-            // 版本号在上、连接状态在下，竖着排成一列
-            VStack(alignment: .leading, spacing: 4) {
-                switch updater.state {
-                case .available(let v, _, _, _):
-                    updatePill(v)
-                case .upToDate:
-                    versionBadge(latest: true)
-                case .checking:
-                    versionBadge(latest: false)
-                default:
-                    versionBadge(latest: false)
-                }
-                statusBadge
-            }
+            // 版本/更新入口已挪到面板右下角状态条，这里只留连接状态
+            statusBadge
 
             Spacer()
 
@@ -511,6 +499,55 @@ struct ContentView: View {
         .onChange(of: viewModel.brightness) { _ in viewModel.onBrightnessChanged() }
     }
 
+    // MARK: 状态条右下角的更新入口
+
+    private var updateEntryTitle: String {
+        switch updater.state {
+        case .available(let v, _, _, _): return "新版本 v\(v)"
+        case .checking: return "检查中"
+        default: return "v\(AppInfo.shortVersion)"
+        }
+    }
+
+    private var updateEntryIcon: String {
+        switch updater.state {
+        case .available: return "arrow.down.circle.fill"
+        case .checking: return "arrow.triangle.2.circlepath"
+        default: return "shippingbox.fill"
+        }
+    }
+
+    private var updateEntryHighlighted: Bool {
+        if case .available = updater.state { return true }
+        return false
+    }
+
+    private var updateEntryColor: Color {
+        switch updater.state {
+        case .available: return Color(red: 0.25, green: 0.85, blue: 1)
+        case .checking: return Color(nsColor: .secondaryLabelColor)
+        default: return Color(nsColor: .secondaryLabelColor).opacity(0.7)
+        }
+    }
+
+    private var updateEntryHelp: String {
+        switch updater.state {
+        case .available(let v, _, _, _): return "发现 v\(v)，点开查看更新说明"
+        case .checking: return "正在检查更新"
+        default: return "点击打开版本更新"
+        }
+    }
+
+    /// 更新中心：状态条点开后在右侧面板内联展示，不开新窗口
+    private func openUpdateCenter() {
+        page = .settings
+        showUpdate = true
+        switch updater.state {
+        case .idle, .failed: updater.check()
+        default: break
+        }
+    }
+
     private static let clock: DateFormatter = {
         let f = DateFormatter()
         f.dateFormat = "HH:mm:ss"
@@ -553,14 +590,29 @@ struct ContentView: View {
                 }
                 Spacer(minLength: 10)
                 Button {
-                    page = .settings
+                    openUpdateCenter()
                 } label: {
-                    Text("v\(AppInfo.shortVersion)")
-                        .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
-                        .foregroundColor(.secondary.opacity(0.6))
+                    HStack(spacing: 4) {
+                        if case .checking = updater.state {
+                            ProgressView().controlSize(.mini).scaleEffect(0.7)
+                        }
+                        Image(systemName: updateEntryIcon)
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundColor(updateEntryColor)
+                        Text(updateEntryTitle)
+                            .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
+                            .foregroundColor(updateEntryColor)
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .fill(updateEntryColor.opacity(updateEntryHighlighted ? 0.12 : 0))
+                    )
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help("打开设置 / 版本更新")
+                .help(updateEntryHelp)
             }
             .padding(.horizontal, 16)
             .frame(height: 30)
@@ -1832,6 +1884,17 @@ struct ContentView: View {
     }
 
     @ViewBuilder
+    private func updateInfoRow(_ icon: String, _ text: String) -> some View {
+        HStack(alignment: .top, spacing: 7) {
+            Image(systemName: icon).font(.system(size: 11 * AppTheme.fontScale)).foregroundColor(.cyan.opacity(0.8))
+            Text(text)
+                .font(.system(size: 12.5 * AppTheme.fontScale))
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    @ViewBuilder
     private var updateStatusLine: some View {
         switch updater.state {
         case .idle:
@@ -1880,17 +1943,39 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("发现新版本").font(.system(size: 17.5 * AppTheme.fontScale, weight: .semibold))
-                    if case .available(let v, _, _, _) = updater.state {
-                        Text("v\(v) · 当前 \(UpdateChecker.currentVersion)")
-                            .font(.system(size: 13 * AppTheme.fontScale, design: .monospaced))
-                            .foregroundColor(.secondary)
-                    }
+                    Text("版本更新").font(.system(size: 17.5 * AppTheme.fontScale, weight: .semibold))
+                    Text("当前 v\(UpdateChecker.currentVersion) · 来源 RockJesus/AlienMAC Releases")
+                        .font(.system(size: 13 * AppTheme.fontScale, design: .monospaced))
+                        .foregroundColor(.secondary)
                 }
                 Spacer()
                 Button("关闭") { showUpdate = false }.keyboardShortcut(.cancelAction)
             }
             .padding(.horizontal, 22).padding(.top, 20).padding(.bottom, 12)
+
+            HStack(spacing: 12) {
+                Toggle("启动时自动检查（12 小时）", isOn: $updater.autoCheckEnabled)
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                Spacer()
+                Button {
+                    updater.check()
+                } label: {
+                    HStack(spacing: 5) {
+                        if updater.state == .checking {
+                            ProgressView().controlSize(.mini).scaleEffect(0.7)
+                        }
+                        Text(updateButtonTitle)
+                    }
+                }
+                .disabled(updater.state == .checking)
+            }
+            .padding(.horizontal, 22)
+            .padding(.bottom, 8)
+
+            updateStatusLine
+                .padding(.horizontal, 22)
+                .padding(.bottom, 10)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
@@ -1914,6 +1999,20 @@ struct ContentView: View {
                 .padding(14)
                 .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.045)))
                 .padding(.horizontal, 22)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("更新怎么走", systemImage: "shippingbox")
+                        .font(.system(size: 12.5 * AppTheme.fontScale, weight: .semibold))
+                        .foregroundColor(.secondary)
+                    updateInfoRow("arrow.down.circle", "dmg 安装包会覆盖 /Applications/AlienMAC.app，装完自动重启，灯效设置保持不变")
+                    updateInfoRow("clock.arrow.circlepath", "启动时自动检查每 12 小时一次；也可以在这里手动点「检查更新」")
+                    updateInfoRow("checkmark.seal", "包里带签名哈希，下载后先校验再替换，装坏了可以用 ZIP 手动覆盖")
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.03)))
+                .padding(.horizontal, 22)
+                .padding(.top, 10)
             }
 
             if updater.isInstalling || updater.installError != nil {
@@ -1936,18 +2035,24 @@ struct ContentView: View {
 
             HStack(spacing: 10) {
                 Button("打开发布页") { updater.openReleasePage() }
-                Button("下载 dmg 到浏览器") { updater.openDownloadPage() }
-                Spacer()
-                Button("稍后") { showUpdate = false }
-                    .disabled(updater.isInstalling)
-                Button {
-                    updater.installUpdate()
-                } label: {
-                    Label(updater.isInstalling ? "正在更新…" : "立即更新",
-                          systemImage: updater.isInstalling ? "arrow.triangle.2.circlepath" : "arrow.down.circle.fill")
+                if case .available = updater.state {
+                    Button("下载 dmg 到浏览器") { updater.openDownloadPage() }
                 }
-                .keyboardShortcut(.defaultAction)
-                .disabled(updater.isInstalling)
+                Spacer()
+                if case .available = updater.state {
+                    Button("稍后") { showUpdate = false }
+                        .disabled(updater.isInstalling)
+                    Button {
+                        updater.installUpdate()
+                    } label: {
+                        Label(updater.isInstalling ? "正在更新…" : "立即更新",
+                              systemImage: updater.isInstalling ? "arrow.triangle.2.circlepath" : "arrow.down.circle.fill")
+                    }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(updater.isInstalling)
+                } else {
+                    Button("返回设置") { showUpdate = false }
+                }
             }
             .padding(22)
         }
@@ -2036,13 +2141,12 @@ struct ContentView: View {
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
-    private var settingsSheet: some View {
+    private var settingsSheet: AnyView {
+        showUpdate ? AnyView(updateSheet) : AnyView(settingsContent)
+    }
+
+    private var settingsContent: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if showUpdate {
-                updateSheet
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
-                Divider().opacity(0.3)
-            }
             HStack {
                 Text("设置").font(.system(size: 17.5 * AppTheme.fontScale, weight: .semibold))
                 Spacer()
@@ -2411,25 +2515,10 @@ struct ContentView: View {
                             .font(.system(size: 13 * AppTheme.fontScale)).foregroundColor(.secondary)
                     }
 
-                    settingSection(title: "版本更新", icon: "arrow.triangle.2.circlepath") {
-                        Toggle("启动时自动检查更新（12 小时一次）", isOn: $updater.autoCheckEnabled)
-                        HStack(spacing: 10) {
-                            Text("当前版本").font(.system(size: 14 * AppTheme.fontScale))
-                            Text(AppInfo.version)
-                                .font(.system(size: 14 * AppTheme.fontScale, design: .monospaced))
-                                .foregroundColor(.secondary)
-                            Spacer()
-                            Button {
-                                updater.check()
-                            } label: {
-                                Text(updateButtonTitle)
-                            }
-                            .disabled(updater.state == .checking)
-                        }
-                        updateStatusLine
-                        Text("检查 GitHub 上 RockJesus/AlienMAC 的最新 Release，有新版时顶栏会出现提示，可直接下载 dmg。")
-                            .font(.system(size: 13 * AppTheme.fontScale)).foregroundColor(.secondary)
-                    }
+                    Text("版本与更新已挪到面板右下角状态条：点版本号打开更新中心，自动检查开关也在那里。")
+                        .font(.system(size: 12.5 * AppTheme.fontScale))
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
 
                     settingSection(title: "关于", icon: "info.circle") {
                         InfoRow(label: "应用", value: "AlienMAC")
