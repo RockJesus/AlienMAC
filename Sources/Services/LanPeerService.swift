@@ -76,6 +76,8 @@ final class LanPeerService: NSObject, ObservableObject {
     private var timer: Timer?
     private var manualHosts: [String] = []
     private var suppressUntil = Date.distantPast
+    /// 本次运行里已经自动建立过同步的对端，避免重复回推
+    private var autoSynced: Set<String> = []
     private var localChangeSink: AnyCancellable?
     private var pushWork: DispatchWorkItem?
     private var started = false
@@ -292,6 +294,8 @@ final class LanPeerService: NSObject, ObservableObject {
 
     /// 广播 / 扫描 / Bonjour 共用：已有就刷新，没有就加进来再核对身份
     private func upsert(host: String, port: Int, name: String, foundBy: String) {
+        // 端口 0 是广播里还没解析出端口的占位项，列出来只会变成一条假的「未接 AlienFX」
+        guard port > 0, port < 65536, !host.isEmpty else { return }
         let id = "\(host):\(port)"
         if id == "\(localIP):\(localPort)" { return }
         if let idx = peers.firstIndex(where: { $0.host == host && $0.port == port }) {
@@ -332,7 +336,9 @@ final class LanPeerService: NSObject, ObservableObject {
         let newPrimary = obj["primary"] as? String ?? ""
         let newOff = obj["lightsOff"] as? Bool ?? false
         let changed = newBrightness != peer.brightness || newEffect != peer.effectCode
-        if let aw = obj["aw558"] as? [String: Any] {
+        // 空对象 / 全零说明对方根本没插鼠标，不能当成「AW558 · DPI 0 · 0%」
+        if let aw = obj["aw558"] as? [String: Any], !aw.isEmpty,
+           ((aw["dpi"] as? [Int])?.first ?? 0) > 0 || (aw["brightness"] as? Int ?? 0) > 0 {
             let dpi = (aw["dpi"] as? [Int])?.first ?? 0
             let bright = aw["brightness"] as? Int ?? 0
             let name = aw["name"] as? String ?? "AW558"
@@ -360,6 +366,19 @@ final class LanPeerService: NSObject, ObservableObject {
         // 合并后重新定位，别用已经失效的下标
         guard let live = peers.firstIndex(where: { $0.id == id }) else { return }
         peers[live] = updated
+
+        // 发现即建立双向同步：第一次探到对端就自动跟随，并把本机状态推过去，
+        // 之后两边任一改动都会互相跟随，不需要再点按钮。
+        if !autoSynced.contains(id), !updated.paused, accepting {
+            autoSynced.insert(id)
+            if !syncIDs.contains(id) {
+                syncIDs.insert(id)
+                if updated.aw558Summary.isEmpty {
+                    lastMessage = "已与 \(updated.name) 自动双向同步"
+                }
+            }
+            pushLocal(to: updated)
+        }
 
         // 跟随状态：对方变了就把变化落到本机
         if syncIDs.contains(id), Date() > suppressUntil,

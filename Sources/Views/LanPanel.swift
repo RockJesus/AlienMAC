@@ -74,7 +74,7 @@ struct LanPanel: View {
                     .foregroundColor(.secondary)
             }
             HStack(spacing: 8) {
-                Text(lan.localPort > 0 ? "http://\(lan.localIP):\(lan.localPort)" : "服务启动中…")
+                Text(lan.localPort > 0 ? ("http://" + lan.localIP + ":" + String(lan.localPort)) : "服务启动中…")
                     .font(.system(size: 12.5 * AppTheme.fontScale, design: .monospaced))
                     .textSelection(.enabled)
                     .lineLimit(1)
@@ -168,7 +168,7 @@ struct LanPanel: View {
                     .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
                     .foregroundColor(.secondary)
                 Spacer()
-                Text("\(peer.host):\(peer.port)")
+                Text(peer.host + ":" + String(peer.port))
                     .font(.system(size: 10 * AppTheme.fontScale, design: .monospaced))
                     .foregroundColor(.secondary.opacity(0.75))
                 Text(discoveryTag(peer.foundBy))
@@ -195,16 +195,31 @@ struct LanPanel: View {
                         .font(.system(size: 10 * AppTheme.fontScale))
                         .foregroundColor(.orange)
                 }
-                actionButton("推送本机", icon: "arrow.up.right", tint: Color(red: 0.3, green: 0.9, blue: 1.0)) {
-                    lan.pushLocal(to: peer)
-                }
-                actionButton("拉取对方", icon: "arrow.down.left", tint: Color(red: 0.72, green: 0.55, blue: 1.0)) {
-                    lan.pullRemote(peer)
-                }
-                actionButton(lan.syncIDs.contains(peer.id) ? "同步中" : "双向同步",
-                             icon: lan.syncIDs.contains(peer.id) ? "arrow.left.arrow.right.circle.fill" : "arrow.left.arrow.right",
-                             tint: lan.syncIDs.contains(peer.id) ? Color(red: 0.2, green: 0.95, blue: 0.6) : Color(red: 0.36, green: 0.82, blue: 1.0)) {
-                    lan.toggleSync(peer)
+                if lan.syncIDs.contains(peer.id) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "arrow.left.arrow.right.circle.fill")
+                            .font(.system(size: 9.5, weight: .semibold))
+                        Text("双向同步")
+                            .font(.system(size: 10 * AppTheme.fontScale, weight: .medium))
+                    }
+                    .foregroundColor(Color(red: 0.2, green: 0.95, blue: 0.6))
+                    .padding(.horizontal, 7).padding(.vertical, 3.5)
+                    .background(Capsule().fill(Color(red: 0.2, green: 0.95, blue: 0.6).opacity(0.12)))
+                    .overlay(Capsule().stroke(Color(red: 0.2, green: 0.95, blue: 0.6).opacity(0.35), lineWidth: 0.8))
+                    .help("发现后自动建立；任意一端改灯效都会同步到另一端")
+                    Button {
+                        lan.toggleSync(peer)
+                    } label: {
+                        Image(systemName: "pause.circle")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundColor(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("暂停与这台的双向同步")
+                } else {
+                    actionButton("恢复同步", icon: "arrow.left.arrow.right", tint: Color(red: 0.36, green: 0.82, blue: 1.0)) {
+                        lan.toggleSync(peer)
+                    }
                 }
                 Button {
                     lan.remove(peer)
@@ -270,10 +285,10 @@ struct LanPanel: View {
         VStack(alignment: .leading, spacing: 6) {
             Text("双向同步怎么用")
                 .font(.system(size: 12.5 * AppTheme.fontScale, weight: .semibold))
-            tip("1", "两台都装 2.14 以上版本，连同一路由；Bonjour 自动发现，不需要记 IP。")
-            tip("2", "列表里点「双向同步」，这台机器改灯效就会推到对方，对方改也会落回这台。")
-            tip("3", "只想单向改对方，用「推送本机」；只想抄对方的，用「拉取对方」。")
-            tip("4", "两端都开同步也不会打架：收到远端改动后 2 秒内不再回推，避免来回震荡。")
+            tip("1", "两台都装 2.14.8 以上版本，连同一路由；Bonjour 自动发现，不需要记 IP。")
+            tip("2", "发现对端后自动建立双向同步，不再需要点按钮；任意一台改灯效，另一台立刻跟随。")
+            tip("3", "对端插着 AW558 时，外设页会出现它的鼠标条目，点「控制这台」即可远程改 DPI、灯效和亮度。")
+            tip("4", "不想被跟随时点行尾的暂停；收到远端改动后 2 秒内不再回推，避免来回震荡。")
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
