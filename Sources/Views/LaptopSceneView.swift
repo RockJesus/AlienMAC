@@ -1674,7 +1674,8 @@ final class LaptopSceneNSView: SCNView {
                             parent: SCNNode? = nil, plane: OutlinePlane = .horizontal,
                             barThickness: CGFloat = 0.12,
                             xEdges: (left: CGFloat, right: CGFloat)? = nil,
-                            skipLeftBar: Bool = false, skipRightBar: Bool = false) {
+                            skipLeftBar: Bool = false, skipRightBar: Bool = false,
+                            cornerOnly: Bool = false) {
         let mat = outlineMaterial()
         // 相邻灯区可在交界处共用同一条竖线：给出绝对 x 坐标后，左右两条竖条直接落在边界上
         let barCenterX = xEdges.map { ($0.left + $0.right) / 2 } ?? center.x
@@ -1702,6 +1703,27 @@ final class LaptopSceneNSView: SCNView {
             }
         case .vertical:
             // A/B 面：size.x 为宽、size.y 为高，薄条平铺在 XY 平面
+            if cornerOnly {
+                // 只画四角括号（取景框），纯黑背景上不再出现孤立的整方框
+                let arm = min(size.x, size.y) * 0.34
+                let hx = size.x / 2, hy = size.y / 2
+                for sx in [CGFloat(-1), CGFloat(1)] {
+                    for sy in [CGFloat(-1), CGFloat(1)] {
+                        let hBar = SCNBox(width: arm, height: barThickness, length: barHeight, chamferRadius: 0.02)
+                        hBar.materials = [mat]
+                        let hn = SCNNode(geometry: hBar)
+                        hn.position = SCNVector3(sx * (hx - arm / 2), sy * hy, 0)
+                        node.addChildNode(hn)
+
+                        let vBar = SCNBox(width: barThickness, height: arm, length: barHeight, chamferRadius: 0.02)
+                        vBar.materials = [mat]
+                        let vn = SCNNode(geometry: vBar)
+                        vn.position = SCNVector3(sx * hx, sy * (hy - arm / 2), 0)
+                        node.addChildNode(vn)
+                    }
+                }
+                break
+            }
             let bars: [(CGFloat, CGFloat, CGFloat, CGFloat)] = [
                 (0,  size.y / 2, size.x, barThickness),
                 (0, -size.y / 2, size.x, barThickness),
@@ -1779,7 +1801,7 @@ final class LaptopSceneNSView: SCNView {
         addOutline(zone: .screenLogo, root: lidPivot,
                    center: SCNVector3(0, 1.50, 0.14),
                    size: SCNVector3(wordW + 0.8, wordW * ratio + 0.5, 0.2),
-                   parent: lidPivot, plane: .vertical)
+                   parent: lidPivot, plane: .vertical, cornerOnly: true)
     }
 
     private func addAlienHead() {
