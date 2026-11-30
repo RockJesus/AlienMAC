@@ -102,6 +102,7 @@ struct ContentView: View {
     @State private var modelCenterRatio: CGFloat = 0.5
     @State private var showKeyMap = false
     @State private var showUpdate = false
+    @State private var copyFlash = false
     @StateObject private var updater = UpdateChecker()
     @StateObject private var gesture = HandGestureController.shared
     @StateObject private var voice = VoiceControlController.shared
@@ -219,6 +220,7 @@ struct ContentView: View {
             power.start()
         }
         .onAppear {
+            if ProcessInfo.processInfo.environment["ALIENMAC_COPYFLASH"] == "1" { copyFlash = true }
             updater.checkOnLaunchIfNeeded()
             // 手机访问：开机即开服务，扫码就能用，不需要手动开关
             WebBridge.shared.bind(viewModel)
@@ -567,13 +569,14 @@ struct ContentView: View {
                     Button("重新检测设备") { viewModel.controller.redetect() }
                     Button("复制设备信息") { copyDeviceSummary() }
                 } label: {
-                    HStack(spacing: 3) {
-                        Text(viewModel.isConnected ? viewModel.controller.model.shortName : "未连接")
+                    if copyFlash {
+                        Text("已复制 ✓")
+                            .font(.system(size: 11 * AppTheme.fontScale, weight: .semibold))
+                            .foregroundColor(Color(red: 0.36, green: 0.95, blue: 0.58))
+                    } else {
+                        Text((viewModel.isConnected ? viewModel.controller.model.shortName : "未连接") + " \u{2304}")
                             .font(.system(size: 11 * AppTheme.fontScale, weight: .medium))
                             .foregroundColor(.secondary)
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 7, weight: .semibold))
-                            .foregroundColor(.secondary.opacity(0.55))
                     }
                 }
                 .menuStyle(.borderlessButton)
@@ -612,6 +615,7 @@ struct ContentView: View {
                         Text(updateEntryTitle)
                             .font(.system(size: 11.5 * AppTheme.fontScale, design: .monospaced))
                             .foregroundColor(updateEntryColor)
+                            .lineLimit(1)
                     }
                     .padding(.horizontal, 9)
                     .padding(.vertical, 5)
@@ -646,6 +650,10 @@ struct ContentView: View {
         let pb = NSPasteboard.general
         pb.clearContents()
         pb.setString(lines.joined(separator: "\n"), forType: .string)
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) { copyFlash = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
+            withAnimation(.easeOut(duration: 0.35)) { copyFlash = false }
+        }
     }
 
     /// 状态条的「写入」指示：未写入是暗青虚线感，写入后亮青并带一点微光
