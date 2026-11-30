@@ -11,6 +11,7 @@ import AppKit
 struct LanPanel: View {
 
     @ObservedObject var lan = LanPeerService.shared
+    @ObservedObject private var kvm = KVMService.shared
     @EnvironmentObject private var viewModel: LightingViewModel
 
     @State private var manualHost = ""
@@ -22,6 +23,7 @@ struct LanPanel: View {
             VStack(alignment: .leading, spacing: 14) {
                 header
                 localCard
+                kvmCard
                 peerSection
                 manualCard
                 tipsCard
@@ -99,6 +101,87 @@ struct LanPanel: View {
                 .font(.system(size: 11 * AppTheme.fontScale))
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(cardBackground)
+    }
+
+    // MARK: 键鼠与剪贴板共享
+
+    private var kvmCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Text("键鼠与剪贴板共享")
+                    .font(.system(size: 13 * AppTheme.fontScale, weight: .semibold))
+                Text(kvm.enabled ? (kvm.capturing ? "正在控制对端" : (kvm.receiving ? "对端正在控制本机" : "待命"))
+                                 : "已关闭")
+                    .font(.system(size: 10 * AppTheme.fontScale, weight: .semibold))
+                    .foregroundColor(kvm.enabled ? Color(red: 0.2, green: 0.95, blue: 0.6) : .secondary)
+                    .padding(.horizontal, 7).padding(.vertical, 2.5)
+                    .background(Capsule().fill((kvm.enabled ? Color(red: 0.2, green: 0.95, blue: 0.6) : Color.gray).opacity(0.15)))
+                Spacer()
+                Toggle("", isOn: $kvm.enabled)
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+                    .labelsHidden()
+            }
+
+            HStack(spacing: 10) {
+                Text("对端在屏幕的")
+                    .font(.system(size: 11.5 * AppTheme.fontScale))
+                    .foregroundColor(.secondary)
+                Picker("", selection: $kvm.side) {
+                    ForEach(ShareSide.allCases) { s in Text(s.title).tag(s) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 150)
+                Text("鼠标顶到这一侧边缘就会滑到另一台电脑")
+                    .font(.system(size: 10.5 * AppTheme.fontScale))
+                    .foregroundColor(.secondary)
+                Spacer()
+            }
+
+            HStack(spacing: 10) {
+                Text("共享剪贴板")
+                    .font(.system(size: 11.5 * AppTheme.fontScale))
+                Toggle("", isOn: $kvm.clipboardEnabled)
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+                    .labelsHidden()
+                Text("复制文本、图片或文件，另一台直接 ⌘V 粘贴")
+                    .font(.system(size: 10.5 * AppTheme.fontScale))
+                    .foregroundColor(.secondary)
+                Spacer()
+                if !kvm.lastClipSummary.isEmpty {
+                    Text(kvm.lastClipSummary)
+                        .font(.system(size: 10 * AppTheme.fontScale, design: .monospaced))
+                        .foregroundColor(Color(red: 0.4, green: 0.9, blue: 1.0).opacity(0.8))
+                }
+            }
+
+            HStack(spacing: 8) {
+                Image(systemName: kvm.axTrusted ? "checkmark.shield.fill" : "exclamationmark.triangle.fill")
+                    .font(.system(size: 10))
+                    .foregroundColor(kvm.axTrusted ? Color(red: 0.2, green: 0.95, blue: 0.6) : .orange)
+                Text(kvm.axTrusted
+                     ? "已获辅助功能权限，键鼠可以跨屏；两台都需开启才双向生效。"
+                     : "跨屏键鼠需要在「系统设置 › 隐私与安全性 › 辅助功能」里勾选 AlienMAC，否则只能同步剪贴板。")
+                    .font(.system(size: 10.5 * AppTheme.fontScale))
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                if !kvm.axTrusted {
+                    Button("去授权") {
+                        kvm.requestAccessibility()
+                        kvm.openAccessibilitySettings()
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11 * AppTheme.fontScale, weight: .semibold))
+                    .foregroundColor(Color(red: 0.35, green: 0.9, blue: 1.0))
+                }
+            }
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -285,10 +368,11 @@ struct LanPanel: View {
         VStack(alignment: .leading, spacing: 6) {
             Text("双向同步怎么用")
                 .font(.system(size: 12.5 * AppTheme.fontScale, weight: .semibold))
-            tip("1", "两台都装 2.15.0 以上版本，连同一路由；Bonjour 自动发现，不需要记 IP。")
+            tip("1", "两台都装 2.16.0 以上版本，连同一路由；Bonjour 自动发现，不需要记 IP。")
             tip("2", "发现对端后自动建立双向同步，不再需要点按钮；任意一台改灯效，另一台立刻跟随。")
             tip("3", "对端插着 AW558 时，外设页会出现它的鼠标条目，点「控制这台」即可远程改 DPI、灯效和亮度。")
             tip("4", "不想被跟随时点行尾的暂停；每份状态带递增序号，迟到的旧包会被丢掉，新设置不会被盖回去。")
+            tip("5", "跨屏键鼠默认开启、两台都授权辅助功能后生效：鼠标撞到设定方向的那条边就滑到另一台，键盘同步过去；剪贴板文本、图片、文件（单个 ≤20MB）自动互传，另一台直接 ⌘V。")
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)

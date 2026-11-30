@@ -228,6 +228,7 @@ struct ContentView: View {
             WebBridge.shared.bind(viewModel)
             WebBridge.shared.start()
             LanPeerService.shared.bind(viewModel)
+            KVMService.shared.start()
         }
     }
 

@@ -273,6 +273,25 @@ final class WebBridge: ObservableObject {
             respond(conn, status: 200, type: "application/json; charset=utf-8", body: Data("{\"ok\":true}".utf8))
             scheduleBroadcast(force: true)
 
+        case ("POST", "/api/kvm/clip"):
+            if let object = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] {
+                DispatchQueue.main.async { KVMService.shared.applyClip(object) }
+            }
+            respond(conn, status: 200, type: "application/json; charset=utf-8", body: Data("{\"ok\":true}".utf8))
+
+        case ("GET", "/api/kvm/status"):
+            let js: [String: Any] = [
+                "enabled": KVMService.shared.enabled,
+                "capturing": KVMService.shared.capturing,
+                "receiving": KVMService.shared.receiving,
+                "trusted": KVMService.shared.axTrusted,
+                "side": KVMService.shared.side.rawValue,
+                "clip": KVMService.shared.clipboardEnabled,
+                "last": KVMService.shared.lastClipSummary
+            ]
+            let data = (try? JSONSerialization.data(withJSONObject: js)) ?? Data()
+            respond(conn, status: 200, type: "application/json; charset=utf-8", body: data)
+
         case ("GET", "/api/model.jpg"):
             modelJPEG { [weak self] data in
                 self?.respond(conn, status: 200, type: "image/jpeg", body: data ?? Data())
