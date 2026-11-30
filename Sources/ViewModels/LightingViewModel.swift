@@ -31,6 +31,12 @@ final class LightingViewModel: ObservableObject {
     /// 是否绘制灯区描边：只在灯效编辑相关页面打开，逛其他页面时模型保持干净
     @Published var outlinesEnabled = false
 
+    /// 最近一次真正下发硬件的时刻（状态条用；不含滑块的防抖阶段）
+    @Published var lastWriteAt: Date?
+
+    /// 本次运行累计下发的帧数
+    @Published var writeCount: Int = 0
+
     /// 单键自定义颜色（键 id → 颜色）；没有记录的键跟随所属灯区颜色
     @Published var keyColors: [String: Color] = [:]
 
@@ -1055,6 +1061,8 @@ final class LightingViewModel: ObservableObject {
     /// 真正下发一次当前配置：选中按键时给按键上色，否则按灯区生效
     private func performLiveApply() {
         guard isConnected else { return }
+        lastWriteAt = Date()
+        writeCount += 1
         // 用户主动改配置时结束手动单步常亮，免得定时器一直把测试帧盖回去
         if manualTestIndex >= 0 {
             stopManualHold()

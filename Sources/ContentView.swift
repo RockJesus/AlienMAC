@@ -511,6 +511,12 @@ struct ContentView: View {
         .onChange(of: viewModel.brightness) { _ in viewModel.onBrightnessChanged() }
     }
 
+    private static let clock: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm:ss"
+        return f
+    }()
+
     /// 面板底部状态条：短内容页不再留一截空玻璃，同时把设备/效果/版本固定在手边
     private var panelStatusBar: some View {
         VStack(spacing: 0) {
@@ -519,13 +525,26 @@ struct ContentView: View {
                 .frame(height: 1)
             HStack(spacing: 7) {
                 PulsingDot(active: viewModel.isConnected)
-                Text(viewModel.isConnected ? viewModel.controller.model.shortName : "未连接")
-                    .font(.system(size: 11 * AppTheme.fontScale, weight: .medium))
-                    .foregroundColor(.secondary)
+                Button {
+                    page = .models
+                } label: {
+                    Text(viewModel.isConnected ? viewModel.controller.model.shortName : "未连接")
+                        .font(.system(size: 11 * AppTheme.fontScale, weight: .medium))
+                        .foregroundColor(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help("打开机型库")
                 Circle().fill(Color.white.opacity(0.12)).frame(width: 2.5, height: 2.5)
                 Text(page.title)
                     .font(.system(size: 11 * AppTheme.fontScale))
                     .foregroundColor(.secondary.opacity(0.85))
+                Circle().fill(Color.white.opacity(0.12)).frame(width: 2.5, height: 2.5)
+                Text(viewModel.lastWriteAt.map { "写入 \(Self.clock.string(from: $0))" } ?? "写入 —")
+                    .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
+                    .foregroundColor(.secondary.opacity(viewModel.lastWriteAt == nil ? 0.4 : 0.55))
+                    .help(viewModel.lastWriteAt == nil
+                          ? "改动任意颜色或效果后，这里开始记录下发时刻"
+                          : "本次运行已下发 \(viewModel.writeCount) 帧")
                 if page == .light || page == .touchpad {
                     Spacer(minLength: 10)
                     Text("\(viewModel.currentEffect.rawValue) · \(Int(viewModel.brightness.rounded()))%")
@@ -533,9 +552,15 @@ struct ContentView: View {
                         .foregroundColor(.secondary.opacity(0.9))
                 }
                 Spacer(minLength: 10)
-                Text("v\(AppInfo.shortVersion)")
-                    .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
-                    .foregroundColor(.secondary.opacity(0.6))
+                Button {
+                    page = .settings
+                } label: {
+                    Text("v\(AppInfo.shortVersion)")
+                        .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
+                        .foregroundColor(.secondary.opacity(0.6))
+                }
+                .buttonStyle(.plain)
+                .help("打开设置 / 版本更新")
             }
             .padding(.horizontal, 16)
             .frame(height: 30)
@@ -1651,13 +1676,9 @@ struct ContentView: View {
                     } else {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
                             ForEach(viewModel.awccThemes) { theme in
-                                Button {
+                                AWCCThemeTile(theme: theme) {
                                     _ = viewModel.applyAWCCBuiltInTheme(theme)
-                                } label: {
-                                    AWCCThemeTile(theme: theme)
                                 }
-                                .buttonStyle(.plain)
-                                .help("把「\(theme.name)」压成每区动作后下发")
                             }
                         }
                     }
@@ -2820,7 +2841,9 @@ struct PulsingDot: View {
 
 struct AWCCThemeTile: View {
     let theme: AWCCThemeInfo
+    var onApply: () -> Void
 
+    @State private var previewing = false
     private var swatches: [RGBColor] { AWCCThemeBridge.swatches(from: theme) }
 
     var body: some View {
@@ -2831,6 +2854,17 @@ struct AWCCThemeTile: View {
                     .font(.system(size: 13.5 * AppTheme.fontScale, weight: .semibold))
                     .lineLimit(1)
                 Spacer(minLength: 0)
+                Button {
+                    withAnimation(.easeOut(duration: 0.16)) { previewing.toggle() }
+                } label: {
+                    Image(systemName: previewing ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(.secondary.opacity(0.75))
+                        .frame(width: 16, height: 16)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(previewing ? "收起每区配色" : "展开每区配色")
             }
 
             HStack(spacing: 3) {
@@ -2847,10 +2881,65 @@ struct AWCCThemeTile: View {
             Text(theme.family ?? "")
                 .font(.system(size: 10.5 * AppTheme.fontScale))
                 .foregroundStyle(.secondary)
+
+            if previewing {
+                ThemeZonePreview(theme: theme)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
         }
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.05)))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(previewing ? 0.09 : 0.05)))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+            .stroke(Color.white.opacity(previewing ? 0.22 : 0.08), lineWidth: 1))
+        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .onTapGesture { onApply() }
+        .help("点卡片套用这套主题；右上角箭头展开每区配色")
+        .animation(.easeOut(duration: 0.16), value: previewing)
+    }
+}
+
+/// 主题每区实际配色：悬停时才折算（主题动作条数多，别在常驻布局里算）
+struct ThemeZonePreview: View {
+    let theme: AWCCThemeInfo
+
+    private var rows: [(zone: LightZone, color: Color, effect: String)] {
+        AWCCThemeBridge.zoneActions(from: theme)
+            .sorted { $0.key.rawValue < $1.key.rawValue }
+            .map { (zone: $0.key,
+                    color: $0.value.primary.swiftUIColor,
+                    effect: LightEffect(code: $0.value.effectCode).rawValue) }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Divider().opacity(0.35)
+            if rows.isEmpty {
+                Text("这套主题没有可折算的灯区动作")
+                    .font(.system(size: 10.5 * AppTheme.fontScale))
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(Array(rows.prefix(8).enumerated()), id: \.offset) { _, row in
+                    HStack(spacing: 6) {
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(row.color)
+                            .frame(width: 12, height: 8)
+                        Text(row.zone.displayName)
+                            .font(.system(size: 10.5 * AppTheme.fontScale))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        Spacer(minLength: 2)
+                        Text(row.effect)
+                            .font(.system(size: 10 * AppTheme.fontScale))
+                            .foregroundStyle(.secondary.opacity(0.6))
+                    }
+                }
+                if rows.count > 8 {
+                    Text("还有 \(rows.count - 8) 个灯区")
+                        .font(.system(size: 10 * AppTheme.fontScale))
+                        .foregroundStyle(.secondary.opacity(0.6))
+                }
+            }
+        }
     }
 }
 
