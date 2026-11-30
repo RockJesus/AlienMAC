@@ -380,6 +380,7 @@ final class LanPeerService: NSObject, ObservableObject {
         if let b = obj["brightness"] as? NSNumber { action["brightness"] = b.intValue }
         if let t = obj["tempo"] as? NSNumber { action["tempo"] = t.intValue }
         if let off = obj["lightsOff"] as? Bool { action["lightsOff"] = off }
+        if let aw = obj["aw558"] as? [String: Any] { action["aw558"] = aw }
         vm.handleWebAction(action)
         lastMessage = manualPull ? "已拉取 \(peer.name) 的灯效" : "已跟随 \(peer.name) 的改动"
     }

@@ -60,6 +60,11 @@ extension LightingViewModel {
             "subtitle": "\(controller.model.shortName) · 手机遥控",
             "connected": isConnected,
             "hardware": controller.hardwareControllable,
+            "writes": writeCount,
+            "lastWriteAgeMs": lastWriteAt.map { Int(Date().timeIntervalSince($0) * 1000) } ?? -1,
+            "hwWrites": AlienFXController.hwWriteCount,
+            "hwFails": AlienFXController.hwFailCount,
+            "hwAgeMs": AlienFXController.lastHWWrite.map { Int(Date().timeIntervalSince($0) * 1000) } ?? -1,
             "brightness": Int(brightness.rounded()),
             "lightsOff": isLightsOff,
             "primary": Self.hexString(currentColor),
@@ -188,18 +193,20 @@ extension LightingViewModel {
             }
 
         case "sync":
-            // 局域网互控：一次性套用对端的灯效组合
-            let beforeBrightness = brightness
+            // 局域网互控：一次性套用对端的整套灯效组合，并强制全灯区重新下发
             if let code = action["effect"] as? String { currentEffect = LightEffect(code: code) }
             if let hex = action["primary"] as? String { currentColor = Self.color(fromHex: hex) }
             if let v = Self.doubleValue(action["brightness"]) { brightness = min(100, max(0, v)) }
             if let v = Self.doubleValue(action["tempo"]) { tempo = min(8000, max(500, v)) }
-            if let off = action["lightsOff"] as? Bool, off != isLightsOff { toggleLights() }
             if let aw = action["aw558"] as? [String: Any] { AW558Sync.shared.applyRemote(aw) }
-            if abs(brightness - beforeBrightness) > 0.5 {
-                onBrightnessChanged()
+            // 对端是整机状态，不能只刷选中区或只改亮度：清掉局部选择与每区动作，整机重刷
+            selectedZones = []
+            keyColors.removeAll()
+            selectedKeys.removeAll()
+            if let off = action["lightsOff"] as? Bool, off {
+                turnOffAll()
             } else {
-                liveApply()
+                applyToAll()
             }
 
         case "savePreset":
