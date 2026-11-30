@@ -51,6 +51,8 @@ final class KVMService: ObservableObject {
     @Published private(set) var axTrusted = false
     @Published private(set) var status = "未启动"
     @Published private(set) var lastClipSummary = ""
+    @Published private(set) var latencyMs = 0
+    @Published private(set) var eventsSent = 0
 
     // MARK: 运行时
 
@@ -64,6 +66,8 @@ final class KVMService: ObservableObject {
     private var lastChangeCount = NSPasteboard.general.changeCount
     private var suppressNextPaste = false
     private var remotePos = CGPoint.zero
+    private var recvScale = CGSize(width: 1, height: 1)
+    private var pendingEnterAt: TimeInterval = 0
     private var lastLocalPos = CGPoint.zero
     private var suppressUntil: TimeInterval = 0
 
@@ -247,6 +251,7 @@ final class KVMService: ObservableObject {
                 lastLocalPos = loc
                 if abs(dx) < 400, abs(dy) < 400 {
                     send(["t": "m", "dx": dx, "dy": -dy])
+                    eventsSent += 1
                 }
                 // 鼠标钉在边缘，不让它真的跑到屏幕外
                 pinCursor(to: screen)
@@ -315,7 +320,16 @@ final class KVMService: ObservableObject {
         status = "正在控制对端"
         lastLocalPos = NSEvent.mouseLocation
         connectOutbound(to: host)
-        send(["t": "enter", "side": side.rawValue])
+        let screen = NSScreen.main?.frame ?? .zero
+        // 交接位置按边缘比例给，对端据此把指针放到同一相对高度，屏幕尺寸不同也不会跳
+        var norm = 0.5
+        switch side {
+        case .right, .left: norm = (lastLocalPos.y - screen.minY) / max(1, screen.height)
+        case .up, .down: norm = (lastLocalPos.x - screen.minX) / max(1, screen.width)
+        }
+        pendingEnterAt = Date().timeIntervalSince1970
+        send(["t": "enter", "side": side.rawValue, "nx": Double(norm),
+              "w": Double(screen.width), "h": Double(screen.height)])
     }
 
     private func releaseCapture() {
@@ -333,15 +347,43 @@ final class KVMService: ObservableObject {
         switch t {
         case "enter":
             receiving = true
-            remotePos = NSEvent.mouseLocation
+            let screen = NSScreen.main?.frame ?? .zero
+            let peerW = obj["w"] as? Double ?? Double(screen.width)
+            let peerH = obj["h"] as? Double ?? Double(screen.height)
+            recvScale = CGSize(width: screen.width / max(1, peerW), height: screen.height / max(1, peerH))
+            let norm = obj["nx"] as? Double ?? 0.5
+            switch side {
+            case .right:   // 对端在我右边，我从左边缘接管
+                remotePos = CGPoint(x: screen.minX + 2, y: screen.minY + screen.height * norm)
+            case .left:
+                remotePos = CGPoint(x: screen.maxX - 2, y: screen.minY + screen.height * norm)
+            case .up:
+                remotePos = CGPoint(x: screen.minX + screen.width * norm, y: screen.maxY - 2)
+            case .down:
+                remotePos = CGPoint(x: screen.minX + screen.width * norm, y: screen.minY + 2)
+            }
             status = "对端正在控制本机"
+            postMouse(.mouseMoved, remotePos)
             let opp: ShareSide = { switch side { case .right: return .left; case .left: return .right; case .up: return .down; case .down: return .up } }()
-            send(["t": "ack", "side": opp.rawValue])
+            send(["t": "ack", "side": opp.rawValue,
+                  "w": Double(screen.width), "h": Double(screen.height)])
+        case "ack":
+            if pendingEnterAt > 0 {
+                latencyMs = Int((Date().timeIntervalSince1970 - pendingEnterAt) * 1000)
+                pendingEnterAt = 0
+                if capturing { status = "正在控制对端 · 延迟 \(latencyMs) ms" }
+            }
         case "leave":
+            if capturing {
+                // 对端在它那边把指针滑回去了，本机要收回控制权
+                capturing = false
+                suppressUntil = Date().timeIntervalSince1970 + 0.6
+            }
             receiving = false
             status = axTrusted ? "已就绪" : "未授权"
         case "m":
-            let dx = obj["dx"] as? Double ?? 0, dy = obj["dy"] as? Double ?? 0
+            let dx = (obj["dx"] as? Double ?? 0) * recvScale.width
+            let dy = (obj["dy"] as? Double ?? 0) * recvScale.height
             let screen = NSScreen.main?.frame ?? .zero
             remotePos.x = min(max(remotePos.x + dx, screen.minX), screen.maxX - 1)
             remotePos.y = min(max(remotePos.y + dy, screen.minY), screen.maxY - 1)
@@ -349,6 +391,8 @@ final class KVMService: ObservableObject {
             // 顶到对端那条边就交还控制权
             if remotePos.x <= screen.minX + 1.5, side == .right { finishReceiving() }
             if remotePos.x >= screen.maxX - 1.5, side == .left { finishReceiving() }
+            if remotePos.y <= screen.minY + 1.5, side == .up { finishReceiving() }
+            if remotePos.y >= screen.maxY - 1.5, side == .down { finishReceiving() }
         case "b":
             let btn = obj["btn"] as? Int ?? 0
             let down = obj["down"] as? Bool ?? false

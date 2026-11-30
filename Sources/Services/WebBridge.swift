@@ -287,7 +287,9 @@ final class WebBridge: ObservableObject {
                 "trusted": KVMService.shared.axTrusted,
                 "side": KVMService.shared.side.rawValue,
                 "clip": KVMService.shared.clipboardEnabled,
-                "last": KVMService.shared.lastClipSummary
+                "last": KVMService.shared.lastClipSummary,
+                "latency": KVMService.shared.latencyMs,
+                "events": KVMService.shared.eventsSent
             ]
             let data = (try? JSONSerialization.data(withJSONObject: js)) ?? Data()
             respond(conn, status: 200, type: "application/json; charset=utf-8", body: data)

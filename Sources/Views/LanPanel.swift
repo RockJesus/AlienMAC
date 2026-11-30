@@ -114,7 +114,8 @@ struct LanPanel: View {
             HStack(spacing: 8) {
                 Text("键鼠与剪贴板共享")
                     .font(.system(size: 13 * AppTheme.fontScale, weight: .semibold))
-                Text(kvm.enabled ? (kvm.capturing ? "正在控制对端" : (kvm.receiving ? "对端正在控制本机" : "待命"))
+                Text(kvm.enabled ? (kvm.capturing ? (kvm.latencyMs > 0 ? "控制对端 · \(kvm.latencyMs)ms" : "正在控制对端")
+                                               : (kvm.receiving ? "对端正在控制本机" : "待命"))
                                  : "已关闭")
                     .font(.system(size: 10 * AppTheme.fontScale, weight: .semibold))
                     .foregroundColor(kvm.enabled ? Color(red: 0.2, green: 0.95, blue: 0.6) : .secondary)
@@ -154,6 +155,11 @@ struct LanPanel: View {
                     .font(.system(size: 10.5 * AppTheme.fontScale))
                     .foregroundColor(.secondary)
                 Spacer()
+                if kvm.eventsSent > 0 {
+                    Text("已发 \(kvm.eventsSent) 个输入事件")
+                        .font(.system(size: 10 * AppTheme.fontScale, design: .monospaced))
+                        .foregroundColor(.secondary.opacity(0.8))
+                }
                 if !kvm.lastClipSummary.isEmpty {
                     Text(kvm.lastClipSummary)
                         .font(.system(size: 10 * AppTheme.fontScale, design: .monospaced))
