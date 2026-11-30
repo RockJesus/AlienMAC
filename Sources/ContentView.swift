@@ -526,7 +526,7 @@ struct ContentView: View {
         switch updater.state {
         case .available: return Color(red: 0.25, green: 0.85, blue: 1)
         case .checking: return Color(nsColor: .secondaryLabelColor)
-        default: return Color(nsColor: .secondaryLabelColor).opacity(0.7)
+        default: return Color(red: 0.36, green: 0.82, blue: 1.0)
         }
     }
 
@@ -589,8 +589,8 @@ struct ContentView: View {
                         .foregroundColor(.secondary.opacity(0.9))
                 }
                 Spacer(minLength: 10)
-                statusLink("globe", "作者博客 · rockjesus.cn", "https://rockjesus.cn")
-                statusLink("chevron.left.forwardslash.chevron.right", "源码仓库 · github.com/RockJesus", "https://github.com/RockJesus")
+                statusLink("globe", "博客", "作者博客 · rockjesus.cn", "https://rockjesus.cn", Color(red: 0.30, green: 0.85, blue: 1.0))
+                statusLink("chevron.left.forwardslash.chevron.right", "GitHub", "源码仓库 · github.com/RockJesus", "https://github.com/RockJesus", Color(red: 0.72, green: 0.55, blue: 1.0))
                 Rectangle().fill(Color.white.opacity(0.12)).frame(width: 1, height: 12)
                 Button {
                     openUpdateCenter()
@@ -609,11 +609,12 @@ struct ContentView: View {
                     .padding(.horizontal, 9)
                     .padding(.vertical, 5)
                     .background(
-                        Capsule().fill(updateEntryColor.opacity(updateEntryHighlighted ? 0.26 : 0.14))
+                        Capsule().fill(updateEntryColor.opacity(updateEntryHighlighted ? 0.34 : 0.20))
                     )
                     .overlay(
-                        Capsule().strokeBorder(updateEntryColor.opacity(updateEntryHighlighted ? 0.6 : 0.3), lineWidth: 0.9)
+                        Capsule().strokeBorder(updateEntryColor.opacity(updateEntryHighlighted ? 0.85 : 0.55), lineWidth: 1)
                     )
+                    .shadow(color: updateEntryColor.opacity(updateEntryHighlighted ? 0.45 : 0.28), radius: updateEntryHighlighted ? 8 : 5)
                     .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
@@ -625,29 +626,37 @@ struct ContentView: View {
     }
 
     /// 状态条上的常驻外链入口（作者博客 / GitHub），胶囊按钮，悬停变青
-    private func statusLink(_ icon: String, _ help: String, _ url: String) -> some View {
-        StatusIconChip(icon: icon, help: help, url: url)
+    private func statusLink(_ icon: String, _ label: String, _ help: String, _ url: String, _ tint: Color) -> some View {
+        StatusIconChip(icon: icon, label: label, help: help, url: url, tint: tint)
     }
 
     private struct StatusIconChip: View {
         let icon: String
+        let label: String
         let help: String
         let url: String
+        let tint: Color
         @State private var hover = false
 
         var body: some View {
             Button {
                 if let u = URL(string: url) { NSWorkspace.shared.open(u) }
             } label: {
-                Image(systemName: icon)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(hover ? Color.cyan : Color.white.opacity(0.9))
-                    .frame(width: 38, height: 24)
-                    .background(Capsule().fill(Color.white.opacity(hover ? 0.18 : 0.11)))
-                    .overlay(
-                        Capsule().strokeBorder(hover ? Color.cyan.opacity(0.55) : Color.white.opacity(0.2), lineWidth: 0.9)
-                    )
-                    .contentShape(Capsule())
+                HStack(spacing: 4) {
+                    Image(systemName: icon)
+                        .font(.system(size: 10.5, weight: .semibold))
+                    Text(label)
+                        .font(.system(size: 10.5 * AppTheme.fontScale, weight: .medium))
+                }
+                .foregroundColor(tint.opacity(hover ? 1 : 0.95))
+                .padding(.horizontal, 9)
+                .frame(height: 24)
+                .background(Capsule().fill(tint.opacity(hover ? 0.34 : 0.20)))
+                .overlay(
+                    Capsule().strokeBorder(tint.opacity(hover ? 0.85 : 0.55), lineWidth: 1)
+                )
+                .shadow(color: tint.opacity(hover ? 0.45 : 0.28), radius: hover ? 8 : 5)
+                .contentShape(Capsule())
             }
             .buttonStyle(.plain)
             .onHover { hovering in
