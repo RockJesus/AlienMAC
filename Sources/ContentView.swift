@@ -16,7 +16,7 @@ extension Notification.Name {
 
 /// 右侧竖排一级入口（原顶栏那一排按钮）
 enum SidebarPage: String, CaseIterable, Identifiable {
-    case light, touchpad, keys, presets, models, phone, triggers, peripherals, thermal, vision, settings, debug
+    case light, touchpad, keys, presets, models, phone, triggers, peripherals, thermal, vision, lan, settings, debug
 
     var id: String { rawValue }
 
@@ -35,6 +35,7 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .peripherals: return "外设"
         case .thermal: return "散热"
         case .vision: return "视觉"
+        case .lan: return "局域网"
         case .settings: return "设置"
         case .debug: return "调试"
         }
@@ -52,6 +53,7 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .peripherals: return "keyboard.badge.ellipsis"
         case .thermal: return "thermometer.medium"
         case .vision: return "eye"
+        case .lan: return "network"
         case .settings: return "gearshape"
         case .debug: return "waveform.path.ecg"
         }
@@ -225,6 +227,7 @@ struct ContentView: View {
             // 手机访问：开机即开服务，扫码就能用，不需要手动开关
             WebBridge.shared.bind(viewModel)
             WebBridge.shared.start()
+            LanPeerService.shared.bind(viewModel)
         }
     }
 
@@ -810,6 +813,8 @@ struct ContentView: View {
                     ThermalPanel()
                 case .vision:
                     VisionPanel()
+                case .lan:
+                    LanPanel().environmentObject(viewModel)
                 case .settings:
                     settingsSheet
                 case .debug:

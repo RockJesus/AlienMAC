@@ -35,6 +35,9 @@ final class WebBridge: ObservableObject {
     private var listener: NWListener?
     private var port: UInt16 = 0
 
+    /// 当前监听的端口（局域网互控用来识别本机、判断自己不是对端）
+    var currentPort: UInt16 { port }
+
     private final class Connection {
         let id = UUID()
         let nw: NWConnection
@@ -239,6 +242,18 @@ final class WebBridge: ObservableObject {
             startStream(conn)
 
         case ("POST", "/api/action"):
+            if let object = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] {
+                DispatchQueue.main.async { [weak self] in self?.action?(object) }
+            }
+            respond(conn, status: 200, type: "application/json; charset=utf-8", body: Data("{\"ok\":true}".utf8))
+            scheduleBroadcast(force: true)
+
+        case ("POST", "/api/peer"):
+            guard LanPeerService.shared.accepting else {
+                respond(conn, status: 403, type: "application/json; charset=utf-8",
+                        body: Data("{\"ok\":false,\"reason\":\"lan-control-off\"}".utf8))
+                return
+            }
             if let object = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] {
                 DispatchQueue.main.async { [weak self] in self?.action?(object) }
             }

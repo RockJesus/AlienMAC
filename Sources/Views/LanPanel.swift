@@ -1,0 +1,265 @@
+//
+//  LanPanel.swift
+//  AlienMAC
+//
+//  局域网互控面板：本机状态、发现的对端、手动添加、双向同步开关
+//
+
+import SwiftUI
+import AppKit
+
+struct LanPanel: View {
+
+    @ObservedObject var lan = LanPeerService.shared
+    @EnvironmentObject private var viewModel: LightingViewModel
+
+    @State private var manualHost = ""
+    @State private var manualPort = "8899"
+    @State private var copiedAddress = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                header
+                localCard
+                peerSection
+                manualCard
+                tipsCard
+
+                if !lan.lastMessage.isEmpty {
+                    Text(lan.lastMessage)
+                        .font(.system(size: 11.5 * AppTheme.fontScale))
+                        .foregroundColor(Color(red: 0.4, green: 0.95, blue: 0.7))
+                }
+            }
+            .padding(18)
+        }
+    }
+
+    // MARK: 头部
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "network")
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(LinearGradient(colors: [Color(red: 0.2, green: 0.9, blue: 1),
+                                                         Color(red: 0.8, green: 0.3, blue: 1)],
+                                                startPoint: .topLeading, endPoint: .bottomTrailing))
+            VStack(alignment: .leading, spacing: 2) {
+                Text("局域网互控")
+                    .font(.system(size: 17 * AppTheme.fontScale, weight: .semibold))
+                Text("同一网段的两台 AlienMAC 互相发现、互改灯效、双向同步")
+                    .font(.system(size: 12 * AppTheme.fontScale))
+                    .foregroundColor(.secondary)
+            }
+            Spacer()
+            Text(lan.accepting ? "可被控制" : "拒绝控制")
+                .font(.system(size: 10.5 * AppTheme.fontScale, weight: .semibold))
+                .foregroundColor(lan.accepting ? Color(red: 0.2, green: 0.95, blue: 0.6) : .orange)
+                .padding(.horizontal, 8).padding(.vertical, 3)
+                .background(Capsule().fill((lan.accepting ? Color(red: 0.2, green: 0.95, blue: 0.6) : Color.orange).opacity(0.15)))
+        }
+    }
+
+    // MARK: 本机
+
+    private var localCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("本机")
+                    .font(.system(size: 13 * AppTheme.fontScale, weight: .semibold))
+                Spacer()
+                Text(viewModel.controller.model.shortName)
+                    .font(.system(size: 11 * AppTheme.fontScale, design: .monospaced))
+                    .foregroundColor(.secondary)
+            }
+            HStack(spacing: 8) {
+                Text(lan.localPort > 0 ? "http://\(lan.localIP):\(lan.localPort)" : "服务启动中…")
+                    .font(.system(size: 12.5 * AppTheme.fontScale, design: .monospaced))
+                    .textSelection(.enabled)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .foregroundColor(Color(red: 0.4, green: 0.85, blue: 1.0))
+                Button(copiedAddress ? "已复制" : "复制") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString("http://\(lan.localIP):\(lan.localPort)", forType: .string)
+                    copiedAddress = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { copiedAddress = false }
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 11 * AppTheme.fontScale, weight: .semibold))
+                .foregroundColor(Color(red: 0.35, green: 0.9, blue: 1.0))
+                Spacer()
+                Toggle("允许同网段控制", isOn: $lan.accepting)
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+                    .font(.system(size: 11.5 * AppTheme.fontScale))
+            }
+            Text("两台机器都装 AlienMAC 并连同一路由，就会自动出现在下面的列表里；关掉开关后对方推过来的指令会被 403 拒绝。")
+                .font(.system(size: 11 * AppTheme.fontScale))
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(cardBackground)
+    }
+
+    // MARK: 对端列表
+
+    private var peerSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("发现的设备")
+                    .font(.system(size: 13 * AppTheme.fontScale, weight: .semibold))
+                Spacer()
+                Text(lan.peers.isEmpty ? "0 台" : "\(lan.peers.count) 台")
+                    .font(.system(size: 11 * AppTheme.fontScale))
+                    .foregroundColor(.secondary)
+            }
+            if lan.peers.isEmpty {
+                Text("还没有发现其它 AlienMAC。确认另一台机器也在运行 App、同一 Wi-Fi/网段；Bonjour 被防火墙挡住时，用下面的手动添加直接填 IP。")
+                    .font(.system(size: 11.5 * AppTheme.fontScale))
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                ForEach(lan.peers) { peer in
+                    peerRow(peer)
+                }
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(cardBackground)
+    }
+
+    private func peerRow(_ peer: LanPeer) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 7) {
+                Circle()
+                    .fill(peer.reachable ? Color(red: 0.2, green: 0.95, blue: 0.6) : Color.white.opacity(0.25))
+                    .frame(width: 7, height: 7)
+                Text(peer.name)
+                    .font(.system(size: 12.5 * AppTheme.fontScale, weight: .semibold))
+                    .lineLimit(1)
+                Text(peer.modelName.isEmpty ? "未接 AlienFX" : peer.modelName)
+                    .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
+                    .foregroundColor(.secondary)
+                Spacer()
+                Text("\(peer.host):\(peer.port)")
+                    .font(.system(size: 10 * AppTheme.fontScale, design: .monospaced))
+                    .foregroundColor(.secondary.opacity(0.75))
+            }
+            HStack(spacing: 8) {
+                Text("\(peer.effectName.isEmpty ? "—" : peer.effectName) · \(peer.brightness)%" + (peer.lightsOff ? " · 已关灯" : ""))
+                    .font(.system(size: 10.5 * AppTheme.fontScale))
+                    .foregroundColor(.secondary)
+                Spacer()
+                if peer.paused {
+                    Text("对方已拒绝")
+                        .font(.system(size: 10 * AppTheme.fontScale))
+                        .foregroundColor(.orange)
+                }
+                actionButton("推送本机", icon: "arrow.up.right", tint: Color(red: 0.3, green: 0.9, blue: 1.0)) {
+                    lan.pushLocal(to: peer)
+                }
+                actionButton("拉取对方", icon: "arrow.down.left", tint: Color(red: 0.72, green: 0.55, blue: 1.0)) {
+                    lan.pullRemote(peer)
+                }
+                actionButton(lan.syncIDs.contains(peer.id) ? "同步中" : "双向同步",
+                             icon: lan.syncIDs.contains(peer.id) ? "arrow.left.arrow.right.circle.fill" : "arrow.left.arrow.right",
+                             tint: lan.syncIDs.contains(peer.id) ? Color(red: 0.2, green: 0.95, blue: 0.6) : Color(red: 0.36, green: 0.82, blue: 1.0)) {
+                    lan.toggleSync(peer)
+                }
+                Button {
+                    lan.remove(peer)
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundColor(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help("从列表移除")
+            }
+        }
+        .padding(9)
+        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.white.opacity(0.04)))
+        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(Color.white.opacity(0.07), lineWidth: 1))
+    }
+
+    private func actionButton(_ title: String, icon: String, tint: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: icon).font(.system(size: 9.5, weight: .semibold))
+                Text(title).font(.system(size: 10 * AppTheme.fontScale, weight: .medium))
+            }
+            .foregroundColor(tint)
+            .padding(.horizontal, 7).padding(.vertical, 3.5)
+            .background(Capsule().fill(tint.opacity(0.14)))
+            .overlay(Capsule().stroke(tint.opacity(0.40), lineWidth: 0.8))
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: 手动添加
+
+    private var manualCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("手动添加")
+                .font(.system(size: 13 * AppTheme.fontScale, weight: .semibold))
+            HStack(spacing: 8) {
+                TextField("对方 IP，例如 192.168.1.23", text: $manualHost)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 11.5 * AppTheme.fontScale))
+                TextField("端口", text: $manualPort)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 62)
+                    .font(.system(size: 11.5 * AppTheme.fontScale, design: .monospaced))
+                Button("添加") {
+                    lan.addManual(host: manualHost, port: Int(manualPort) ?? 8899)
+                    manualHost = ""
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+            }
+            Text("对方端口在它的「手机访问」页或本页地址里能看到，默认 8899。")
+                .font(.system(size: 10.5 * AppTheme.fontScale))
+                .foregroundColor(.secondary)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(cardBackground)
+    }
+
+    private var tipsCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("双向同步怎么用")
+                .font(.system(size: 12.5 * AppTheme.fontScale, weight: .semibold))
+            tip("1", "两台都装 2.14 以上版本，连同一路由；Bonjour 自动发现，不需要记 IP。")
+            tip("2", "列表里点「双向同步」，这台机器改灯效就会推到对方，对方改也会落回这台。")
+            tip("3", "只想单向改对方，用「推送本机」；只想抄对方的，用「拉取对方」。")
+            tip("4", "两端都开同步也不会打架：收到远端改动后 2 秒内不再回推，避免来回震荡。")
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(cardBackground)
+    }
+
+    private func tip(_ index: String, _ text: String) -> some View {
+        HStack(alignment: .top, spacing: 6) {
+            Text(index)
+                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                .foregroundColor(Color(red: 0.35, green: 0.9, blue: 1.0))
+                .frame(width: 12, height: 12)
+                .background(Circle().fill(Color(red: 0.35, green: 0.9, blue: 1.0).opacity(0.16)))
+            Text(text)
+                .font(.system(size: 11 * AppTheme.fontScale))
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var cardBackground: some View {
+        RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.045))
+    }
+}
