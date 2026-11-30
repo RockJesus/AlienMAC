@@ -59,12 +59,18 @@ struct AW558ConsoleView: View {
     @State private var remoteLoaded = false
     @State private var remoteLoading = false
     @State private var remotePushTask: DispatchWorkItem?
+    @State private var remoteOnline = true
+    @State private var remoteNeedsResend = false
 
     init(device: PeripheralDevice, remote: AW558RemoteTarget? = nil, onClose: (() -> Void)? = nil) {
         self.device = device
         self.remote = remote
         self.onClose = onClose
-        _settings = State(initialValue: AW558SettingsStore.load(vid: device.vendorID, pid: device.productID))
+        if let remote, let cached = AW558ConsoleView.cachedRemote(remote) {
+            _settings = State(initialValue: cached)
+        } else {
+            _settings = State(initialValue: AW558SettingsStore.load(vid: device.vendorID, pid: device.productID))
+        }
         if remote == nil {
             AW558Sync.shared.attach(vid: device.vendorID, pid: device.productID, name: device.product)
         }
@@ -110,6 +116,29 @@ struct AW558ConsoleView: View {
         .onAppear {
             if let remote, !remoteLoaded { loadRemote(remote) }
         }
+        .task(id: remote?.id) {
+            guard let remote else { return }
+            while !Task.isCancelled {
+                await heartbeatRemote(remote)
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+            }
+        }
+    }
+
+    // MARK: - 远程缓存
+
+    static func cacheKey(_ remote: AW558RemoteTarget) -> String { "aw558.remote.\(remote.id)" }
+
+    static func cachedRemote(_ remote: AW558RemoteTarget) -> AW558ControlSettings? {
+        guard let data = UserDefaults.standard.data(forKey: cacheKey(remote)),
+              let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
+        return AW558Sync.settings(from: obj)
+    }
+
+    private func storeRemoteCache(_ target: AW558RemoteTarget) {
+        let payload = AW558Sync.payload(settings: settings.sanitized(), name: device.product)
+        guard let data = try? JSONSerialization.data(withJSONObject: payload) else { return }
+        UserDefaults.standard.set(data, forKey: Self.cacheKey(target))
     }
 
     // MARK: - 页头 / 导航 / 页脚
@@ -150,6 +179,14 @@ struct AW558ConsoleView: View {
                             .padding(.horizontal, 6).padding(.vertical, 1.5)
                             .background(Color.orange.opacity(0.18), in: Capsule())
                             .foregroundColor(.orange)
+                        HStack(spacing: 3) {
+                            Circle()
+                                .fill(remoteOnline ? Color.green : Color.orange)
+                                .frame(width: 5, height: 5)
+                            Text(remoteOnline ? "在线" : "离线")
+                                .font(.system(size: 9 * AppTheme.fontScale))
+                                .foregroundColor(remoteOnline ? .green : .orange)
+                        }
                     }
                     Text(device.vidPid)
                         .font(.system(size: 9.5 * AppTheme.fontScale, design: .monospaced))
@@ -187,15 +224,18 @@ struct AW558ConsoleView: View {
 
     private func remoteBanner(_ remote: AW558RemoteTarget) -> some View {
         HStack(spacing: 7) {
-            Image(systemName: "wifi")
+            Image(systemName: remoteOnline ? "wifi" : "wifi.slash")
                 .font(.system(size: 10 * AppTheme.fontScale, weight: .semibold))
-                .foregroundColor(.orange)
-            Text("正在控制 \(remote.name)（\(remote.host):\(remote.port)）上的 AW558：改动实时发送过去并写进对方鼠标。宏序列只在本机生效。")
+                .foregroundColor(remoteOnline ? .orange : .yellow)
+            Text(remoteOnline
+                 ? "正在控制 \(remote.name)（\(remote.host):\(remote.port)）上的 AW558：改动实时发送过去并写进对方鼠标。宏序列只在本机生效。"
+                 : "\(remote.name) 当前离线：界面先按上次读到的参数，改动会缓存，等它恢复后自动补发。")
                 .font(.system(size: 10 * AppTheme.fontScale))
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
+        .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
         .background(Color.orange.opacity(0.08))
@@ -962,8 +1002,22 @@ struct AW558ConsoleView: View {
                   let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
                   let aw = obj["aw558"] as? [String: Any] else {
                 DispatchQueue.main.async {
+                    remoteOnline = false
                     statusOK = false
-                    statusLine = "读取 \(remote.name) 的鼠标参数失败"
+                    if ProcessInfo.processInfo.environment["ALIENMAC_AW558_PUSH"] == "1" {
+                        // 取证：对端离线时先改一组参数，验证恢复后自动补发
+                        var draft = Self.cachedRemote(remote) ?? settings
+                        draft.color1 = "00FF88"
+                        draft.brightness = 60
+                        remoteLoading = true
+                        settings = draft
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { remoteLoading = false }
+                        storeRemoteCache(remote)
+                        remoteNeedsResend = true
+                        statusLine = "读取 \(remote.name) 的鼠标参数失败（已缓存自检改动，等恢复后补发）"
+                        return
+                    }
+                    statusLine = "读取 \(remote.name) 的鼠标参数失败（先用上次缓存）"
                 }
                 return
             }
@@ -974,6 +1028,8 @@ struct AW558ConsoleView: View {
                 settings = parsed
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { remoteLoading = false }
                 statusOK = true
+                remoteOnline = true
+                storeRemoteCache(remote)
                 statusLine = "已读取 \(remote.name) 当前参数"
                 log.append("远程目标 \(remote.name) · DPI \(parsed.dpiValues.first ?? 0) · \(parsed.brightness)%")
                 if ProcessInfo.processInfo.environment["ALIENMAC_AW558_PUSH"] == "1" {
@@ -984,6 +1040,41 @@ struct AW558ConsoleView: View {
                 }
             }
         }.resume()
+    }
+
+    /// 每 5 秒探一次对端：维持在线标记，恢复后把缓存的改动补发
+    private func heartbeatRemote(_ remote: AW558RemoteTarget) async {
+        guard let url = URL(string: "http://\(remote.host):\(remote.port)/api/state") else { return }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 2
+        do {
+            let (data, _) = try await URLSession.shared.data(for: req)
+            guard let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+                  obj["aw558"] is [String: Any] else {
+                throw URLError(.badServerResponse)
+            }
+            await MainActor.run {
+                if !remoteOnline {
+                    statusOK = true
+                    statusLine = "已重新连上 \(remote.name)"
+                    log.append("重连 \(remote.name) · 恢复下发")
+                }
+                remoteOnline = true
+                if remoteNeedsResend {
+                    remoteNeedsResend = false
+                    pushRemote(label: "重连补发")
+                }
+            }
+        } catch {
+            await MainActor.run {
+                if remoteOnline {
+                    statusOK = false
+                    statusLine = "\(remote.name) 离线，改动会缓存并在恢复后补发"
+                    log.append("离线 \(remote.name) · \(error.localizedDescription)")
+                }
+                remoteOnline = false
+            }
+        }
     }
 
     /// 改动合并 250ms 再发，避免拖滑杆时刷一屏请求
@@ -1012,12 +1103,18 @@ struct AW558ConsoleView: View {
             let code = (response as? HTTPURLResponse)?.statusCode ?? 0
             DispatchQueue.main.async {
                 if let error {
+                    remoteOnline = false
+                    remoteNeedsResend = true
                     statusOK = false
-                    statusLine = "发送到 \(remote.name) 失败：\(error.localizedDescription)"
+                    statusLine = "发送到 \(remote.name) 失败：\(error.localizedDescription)（缓存，恢复后补发）"
                 } else if code == 403 {
+                    remoteNeedsResend = true
                     statusOK = false
-                    statusLine = "\(remote.name) 关了「允许被控」"
+                    statusLine = "\(remote.name) 关了「允许被控」（缓存，恢复后补发）"
                 } else {
+                    remoteOnline = true
+                    remoteNeedsResend = false
+                    storeRemoteCache(remote)
                     statusOK = true
                     let prefix = label.map { "\($0) · " } ?? ""
                     statusLine = "\(prefix)已发送 \(remote.name) · DPI \(clean.dpiValues.first ?? 0) · \(clean.brightness)%"
