@@ -83,7 +83,9 @@ final class LanPeerService: NSObject, ObservableObject {
     private var localChangeSink: AnyCancellable?
     private var pushWork: DispatchWorkItem?
     /// 本机改动序号：毫秒时间戳，保证单调递增；对端只用它判断包的新旧
-    @Published private(set) var localSeq: Int = 0
+    /// 不参与 SwiftUI 订阅：序号是纯内部计数，走 @Published 会在后台线程触发
+    /// objectWillChange，把 body 求值拉到非主线程上（曾导致栈溢出崩溃）
+    private(set) var localSeq: Int = 0
     /// 每个对端最后接受的推送序号：迟到的旧包直接丢（否则会把刚改的参数盖回去）
     private var peerWriteSeq: [String: Int] = [:]
     private var started = false

@@ -208,7 +208,17 @@ final class WebBridge: ObservableObject {
             return
         }
         let body = contentLength > 0 ? conn.buffer.subdata(in: bodyStart..<(bodyStart + contentLength)) : Data()
-        route(conn, method: method, path: path, body: body)
+        // 路由里会改写 ViewModel 与 LanPeerService 的 @Published；这些写入会同步触发
+        // SwiftUI 的 body 求值，而 NWConnection 回调跑在 com.alienmac.web 这条 512K 栈的
+        // worker 线程上，巨大的 ContentView.body 直接把栈撑爆（SIGBUS / stack guard）。
+        // 统一回主线程处理，状态变更与界面刷新都在主线程完成。
+        if Thread.isMainThread {
+            route(conn, method: method, path: path, body: body)
+        } else {
+            DispatchQueue.main.async { [weak self] in
+                self?.route(conn, method: method, path: path, body: body)
+            }
+        }
     }
 
     private func close(_ id: UUID) {
