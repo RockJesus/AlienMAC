@@ -70,6 +70,9 @@ final class KVMService: ObservableObject {
     private var pendingEnterAt: TimeInterval = 0
     private var lastLocalPos = CGPoint.zero
     private var suppressUntil: TimeInterval = 0
+    private var edgeArmed = true
+    private var enteredAt: TimeInterval = 0
+    private let rearmDistance: CGFloat = 60
 
     private init() {
         enabled = defaults.object(forKey: "kvm.enabled") as? Bool ?? true
@@ -297,15 +300,25 @@ final class KVMService: ObservableObject {
             }
         }
 
-        // 没在捕获：看鼠标是不是顶到了朝向对端的那条边
-        if type == .mouseMoved, !receiving, enabled, Date().timeIntervalSince1970 > suppressUntil,
-           let host = peerHost, !host.isEmpty {
+        // 没在捕获：先看指针是否已离开那条边足够远，再允许重新接管
+        if type == .mouseMoved {
+            let dist: CGFloat
             switch side {
-            case .right where loc.x >= screen.maxX - 1.5: beginCapture(host)
-            case .left where loc.x <= screen.minX + 1.5: beginCapture(host)
-            case .up where loc.y >= screen.maxY - 1.5: beginCapture(host)
-            case .down where loc.y <= screen.minY + 1.5: beginCapture(host)
-            default: break
+            case .right: dist = screen.maxX - loc.x
+            case .left: dist = loc.x - screen.minX
+            case .up: dist = screen.maxY - loc.y
+            case .down: dist = loc.y - screen.minY
+            }
+            if dist > rearmDistance { edgeArmed = true }
+            if edgeArmed, !receiving, enabled, Date().timeIntervalSince1970 > suppressUntil,
+               let host = peerHost, !host.isEmpty {
+                switch side {
+                case .right where loc.x >= screen.maxX - 1.5: beginCapture(host)
+                case .left where loc.x <= screen.minX + 1.5: beginCapture(host)
+                case .up where loc.y >= screen.maxY - 1.5: beginCapture(host)
+                case .down where loc.y <= screen.minY + 1.5: beginCapture(host)
+                default: break
+                }
             }
         }
         return Unmanaged.passUnretained(event)
@@ -336,6 +349,7 @@ final class KVMService: ObservableObject {
     }
 
     private func beginCapture(_ host: String) {
+        guard edgeArmed else { return }
         capturing = true
         receiving = false
         status = "正在控制对端"
@@ -368,16 +382,17 @@ final class KVMService: ObservableObject {
         switch t {
         case "enter":
             receiving = true
+            enteredAt = Date().timeIntervalSince1970
             let screen = NSScreen.main?.frame ?? .zero
             let peerW = obj["w"] as? Double ?? Double(screen.width)
             let peerH = obj["h"] as? Double ?? Double(screen.height)
             recvScale = CGSize(width: screen.width / max(1, peerW), height: screen.height / max(1, peerH))
             let norm = obj["nx"] as? Double ?? 0.5
             switch side {
-            case .right:   // 对端在我右边，我从左边缘接管
-                remotePos = CGPoint(x: screen.minX + 2, y: screen.minY + screen.height * norm)
-            case .left:
+            case .right:   // 对端在我右边：指针从我的右边缘进来
                 remotePos = CGPoint(x: screen.maxX - 2, y: screen.minY + screen.height * norm)
+            case .left:    // 对端在我左边：指针从我的左边缘进来
+                remotePos = CGPoint(x: screen.minX + 2, y: screen.minY + screen.height * norm)
             case .up:
                 remotePos = CGPoint(x: screen.minX + screen.width * norm, y: screen.maxY - 2)
             case .down:
@@ -398,6 +413,7 @@ final class KVMService: ObservableObject {
             if capturing {
                 // 对端在它那边把指针滑回去了，本机要收回控制权
                 capturing = false
+                edgeArmed = false
                 suppressUntil = Date().timeIntervalSince1970 + 0.6
             }
             receiving = false
@@ -409,11 +425,13 @@ final class KVMService: ObservableObject {
             remotePos.x = min(max(remotePos.x + dx, screen.minX), screen.maxX - 1)
             remotePos.y = min(max(remotePos.y + dy, screen.minY), screen.maxY - 1)
             postMouse(.mouseMoved, remotePos)
-            // 顶到对端那条边就交还控制权
-            if remotePos.x <= screen.minX + 1.5, side == .right { finishReceiving() }
-            if remotePos.x >= screen.maxX - 1.5, side == .left { finishReceiving() }
-            if remotePos.y <= screen.minY + 1.5, side == .up { finishReceiving() }
-            if remotePos.y >= screen.maxY - 1.5, side == .down { finishReceiving() }
+            // 沿进来的那条边滑出，就交还控制权（与进入边一致，避免落点即触发出局）
+            if Date().timeIntervalSince1970 > enteredAt + 0.15 {
+                if remotePos.x >= screen.maxX - 1.5, side == .right { finishReceiving() }
+                if remotePos.x <= screen.minX + 1.5, side == .left { finishReceiving() }
+                if remotePos.y >= screen.maxY - 1.5, side == .up { finishReceiving() }
+                if remotePos.y <= screen.minY + 1.5, side == .down { finishReceiving() }
+            }
         case "b":
             let btn = obj["btn"] as? Int ?? 0
             let down = obj["down"] as? Bool ?? false
@@ -436,6 +454,7 @@ final class KVMService: ObservableObject {
 
     private func finishReceiving() {
         receiving = false
+        edgeArmed = false
         status = axTrusted ? "已就绪" : "未授权"
         send(["t": "leave"])
         suppressUntil = Date().timeIntervalSince1970 + 0.4
