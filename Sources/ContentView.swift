@@ -600,42 +600,61 @@ struct ContentView: View {
                             ProgressView().controlSize(.mini).scaleEffect(0.7)
                         }
                         Image(systemName: updateEntryIcon)
-                            .font(.system(size: 9.5, weight: .semibold))
+                            .font(.system(size: 11, weight: .semibold))
                             .foregroundColor(updateEntryColor)
                         Text(updateEntryTitle)
-                            .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
+                            .font(.system(size: 11.5 * AppTheme.fontScale, design: .monospaced))
                             .foregroundColor(updateEntryColor)
                     }
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 3)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 5)
                     .background(
-                        RoundedRectangle(cornerRadius: 5, style: .continuous)
-                            .fill(updateEntryColor.opacity(updateEntryHighlighted ? 0.12 : 0))
+                        Capsule().fill(updateEntryColor.opacity(updateEntryHighlighted ? 0.26 : 0.14))
                     )
-                    .contentShape(Rectangle())
+                    .overlay(
+                        Capsule().strokeBorder(updateEntryColor.opacity(updateEntryHighlighted ? 0.6 : 0.3), lineWidth: 0.9)
+                    )
+                    .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
                 .help(updateEntryHelp)
             }
-            .padding(.horizontal, 16)
-            .frame(height: 30)
+            .padding(.horizontal, 14)
+            .frame(height: 42)
         }
     }
 
-    /// 状态条上的常驻外链入口（作者博客 / GitHub）
+    /// 状态条上的常驻外链入口（作者博客 / GitHub），胶囊按钮，悬停变青
     private func statusLink(_ icon: String, _ help: String, _ url: String) -> some View {
-        Button {
-            if let u = URL(string: url) { NSWorkspace.shared.open(u) }
-        } label: {
-            Image(systemName: icon)
-                .font(.system(size: 9.5, weight: .semibold))
-                .foregroundColor(.secondary.opacity(0.85))
-                .padding(.horizontal, 4)
-                .padding(.vertical, 3)
-                .contentShape(Rectangle())
+        StatusIconChip(icon: icon, help: help, url: url)
+    }
+
+    private struct StatusIconChip: View {
+        let icon: String
+        let help: String
+        let url: String
+        @State private var hover = false
+
+        var body: some View {
+            Button {
+                if let u = URL(string: url) { NSWorkspace.shared.open(u) }
+            } label: {
+                Image(systemName: icon)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(hover ? Color.cyan : Color.white.opacity(0.9))
+                    .frame(width: 38, height: 24)
+                    .background(Capsule().fill(Color.white.opacity(hover ? 0.18 : 0.11)))
+                    .overlay(
+                        Capsule().strokeBorder(hover ? Color.cyan.opacity(0.55) : Color.white.opacity(0.2), lineWidth: 0.9)
+                    )
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .onHover { hovering in
+                withAnimation(.easeOut(duration: 0.14)) { hover = hovering }
+            }
+            .help(help)
         }
-        .buttonStyle(.plain)
-        .help(help)
     }
 
     /// 竖排一级入口：原顶栏那一排按钮，挪到面板左缘
