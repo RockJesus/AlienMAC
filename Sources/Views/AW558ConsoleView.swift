@@ -57,6 +57,7 @@ struct AW558ConsoleView: View {
     @State private var confirmReset = false
     @State private var showAdvancedMacro = false
     @State private var remoteLoaded = false
+    @State private var remoteLoading = false
     @State private var remotePushTask: DispatchWorkItem?
 
     init(device: PeripheralDevice, remote: AW558RemoteTarget? = nil, onClose: (() -> Void)? = nil) {
@@ -93,6 +94,7 @@ struct AW558ConsoleView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Color(nsColor: .windowBackgroundColor).opacity(0.98))
         .onChange(of: settings) { newValue in
+            if remoteLoading { return }
             if remote != nil {
                 scheduleRemotePush()
             } else {
@@ -967,7 +969,10 @@ struct AW558ConsoleView: View {
             }
             let parsed = AW558Sync.settings(from: aw)
             DispatchQueue.main.async {
+                // 首次铺参数会触发 onChange：先挡住，避免刚进门就把同款参数回推一遍（会白写好几十帧）
+                remoteLoading = true
                 settings = parsed
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { remoteLoading = false }
                 statusOK = true
                 statusLine = "已读取 \(remote.name) 当前参数"
                 log.append("远程目标 \(remote.name) · DPI \(parsed.dpiValues.first ?? 0) · \(parsed.brightness)%")
