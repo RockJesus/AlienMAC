@@ -146,6 +146,15 @@ struct LanPanel: View {
         .background(cardBackground)
     }
 
+    private func discoveryTag(_ by: String) -> String {
+        switch by {
+        case "scan": return "扫描"
+        case "beacon": return "广播"
+        case "manual": return "手动"
+        default: return "Bonjour"
+        }
+    }
+
     private func peerRow(_ peer: LanPeer) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 7) {
@@ -162,6 +171,12 @@ struct LanPanel: View {
                 Text("\(peer.host):\(peer.port)")
                     .font(.system(size: 10 * AppTheme.fontScale, design: .monospaced))
                     .foregroundColor(.secondary.opacity(0.75))
+                Text(discoveryTag(peer.foundBy))
+                    .font(.system(size: 9 * AppTheme.fontScale))
+                    .foregroundColor(.secondary.opacity(0.7))
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 1)
+                    .background(Color.white.opacity(0.06), in: Capsule())
             }
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 1) {
