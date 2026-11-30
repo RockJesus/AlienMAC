@@ -80,12 +80,29 @@ final class KVMService: ObservableObject {
 
     // MARK: 生命周期
 
+    private var trustTimer: Timer?
+
     func start() {
         refreshTrust()
+        startTrustWatch()
         startListener()
         if enabled { installTap() }
         startClipboardWatch()
         applyEnabled()
+    }
+
+    private func startTrustWatch() {
+        guard trustTimer == nil else { return }
+        trustTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            let now = AXIsProcessTrusted()
+            if now != self.axTrusted {
+                self.axTrusted = now
+                self.status = now ? (self.enabled ? "已就绪" : "已关闭") : "需要在系统设置里允许辅助功能"
+            }
+            if now, self.tap == nil, self.enabled { self.installTap() }
+        }
+        RunLoop.main.add(trustTimer!, forMode: .common)
     }
 
     func refreshTrust() {
@@ -302,8 +319,12 @@ final class KVMService: ObservableObject {
         case .up: p = CGPoint(x: min(max(NSEvent.mouseLocation.x, screen.minX + 2), screen.maxX - 2), y: screen.maxY - 2)
         case .down: p = CGPoint(x: min(max(NSEvent.mouseLocation.x, screen.minX + 2), screen.maxX - 2), y: screen.minY + 2)
         }
-        CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: p, mouseButton: .left)?
-            .post(tap: .cghidEventTap)
+        if axTrusted {
+            CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: p, mouseButton: .left)?
+                .post(tap: .cghidEventTap)
+        } else {
+            CGWarpMouseCursorPosition(p)
+        }
     }
 
     private func sendKey(_ event: CGEvent, down: Bool) {
@@ -421,6 +442,10 @@ final class KVMService: ObservableObject {
     }
 
     private func postMouse(_ type: CGEventType, _ p: CGPoint, button: CGMouseButton = .left) {
+        if type == .mouseMoved {
+            // 无辅助功能权限时 post 会被系统静默丢弃，warp 不需要授权，先保证跨屏移动可见
+            CGWarpMouseCursorPosition(p)
+        }
         let e = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: p, mouseButton: button)
         e?.setIntegerValueField(.eventSourceUserData, value: magic)
         e?.post(tap: .cghidEventTap)

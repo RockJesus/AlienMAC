@@ -289,6 +289,10 @@ final class WebBridge: ObservableObject {
             }
             respond(conn, status: 200, type: "application/json; charset=utf-8", body: Data("{\"ok\":true}".utf8))
 
+        case ("POST", "/api/kvm/trust"):
+            DispatchQueue.main.async { KVMService.shared.requestAccessibility(); KVMService.shared.openAccessibilitySettings() }
+            respond(conn, status: 200, type: "application/json; charset=utf-8", body: Data("{\"ok\":true}".utf8))
+
         case ("GET", "/api/kvm/status"):
             let js: [String: Any] = [
                 "enabled": KVMService.shared.enabled,
