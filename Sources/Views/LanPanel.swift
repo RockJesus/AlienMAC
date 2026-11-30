@@ -117,8 +117,21 @@ struct LanPanel: View {
                     .font(.system(size: 11 * AppTheme.fontScale))
                     .foregroundColor(.secondary)
             }
+            HStack(spacing: 8) {
+                Text(lan.discoveryStatus)
+                    .font(.system(size: 10.5 * AppTheme.fontScale))
+                    .foregroundColor(.secondary.opacity(0.85))
+                    .lineLimit(2)
+                Spacer()
+                if lan.scanning {
+                    ProgressView().controlSize(.small)
+                }
+                actionButton("扫描网段", icon: "dot.radiowaves.left.and.right", tint: Color(red: 0.36, green: 0.82, blue: 1.0)) {
+                    lan.scanSubnet()
+                }
+            }
             if lan.peers.isEmpty {
-                Text("还没有发现其它 AlienMAC。确认另一台机器也在运行 App、同一 Wi-Fi/网段；Bonjour 被防火墙挡住时，用下面的手动添加直接填 IP。")
+                Text("还没有发现其它 AlienMAC。三件事最容易挡发现：系统设置→隐私与安全性→本地网络 里给 AlienMAC 打开；双方在同一 Wi-Fi 且路由器没开 AP 隔离；对方的「允许同网段控制」是开的。都确认还不行，点「扫描网段」或直接填 IP。")
                     .font(.system(size: 11.5 * AppTheme.fontScale))
                     .foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

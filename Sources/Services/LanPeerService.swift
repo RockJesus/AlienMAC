@@ -33,6 +33,9 @@ struct LanPeer: Identifiable, Equatable {
     var manual: Bool = false
     var paused: Bool = false    // 对方拒绝被控
     var aw558Summary: String = ""
+    var effectCode: String = ""
+    var foundBy: String = "bonjour"   // bonjour / beacon / scan / manual
+    var peerDeviceID: String = ""      // 对方的 deviceID，用来合并多网卡的同机
 
     var reachable: Bool {
         guard let lastSeen else { return false }
@@ -58,6 +61,11 @@ final class LanPeerService: NSObject, ObservableObject {
     @Published private(set) var localIP: String = WebBridge.lanIPv4() ?? "127.0.0.1"
     @Published private(set) var localPort: Int = 0
     @Published var lastMessage: String = ""
+    /// 发现通道状态，面板上直接展示，省得盲猜
+    @Published var bonjourServices: Int = 0
+    @Published var scanning: Bool = false
+    @Published var discoveryStatus: String = "尚未发现对端"
+
 
     /// 本机唯一标识：用来识别自己、避免把自己当对端
     let localID: String
@@ -71,6 +79,7 @@ final class LanPeerService: NSObject, ObservableObject {
     private var localChangeSink: AnyCancellable?
     private var pushWork: DispatchWorkItem?
     private var started = false
+    private var lastScanAt = Date.distantPast
 
     private override init() {
         if let saved = UserDefaults.standard.string(forKey: "AlienMAC.lan.deviceID") {
@@ -86,11 +95,22 @@ final class LanPeerService: NSObject, ObservableObject {
             syncIDs = Set(saved)
         }
         for host in manualHosts {
-            let parts = host.split(separator: ":")
+                let parts = host.split(separator: ":")
             let port = Int(parts.count > 1 ? String(parts[1]) : "") ?? 8899
             let h = String(parts[0])
-            peers.append(LanPeer(id: "\(h):\(port)", name: h, host: h, port: port, manual: true))
+            peers.append(LanPeer(id: "\(h):\(port)", name: h, host: h, port: port, manual: true, foundBy: "manual"))
         }
+    }
+
+    /// 调试用：把当前对端列表原样吐出来，排查「为什么重复/为什么发现不了」
+    func debugJSON() -> String {
+        let items: [[String: Any]] = peers.map {
+            ["id": $0.id, "name": $0.name, "host": $0.host, "port": $0.port,
+             "by": $0.foundBy, "manual": $0.manual, "reachable": $0.reachable,
+             "v": $0.version]
+        }
+        let payload: [String: Any] = ["peers": items, "bonjour": bonjourServices, "status": discoveryStatus, "local": "\(localIP):\(localPort)"]
+        return (try? JSONSerialization.data(withJSONObject: payload)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
     }
 
     // MARK: 生命周期
@@ -113,10 +133,27 @@ final class LanPeerService: NSObject, ObservableObject {
         timer = Timer.scheduledTimer(withTimeInterval: 2.5, repeats: true) { [weak self] _ in
             self?.refreshAll()
         }
+        LanBeacon.shared.onPeer = { [weak self] hello in
+            self?.upsert(host: hello.host, port: hello.port, name: hello.name, foundBy: "beacon")
+        }
+        LanBeacon.shared.start(
+            localID: localID,
+            port: localPort,
+            name: Host.current().localizedName ?? "AlienMAC",
+            model: vm?.controller.model.name ?? "AlienMAC",
+            version: AppInfo.shortVersion
+        )
+        discoveryStatus = "正在搜索 Bonjour 与广播…"
         refreshAll()
+        // Bonjour 被路由器组播隔离时，兜底扫一遍网段
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
+            guard let self, self.peers.allSatisfy({ !$0.reachable && !$0.manual }) else { return }
+            self.scanSubnet()
+        }
     }
 
     func stop() {
+        LanBeacon.shared.stop()
         browser?.stop()
         browser = nil
         timer?.invalidate()
@@ -207,6 +244,70 @@ final class LanPeerService: NSObject, ObservableObject {
         localIP = WebBridge.lanIPv4() ?? localIP
         if localPort == 0 { localPort = Int(WebBridge.shared.currentPort) }
         for peer in peers { probe(peer.id) }
+        if peers.isEmpty, !scanning, Date().timeIntervalSince(lastScanAt) > 25 {
+            discoveryStatus = "Bonjour 暂无结果，正在扫同网段…"
+        }
+    }
+
+    /// 同网段扫描：只做 TCP 连接探测，命中后再拿 /api/state 核对身份
+    func scanSubnet() {
+        guard !scanning else { return }
+        scanning = true
+        lastScanAt = Date()
+        let candidates = LanBeacon.scanCandidates()
+        let ports = Array(Set([8899, localPort, 8900])).filter { $0 > 0 }
+        discoveryStatus = "扫网段 \(candidates.count) 个地址…"
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            guard let self else { return }
+            var hits: [(String, Int)] = []
+            let lock = NSLock()
+            let group = DispatchGroup()
+            let sem = DispatchSemaphore(value: 40)
+            for host in candidates {
+                for port in ports {
+                    sem.wait()
+                    group.enter()
+                    DispatchQueue.global(qos: .utility).async {
+                        defer { sem.signal(); group.leave() }
+                        if LanBeacon.canConnect(host: host, port: port) {
+                            lock.lock(); hits.append((host, port)); lock.unlock()
+                        }
+                    }
+                }
+            }
+            group.wait()
+            DispatchQueue.main.async {
+                self.scanning = false
+                if hits.isEmpty {
+                    self.discoveryStatus = "网段没扫到对端：检查两台是否同一网段、对方是否允许局域网控制"
+                } else {
+                    self.discoveryStatus = "扫到 \(hits.count) 个可能的地址"
+                    for (host, port) in hits {
+                        self.upsert(host: host, port: port, name: host, foundBy: "scan")
+                    }
+                }
+            }
+        }
+    }
+
+    /// 广播 / 扫描 / Bonjour 共用：已有就刷新，没有就加进来再核对身份
+    private func upsert(host: String, port: Int, name: String, foundBy: String) {
+        let id = "\(host):\(port)"
+        if id == "\(localIP):\(localPort)" { return }
+        if let idx = peers.firstIndex(where: { $0.host == host && $0.port == port }) {
+            // 占位名（纯 IP）被真名替换，来源标记只升不降
+            if peers[idx].name == host, name != host { peers[idx].name = name }
+            if peers[idx].foundBy == "scan" { peers[idx].foundBy = foundBy }
+            probe(peers[idx].id)
+            return
+        }
+        // 兜底：极端情况下两边同时落库，落库后再按 host:port 去一次
+        peers.removeAll { $0.host == host && $0.port == port }
+        var peer = LanPeer(id: id, name: name, host: host, port: port, foundBy: foundBy)
+        peer.id = id
+        peers.append(peer)
+        probe(id)
+        if peers.count == 1 { discoveryStatus = "通过\(foundBy == "beacon" ? "广播" : foundBy == "scan" ? "网段扫描" : "Bonjour")发现 1 台" }
     }
 
     private func markOffline(_ id: String) {
@@ -224,31 +325,49 @@ final class LanPeerService: NSObject, ObservableObject {
         updated.connected = obj["connected"] as? Bool ?? false
         updated.hardware = obj["hardware"] as? Bool ?? false
         updated.version = obj["version"] as? String ?? ""
+        updated.peerDeviceID = obj["deviceID"] as? String ?? updated.peerDeviceID
         updated.lastSeen = Date()
         let newBrightness = (obj["brightness"] as? NSNumber)?.intValue ?? 0
         let newEffect = obj["effect"] as? String ?? ""
         let newPrimary = obj["primary"] as? String ?? ""
         let newOff = obj["lightsOff"] as? Bool ?? false
-        let changed = newBrightness != peer.brightness || newEffect != (obj["effect"] as? String ?? "")
+        let changed = newBrightness != peer.brightness || newEffect != peer.effectCode
         if let aw = obj["aw558"] as? [String: Any] {
             let dpi = (aw["dpi"] as? [Int])?.first ?? 0
             let bright = aw["brightness"] as? Int ?? 0
             let name = aw["name"] as? String ?? "AW558"
-            updated.aw558Summary = "\(name) · DPI \(dpi) · 亮度 \(bright)%"
+            let shortName = name.uppercased().contains("AW558") ? "AW558" : name
+            updated.aw558Summary = "\(shortName) · DPI \(dpi) · \(bright)%"
         } else {
             updated.aw558Summary = ""
         }
-        peers[idx] = updated
+        updated.brightness = newBrightness
+        updated.effectName = obj["effectName"] as? String ?? ""
+        updated.primary = newPrimary
+        updated.lightsOff = newOff
+        updated.effectCode = newEffect
+
+        // 同一台机器可能同时有 Wi‑Fi 和有线两个 IP：按 deviceID 合并，只留一条；
+        // 被合并那条如果开了跟随同步，把标记转到保留下来的这条上
+        if !updated.peerDeviceID.isEmpty {
+            let dupes = peers.filter { $0.peerDeviceID == updated.peerDeviceID && $0.id != id }
+            for dup in dupes where syncIDs.contains(dup.id) {
+                syncIDs.remove(dup.id)
+                syncIDs.insert(id)
+            }
+            peers.removeAll { $0.peerDeviceID == updated.peerDeviceID && $0.id != id }
+        }
+        // 合并后重新定位，别用已经失效的下标
+        guard let live = peers.firstIndex(where: { $0.id == id }) else { return }
+        peers[live] = updated
+
         // 跟随状态：对方变了就把变化落到本机
         if syncIDs.contains(id), Date() > suppressUntil,
            changed || newPrimary != peer.primary || newOff != peer.lightsOff {
             applyRemote(obj, to: updated, manualPull: false)
         }
-        peers[idx].brightness = newBrightness
-        peers[idx].effectName = obj["effectName"] as? String ?? ""
-        peers[idx].primary = newPrimary
-        peers[idx].lightsOff = newOff
     }
+
 
     // MARK: 应用远端的灯效
 
@@ -323,6 +442,10 @@ extension LanPeerService: NetServiceBrowserDelegate, NetServiceDelegate {
 
     func netServiceBrowser(_ browser: NetServiceBrowser, didFind service: NetService, moreComing: Bool) {
         guard service.type.contains("_http") else { return }
+        // 只解析自家服务，别把打印机、NAS 之类的 _http 全拉进来
+        guard service.name.hasPrefix("AlienMAC") || service.name.hasPrefix("MacBook") || service.name.hasPrefix("iMac") else { return }
+        bonjourServices = resolving.count + 1
+        discoveryStatus = "Bonjour 发现 \(bonjourServices) 个服务，正在解析…"
         service.delegate = self
         resolving.append(service)
         service.resolve(withTimeout: 5)
@@ -337,14 +460,12 @@ extension LanPeerService: NetServiceBrowserDelegate, NetServiceDelegate {
 
     func netServiceDidResolveAddress(_ sender: NetService) {
         guard let host = Self.ipv4(from: sender.addresses), sender.port > 0 else { return }
-        let id = "\(host):\(sender.port)"
-        if id == "\(localIP):\(localPort)" { return }
-        if peers.contains(where: { $0.id == id }) {
-            probe(id)
-            return
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.upsert(host: host, port: sender.port,
+                        name: sender.name.replacingOccurrences(of: ".local", with: ""),
+                        foundBy: "bonjour")
         }
-        peers.append(LanPeer(id: id, name: sender.name.replacingOccurrences(of: ".local", with: ""), host: host, port: sender.port))
-        probe(id)
     }
 
     private static func ipv4(from addresses: [Data]?) -> String? {

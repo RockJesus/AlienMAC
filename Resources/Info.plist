@@ -19,15 +19,21 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>2.14.1</string>
+	<string>2.14.2</string>
 	<key>CFBundleVersion</key>
-	<string>2.14.1</string>
+	<string>2.14.2</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.utilities</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>13.0</string>
 	<key>LSUIElement</key>
 	<false/>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>AlienMAC 需要访问局域网，与另一台装了 AlienMAC 的机器互相发现、同步灯效和外设参数。只在你点击推送/同步时才会发送数据。</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_http._tcp</string>
+	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>AlienMAC 需要访问摄像头预览画面并做在场检测，画面只在本机内存处理，不保存</string>
 	<key>NSHumanReadableCopyright</key>

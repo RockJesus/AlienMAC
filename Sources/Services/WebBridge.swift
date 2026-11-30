@@ -238,6 +238,9 @@ final class WebBridge: ObservableObject {
         case ("GET", "/api/state"):
             respond(conn, status: 200, type: "application/json; charset=utf-8", body: Data(currentJSON().utf8))
 
+        case ("GET", "/api/peers"):
+            respond(conn, status: 200, type: "application/json; charset=utf-8", body: Data(LanPeerService.shared.debugJSON().utf8))
+
         case ("GET", "/api/events"):
             startStream(conn)
 
