@@ -589,6 +589,9 @@ struct ContentView: View {
                         .foregroundColor(.secondary.opacity(0.9))
                 }
                 Spacer(minLength: 10)
+                statusLink("globe", "作者博客 · rockjesus.cn", "https://rockjesus.cn")
+                statusLink("chevron.left.forwardslash.chevron.right", "源码仓库 · github.com/RockJesus", "https://github.com/RockJesus")
+                Rectangle().fill(Color.white.opacity(0.12)).frame(width: 1, height: 12)
                 Button {
                     openUpdateCenter()
                 } label: {
@@ -617,6 +620,22 @@ struct ContentView: View {
             .padding(.horizontal, 16)
             .frame(height: 30)
         }
+    }
+
+    /// 状态条上的常驻外链入口（作者博客 / GitHub）
+    private func statusLink(_ icon: String, _ help: String, _ url: String) -> some View {
+        Button {
+            if let u = URL(string: url) { NSWorkspace.shared.open(u) }
+        } label: {
+            Image(systemName: icon)
+                .font(.system(size: 9.5, weight: .semibold))
+                .foregroundColor(.secondary.opacity(0.85))
+                .padding(.horizontal, 4)
+                .padding(.vertical, 3)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
     }
 
     /// 竖排一级入口：原顶栏那一排按钮，挪到面板左缘
@@ -1123,16 +1142,6 @@ struct ContentView: View {
                 }
                 .padding(.top, 2)
 
-                VStack(alignment: .leading, spacing: 7) {
-                    Text("作者：RockJesus")
-                        .font(.system(size: 12.5 * AppTheme.fontScale, weight: .medium))
-                        .foregroundColor(.secondary)
-                    HStack(spacing: 8) {
-                        linkButton("作者博客", icon: "globe", url: "https://rockjesus.cn")
-                        linkButton("GitHub", icon: "chevron.left.forwardslash.chevron.right", url: "https://github.com/RockJesus")
-                    }
-                }
-                .padding(.top, 2)
             }
         }
     }
@@ -2525,11 +2534,10 @@ struct ContentView: View {
                         InfoRow(label: "版本", value: AppInfo.version)
                         InfoRow(label: "支持机型", value: "Alienware 17 R4 (424 × 332 × 30 mm)")
                         InfoRow(label: "数据目录", value: "~/Library/Application Support/AlienMAC")
-                        HStack(spacing: 8) {
-                            linkButton("作者博客", icon: "globe", url: "https://rockjesus.cn")
-                            linkButton("GitHub", icon: "chevron.left.forwardslash.chevron.right", url: "https://github.com/RockJesus")
-                        }
-                        .padding(.top, 2)
+                        InfoRow(label: "作者", value: "RockJesus")
+                        Text("作者博客与 GitHub 已常驻右下角状态条：地球图标打开 rockjesus.cn，</> 图标打开 github.com/RockJesus。")
+                            .font(.system(size: 12.5 * AppTheme.fontScale)).foregroundColor(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 .padding(.horizontal, 22)
