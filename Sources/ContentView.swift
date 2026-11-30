@@ -562,15 +562,24 @@ struct ContentView: View {
                 .frame(height: 1)
             HStack(spacing: 7) {
                 PulsingDot(active: viewModel.isConnected)
-                Button {
-                    page = .models
+                Menu {
+                    Button("打开机型库") { page = .models }
+                    Button("重新检测设备") { viewModel.controller.redetect() }
+                    Button("复制设备信息") { copyDeviceSummary() }
                 } label: {
-                    Text(viewModel.isConnected ? viewModel.controller.model.shortName : "未连接")
-                        .font(.system(size: 11 * AppTheme.fontScale, weight: .medium))
-                        .foregroundColor(.secondary)
+                    HStack(spacing: 3) {
+                        Text(viewModel.isConnected ? viewModel.controller.model.shortName : "未连接")
+                            .font(.system(size: 11 * AppTheme.fontScale, weight: .medium))
+                            .foregroundColor(.secondary)
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 7, weight: .semibold))
+                            .foregroundColor(.secondary.opacity(0.55))
+                    }
                 }
-                .buttonStyle(.plain)
-                .help("打开机型库")
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("设备菜单：机型库 / 重新检测 / 复制设备信息")
                 Circle().fill(Color.white.opacity(0.12)).frame(width: 2.5, height: 2.5)
                 Text(page.title)
                     .font(.system(size: 11 * AppTheme.fontScale))
@@ -621,6 +630,22 @@ struct ContentView: View {
             .padding(.horizontal, 14)
             .frame(height: 42)
         }
+    }
+
+    /// 把当前设备信息复制到剪贴板，方便贴到 issue 或聊天里
+    private func copyDeviceSummary() {
+        var lines: [String] = []
+        lines.append("AlienMAC \(AppInfo.version)")
+        lines.append("机型：\(viewModel.controller.model.name)" + (viewModel.controller.manualModelID == nil ? "（自动识别）" : "（手动指定）"))
+        if let info = viewModel.controller.deviceInfo {
+            lines.append("设备：\(info.productName)")
+            lines.append("VID/PID：0x\(String(format: "%04X", info.vendorID)) / 0x\(String(format: "%04X", info.productID))")
+            lines.append("协议：\(info.proto.rawValue) · \(info.outputReportSize) 字节报文")
+        }
+        lines.append("灯区：13 个（实测）")
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.setString(lines.joined(separator: "\n"), forType: .string)
     }
 
     /// 状态条的「写入」指示：未写入是暗青虚线感，写入后亮青并带一点微光
