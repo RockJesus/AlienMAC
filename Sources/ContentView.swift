@@ -576,9 +576,7 @@ struct ContentView: View {
                     .font(.system(size: 11 * AppTheme.fontScale))
                     .foregroundColor(.secondary.opacity(0.85))
                 Circle().fill(Color.white.opacity(0.12)).frame(width: 2.5, height: 2.5)
-                Text(viewModel.lastWriteAt.map { "写入 \(Self.clock.string(from: $0))" } ?? "写入 —")
-                    .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
-                    .foregroundColor(.secondary.opacity(viewModel.lastWriteAt == nil ? 0.4 : 0.55))
+                writeStatusLabel
                     .help(viewModel.lastWriteAt == nil
                           ? "改动任意颜色或效果后，这里开始记录下发时刻"
                           : "本次运行已下发 \(viewModel.writeCount) 帧")
@@ -623,6 +621,23 @@ struct ContentView: View {
             .padding(.horizontal, 14)
             .frame(height: 42)
         }
+    }
+
+    /// 状态条的「写入」指示：未写入是暗青虚线感，写入后亮青并带一点微光
+    private var writeStatusLabel: some View {
+        let tint = Color(red: 0.36, green: 0.82, blue: 1.0)
+        let written = viewModel.lastWriteAt != nil
+        return HStack(spacing: 4) {
+            Circle()
+                .fill(tint.opacity(written ? 0.95 : 0.3))
+                .frame(width: 5, height: 5)
+                .shadow(color: tint.opacity(written ? 0.7 : 0), radius: 3)
+            Text(viewModel.lastWriteAt.map { Self.clock.string(from: $0) } ?? "未写入")
+                .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
+                .foregroundColor(tint.opacity(written ? 0.95 : 0.4))
+                .shadow(color: tint.opacity(written ? 0.55 : 0), radius: 3)
+        }
+        .animation(.easeOut(duration: 0.25), value: written)
     }
 
     /// 状态条上的常驻外链入口（作者博客 / GitHub），胶囊按钮，悬停变青
