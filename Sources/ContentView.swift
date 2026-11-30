@@ -586,7 +586,7 @@ struct ContentView: View {
                 case .models:
                     AWCCModelLibraryView()
                 case .phone:
-                    MobileAccessView()
+                    MobileAccessView(inline: true)
                 case .triggers:
                     TriggerSettingsView().environmentObject(viewModel)
                 case .peripherals:

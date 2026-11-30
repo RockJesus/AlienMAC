@@ -13,6 +13,7 @@ struct AWCCModelLibraryView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var selectedID: String?
     @State private var showProtocols = false
+    @State private var protocolNoteOpen = false
 
     private var models: [AWCCModelInfo] { AWCCCatalogStore.shared.models }
 
@@ -87,16 +88,7 @@ struct AWCCModelLibraryView: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
                 modelList
-                Text(AWCCDeviceInit.shared.isEmpty
-                     ? "下发协议：02 08 01 → 颜色帧 → 02 08 01 → 02 04 00 → 02 09 00 → 02 05 00 · 就绪序列未附带"
-                     : "下发协议：02 08 01 → 颜色帧 → 02 08 01 → 02 04 00 → 02 09 00 → 02 05 00 · 就绪序列 \(AWCCDeviceInit.shared.count) 帧")
-                    .font(.system(size: 11.5 * AppTheme.fontScale))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text("链号即 AWCC 的 ZoneID、掩码即 1 << LedID；17 R4 的 11 条与实抓报文逐条一致，其余机型按同一规则从官方资源推导，按「同协议 / 他协议 / 无通道」分级标注，不冒充可控制。")
-                    .font(.system(size: 11.5 * AppTheme.fontScale))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                protocolNote
             }
         }
         .padding(20)
@@ -138,6 +130,51 @@ struct AWCCModelLibraryView: View {
             }
         }
         .frame(maxWidth: .infinity)
+        .mask(
+            LinearGradient(stops: [
+                .init(color: .black, location: 0),
+                .init(color: .black, location: 0.92),
+                .init(color: .clear, location: 1)
+            ], startPoint: .top, endPoint: .bottom)
+        )
+    }
+
+    /// 协议与链号说明：默认收起成一行，点开才展开，给列表多留高度
+    private var protocolNote: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.15)) { protocolNoteOpen.toggle() }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "info.circle")
+                        .font(.system(size: 11))
+                        .foregroundColor(.cyan.opacity(0.85))
+                    Text("下发协议与链号")
+                        .font(.system(size: 11.5 * AppTheme.fontScale, weight: .medium))
+                    Spacer()
+                    Image(systemName: protocolNoteOpen ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 10))
+                        .foregroundColor(.secondary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if protocolNoteOpen {
+                Text(AWCCDeviceInit.shared.isEmpty
+                     ? "02 08 01 → 颜色帧 → 02 08 01 → 02 04 00 → 02 09 00 → 02 05 00 · 就绪序列未附带"
+                     : "02 08 01 → 颜色帧 → 02 08 01 → 02 04 00 → 02 09 00 → 02 05 00 · 就绪序列 \(AWCCDeviceInit.shared.count) 帧")
+                    .font(.system(size: 11 * AppTheme.fontScale))
+                    .foregroundStyle(.secondary)
+                Text("链号即 AWCC 的 ZoneID、掩码即 1 << LedID；17 R4 的 11 条与实抓报文逐条一致，其余机型按同一规则从官方资源推导，按「同协议 / 他协议 / 无通道」分级标注，不冒充可控制。")
+                    .font(.system(size: 11 * AppTheme.fontScale))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.white.opacity(0.04)))
     }
 
     // MARK: - 机型详情
