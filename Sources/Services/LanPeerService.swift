@@ -34,6 +34,8 @@ struct LanPeer: Identifiable, Equatable {
     var paused: Bool = false    // 对方拒绝被控
     var aw558Summary: String = ""
     var effectCode: String = ""
+    /// 对方状态序号（毫秒时间戳，单调递增）：用来丢弃迟到的旧包
+    var seq: Int = 0
     var foundBy: String = "bonjour"   // bonjour / beacon / scan / manual
     var peerDeviceID: String = ""      // 对方的 deviceID，用来合并多网卡的同机
 
@@ -80,6 +82,10 @@ final class LanPeerService: NSObject, ObservableObject {
     private var autoSynced: Set<String> = []
     private var localChangeSink: AnyCancellable?
     private var pushWork: DispatchWorkItem?
+    /// 本机改动序号：毫秒时间戳，保证单调递增；对端只用它判断包的新旧
+    @Published private(set) var localSeq: Int = 0
+    /// 每个对端最后接受的推送序号：迟到的旧包直接丢（否则会把刚改的参数盖回去）
+    private var peerWriteSeq: [String: Int] = [:]
     private var started = false
     private var lastScanAt = Date.distantPast
 
@@ -335,6 +341,10 @@ final class LanPeerService: NSObject, ObservableObject {
         let newEffect = obj["effect"] as? String ?? ""
         let newPrimary = obj["primary"] as? String ?? ""
         let newOff = obj["lightsOff"] as? Bool ?? false
+        // 序号比上次见过的更旧 → 迟到的旧包，只刷新在线状态，不套用灯效
+        let remoteSeq = (obj["seq"] as? NSNumber)?.intValue ?? 0
+        let stale = remoteSeq > 0 && remoteSeq < peer.seq
+        updated.seq = max(updated.seq, remoteSeq)
         let changed = newBrightness != peer.brightness || newEffect != peer.effectCode
         // 空对象 / 全零说明对方根本没插鼠标，不能当成「AW558 · DPI 0 · 0%」
         if let aw = obj["aw558"] as? [String: Any], !aw.isEmpty,
@@ -381,18 +391,20 @@ final class LanPeerService: NSObject, ObservableObject {
         }
 
         // 跟随状态：对方变了就把变化落到本机
-        if syncIDs.contains(id), Date() > suppressUntil,
+        if syncIDs.contains(id), Date() > suppressUntil, !stale,
            changed || newPrimary != peer.primary || newOff != peer.lightsOff {
-            applyRemote(obj, to: updated, manualPull: false)
+            applyRemote(obj, to: updated, manualPull: false, seq: remoteSeq)
         }
     }
 
 
     // MARK: 应用远端的灯效
 
-    private func applyRemote(_ obj: [String: Any], to peer: LanPeer, manualPull: Bool) {
+    private func applyRemote(_ obj: [String: Any], to peer: LanPeer, manualPull: Bool, seq: Int = 0) {
         guard let vm else { return }
         suppressUntil = Date().addingTimeInterval(2.0)
+        // 跟随了对方的改动后，本机序号至少追上对方，避免自己的回声被对方当成新包
+        if seq > localSeq { localSeq = seq }
         var action: [String: Any] = ["type": "sync"]
         if let code = obj["effect"] as? String { action["effect"] = code }
         if let hex = obj["primary"] as? String { action["primary"] = hex }
@@ -406,10 +418,33 @@ final class LanPeerService: NSObject, ObservableObject {
 
     // MARK: 推送本机
 
+    /// 收到对端 POST /api/peer 时判断新旧：比本机当前状态（或该对端上次推来的）更旧就丢
+    func shouldAcceptPeerWrite(from id: String, seq: Int) -> Bool {
+        guard seq > 0 else { return true }          // 旧版本没带序号，照旧放行
+        if let last = peerWriteSeq[id], seq <= last { return false }
+        let floorSeq = max(localSeq, peerWriteSeq[id] ?? 0)
+        if floorSeq > 0, seq <= floorSeq { return false }
+        peerWriteSeq[id] = seq
+        if seq > localSeq { localSeq = seq }
+        return true
+    }
+
+    /// 毫秒时间戳做序号，同一毫秒内连点也保证严格递增
+    private func nextLocalSeq() -> Int {
+        let ms = Int(Date().timeIntervalSince1970 * 1000)
+        localSeq = max(localSeq + 1, ms)
+        return localSeq
+    }
+
     private func localActionBody(_ vm: LightingViewModel) -> [String: Any]? {
         let snap = vm.webSnapshot()
+        // 每次推送带一个新的序号：对方只接受比它见过的更新的那份
+        let stamp = nextLocalSeq()
         var body: [String: Any] = [
             "type": "sync",
+            "deviceID": localID,
+            "seq": stamp,
+            "ts": Int(Date().timeIntervalSince1970 * 1000),
             "effect": snap["effect"] as? String ?? "",
             "primary": snap["primary"] as? String ?? "",
             "brightness": snap["brightness"] as? Int ?? 100,

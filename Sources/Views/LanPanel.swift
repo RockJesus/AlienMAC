@@ -285,10 +285,10 @@ struct LanPanel: View {
         VStack(alignment: .leading, spacing: 6) {
             Text("双向同步怎么用")
                 .font(.system(size: 12.5 * AppTheme.fontScale, weight: .semibold))
-            tip("1", "两台都装 2.14.8 以上版本，连同一路由；Bonjour 自动发现，不需要记 IP。")
+            tip("1", "两台都装 2.15.0 以上版本，连同一路由；Bonjour 自动发现，不需要记 IP。")
             tip("2", "发现对端后自动建立双向同步，不再需要点按钮；任意一台改灯效，另一台立刻跟随。")
             tip("3", "对端插着 AW558 时，外设页会出现它的鼠标条目，点「控制这台」即可远程改 DPI、灯效和亮度。")
-            tip("4", "不想被跟随时点行尾的暂停；收到远端改动后 2 秒内不再回推，避免来回震荡。")
+            tip("4", "不想被跟随时点行尾的暂停；每份状态带递增序号，迟到的旧包会被丢掉，新设置不会被盖回去。")
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -117,11 +117,14 @@ final class AW558Sync: ObservableObject {
     @discardableResult
     func applyRemote(_ dict: [String: Any]) -> Bool {
         syncWithMonitor()
-        guard present else { return false }
+        // 没接鼠标的机器也要收下这份参数：3D 模型的灯条要跟着对端的颜色/光效走
         let s = Self.settings(from: dict, base: settings)
-        AW558SettingsStore.save(s, vid: vid, pid: pid)
+        let storeVid = present ? vid : 0x04CA
+        let storePid = present ? pid : 0x00A5
+        AW558SettingsStore.save(s, vid: storeVid, pid: storePid)
         settings = s
         revision += 1
+        guard present else { return false }
         _ = AW558Console.applyAll(s, vid: vid, pid: pid)
         return true
     }

@@ -246,7 +246,12 @@ final class WebBridge: ObservableObject {
 
         case ("POST", "/api/action"):
             if let object = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] {
-                DispatchQueue.main.async { [weak self] in self?.action?(object) }
+                // 迟到的旧包（序号比本机或该对端上一份更早）直接丢，不再覆盖新设置
+                let fromID = object["deviceID"] as? String ?? ""
+                let seq = (object["seq"] as? NSNumber)?.intValue ?? 0
+                if LanPeerService.shared.shouldAcceptPeerWrite(from: fromID, seq: seq) {
+                    DispatchQueue.main.async { [weak self] in self?.action?(object) }
+                }
             }
             respond(conn, status: 200, type: "application/json; charset=utf-8", body: Data("{\"ok\":true}".utf8))
             scheduleBroadcast(force: true)
@@ -258,7 +263,12 @@ final class WebBridge: ObservableObject {
                 return
             }
             if let object = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] {
-                DispatchQueue.main.async { [weak self] in self?.action?(object) }
+                // 迟到的旧包（序号比本机或该对端上一份更早）直接丢，不再覆盖新设置
+                let fromID = object["deviceID"] as? String ?? ""
+                let seq = (object["seq"] as? NSNumber)?.intValue ?? 0
+                if LanPeerService.shared.shouldAcceptPeerWrite(from: fromID, seq: seq) {
+                    DispatchQueue.main.async { [weak self] in self?.action?(object) }
+                }
             }
             respond(conn, status: 200, type: "application/json; charset=utf-8", body: Data("{\"ok\":true}".utf8))
             scheduleBroadcast(force: true)

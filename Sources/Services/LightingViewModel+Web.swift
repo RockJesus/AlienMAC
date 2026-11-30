@@ -55,6 +55,7 @@ extension LightingViewModel {
             "deviceID": LanPeerService.shared.localID,
             "hostName": Host.current().localizedName ?? "AlienMAC",
             "version": AppInfo.shortVersion,
+            "seq": LanPeerService.shared.localSeq,
             "modelName": controller.model.name,
             "swatches": swatches,
             "subtitle": "\(controller.model.shortName) · 手机遥控",
