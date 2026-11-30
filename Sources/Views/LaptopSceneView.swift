@@ -1646,7 +1646,7 @@ final class LaptopSceneNSView: SCNView {
         }
     }
 
-    private func outlineMaterial() -> SCNMaterial {
+    private func outlineMaterial(depthTested: Bool = false) -> SCNMaterial {
         let mat = SCNMaterial()
         mat.lightingModel = .constant
         mat.diffuse.contents = NSColor(calibratedRed: 0.3, green: 0.95, blue: 1.0, alpha: 0.5)
@@ -1654,8 +1654,9 @@ final class LaptopSceneNSView: SCNView {
         mat.emission.intensity = 0.7
         mat.isDoubleSided = true
         mat.writesToDepthBuffer = false
-        // 选择框不做深度遮挡：叠在屏幕/壁纸上时也要看得见
-        mat.readsFromDepthBuffer = false
+        // 选择框默认不做深度遮挡：叠在屏幕/壁纸上时也要看得见；
+        // 但贴在 A 面的顶盖 logo 描边必须受遮挡，否则开盖正面观看时会隔着屏幕浮出来
+        mat.readsFromDepthBuffer = depthTested
         mat.blendMode = .alpha
         return mat
     }
@@ -1675,8 +1676,8 @@ final class LaptopSceneNSView: SCNView {
                             barThickness: CGFloat = 0.12,
                             xEdges: (left: CGFloat, right: CGFloat)? = nil,
                             skipLeftBar: Bool = false, skipRightBar: Bool = false,
-                            cornerOnly: Bool = false) {
-        let mat = outlineMaterial()
+                            cornerOnly: Bool = false, depthTested: Bool = false) {
+        let mat = outlineMaterial(depthTested: depthTested)
         // 相邻灯区可在交界处共用同一条竖线：给出绝对 x 坐标后，左右两条竖条直接落在边界上
         let barCenterX = xEdges.map { ($0.left + $0.right) / 2 } ?? center.x
         let barSpanX = xEdges.map { $0.right - $0.left } ?? size.x
@@ -1836,7 +1837,7 @@ final class LaptopSceneNSView: SCNView {
         addOutline(zone: .alienHead, root: lidPivot,
                    center: SCNVector3(0, 19.0, lidAFaceZ - 0.10),
                    size: SCNVector3(3.3 + 0.6, 4.68 + 0.6, 0.2),
-                   parent: lidPivot, plane: .vertical)
+                   parent: lidPivot, plane: .vertical, depthTested: true)
     }
 
     private func addPowerButton(_ root: SCNNode) {
