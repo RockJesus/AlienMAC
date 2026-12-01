@@ -21,6 +21,8 @@ struct AWCCModelLibraryView: View {
     @State private var keyword = ""
     @State private var kindFilter = "全部"
     @State private var generationFilter = "全部"
+    /// 从详情返回列表时要落回的机型（点开时记下）
+    @State private var pendingScrollID: String?
 
     private var models: [ModelLibraryItem] { library.items }
     private var rows: [ModelLibraryItem] { library.filtered(kind: kindFilter, generation: generationFilter, keyword: keyword) }
@@ -62,6 +64,7 @@ struct AWCCModelLibraryView: View {
             } else if let model = selected {
                 HStack(spacing: 8) {
                     Button {
+                        pendingScrollID = model.id
                         selectedID = nil
                     } label: {
                         Label("机型列表", systemImage: "chevron.left")
@@ -172,7 +175,9 @@ struct AWCCModelLibraryView: View {
     // MARK: - 列表
 
     private var modelList: some View {
-        ScrollView {
+        let localNames = localChassisNames
+        return ScrollViewReader { proxy in
+            ScrollView {
             LazyVStack(alignment: .leading, spacing: 6) {
                 ForEach(groups, id: \.0) { group in
                     HStack(spacing: 6) {
@@ -187,7 +192,7 @@ struct AWCCModelLibraryView: View {
                     .padding(.top, 8)
 
                     ForEach(group.1) { item in
-                        rowView(item)
+                        rowView(item, localNames: localNames).id(item.id)
                     }
                 }
                 if rows.isEmpty {
@@ -198,6 +203,14 @@ struct AWCCModelLibraryView: View {
                 }
             }
             .padding(.bottom, 12)
+            }
+            .onAppear {
+                guard let id = pendingScrollID else { return }
+                pendingScrollID = nil
+                DispatchQueue.main.async {
+                    proxy.scrollTo(id, anchor: .center)
+                }
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .mask(
@@ -209,8 +222,8 @@ struct AWCCModelLibraryView: View {
         )
     }
 
-    private func rowView(_ item: ModelLibraryItem) -> some View {
-        let isLocal = item.chassis.map { localChassisNames.contains($0.name) } ?? false
+    private func rowView(_ item: ModelLibraryItem, localNames: Set<String>) -> some View {
+        let isLocal = item.chassis.map { localNames.contains($0.name) } ?? false
         return Button {
             selectedID = item.id
         } label: {
@@ -458,7 +471,7 @@ struct AWCCModelLibraryView: View {
                 Spacer()
             }
             .padding(.vertical, 5)
-            ForEach(model.zones, id: \.index) { zone in
+            ForEach(sortedZones(model), id: \.self) { zone in
                 HStack(spacing: 0) {
                     cell("\(zone.index)", width: 34, mono: true)
                     cell(zone.name, width: 190)
@@ -478,6 +491,18 @@ struct AWCCModelLibraryView: View {
         }
         .padding(10)
         .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.04)))
+    }
+
+    /// 社区表的合并行里，多个控制器各有一套 0 号起始的灯区；
+    /// 按控制器再按序号排，去掉完全重复的行，才不会出现一串 0,0,1,2,3,0,1。
+    private func sortedZones(_ model: ModelEntry) -> [ModelZone] {
+        var seen = Set<ModelZone>()
+        let unique = model.zones.filter { seen.insert($0).inserted }
+        return unique.sorted {
+            if $0.controller != $1.controller { return $0.controller < $1.controller }
+            if $0.index != $1.index { return $0.index < $1.index }
+            return $0.leds > $1.leds
+        }
     }
 
     private func cell(_ text: String, width: CGFloat, header: Bool = false, mono: Bool = false) -> some View {

@@ -83,10 +83,21 @@ struct ModelLibraryItem: Identifiable {
         return .unknown
     }
 
+    /// 社区表里这一条其实是「几款机型共用一行」时，把被借用的名字交出来。
+    /// 只认真正的同族合并（归一化后与自身机型名不同），自己精确命中则不算。
+    var sharedChassisName: String? {
+        guard let chassis, chassis.zoneCount > 0, chassis.name.contains("/") else { return nil }
+        let own = AWCCGenerationLibrary.normalize(record.name)
+        let row = AWCCGenerationLibrary.normalize(chassis.name)
+        return row == own ? nil : chassis.name
+    }
+
     /// 灯表来源：不让人把推导当成实测
     var zoneSource: String {
         if let chassis, chassis.zoneCount > 0 {
-            return chassis.chassisGeneration == "AWCC 5" ? "AWCC 5 资源表" : "6.x 实测灯表"
+            let base = chassis.chassisCode == nil ? "社区实测（AWCC 5）" : "社区实测（6.x）"
+            if let shared = sharedChassisName { return base + " · 按 \(shared) 同族" }
+            return base
         }
         if let legacy { return "AWCC 4.8 资源表" }
         return "待补"
@@ -157,11 +168,12 @@ final class AWCCGenerationLibrary: ObservableObject {
             if kind != "全部" && item.kind != kind { return false }
             if generation != "全部" && !item.generations.contains(where: { $0.hasPrefix(generation) }) { return false }
             guard !kw.isEmpty else { return true }
+            let singles = [item.record.resource ?? "", item.chassisCode ?? "", item.record.note ?? ""]
             let hay = ([item.name, item.record.family, item.record.line]
                        + item.record.aliases
                        + item.chassisCodes
                        + item.controllers.map { "\($0.vid):\($0.pid)" }
-                       + [item.record.resource ?? ""]).joined(separator: " ").lowercased()
+                       + singles).joined(separator: " ").lowercased()
             return hay.contains(kw)
         }
     }
