@@ -3,6 +3,7 @@ import SwiftUI
 struct ThermalPanel: View {
     static let tempRange: ClosedRange<Double> = 30...100
     @State private var snap = SMCReader.Snapshot()
+    @State private var disks: [DiskTemp] = []
     @State private var lastUpdated = Date()
     @State private var timer: Timer?
     @State private var cpuSeries: [Double] = []
@@ -11,13 +12,17 @@ struct ThermalPanel: View {
     private let historyLimit = 60
 
     private var hasAnyReading: Bool {
-        snap.cpuTemp != nil || snap.gpuTemp != nil || snap.enclosureTemp != nil
+        !snap.thermals.isEmpty || !snap.powerRails.isEmpty
             || snap.fanLeftRPM != nil || snap.fanRightRPM != nil
     }
 
     private var fanPercent: Double {
         guard let rpm = snap.fanLeftRPM, let maxRPM = snap.fanLeftMax, maxRPM > 0 else { return 0 }
         return min(1, Double(rpm) / Double(maxRPM))
+    }
+
+    private var powerPeak: Double {
+        max(snap.powerRails.map(\.value).max() ?? 1, 1)
     }
 
     var body: some View {
@@ -37,7 +42,7 @@ struct ThermalPanel: View {
                         Text("这台机器没读到 SMC 温度/风扇键")
                             .font(.system(size: 12.5 * AppTheme.fontScale, weight: .semibold))
                             .foregroundColor(.orange)
-                        Text("已尝试 TC0P/TC0D/TC0C/TC1P、TG0P/TG0D/TG1P、TB0T/Ts0P/TA0P 与 F0Ac/F1Ac/F0Mx/F1Mx。非 Apple 硬件或键名不同的机型会全部读空，面板不会编造数值。")
+                        Text("已按 SMC 键表尝试 CPU（TC0P/TC0D/TC0E/TC0F/TC0H）、核心（TC1C–TC8C）、GPU（TG0P/TG0D…）、内存邻近（Tm0P）、无线（TW0P）、机身（TB0T/Ts0P/TA0P）、功耗（PC0C/PC0G/PCPT）与风扇（F0Ac/F1Ac/F0Mx/F1Mx）。非 Apple 硬件或键名不同的机型会全部读空，面板不会编造数值。")
                             .font(.system(size: 11 * AppTheme.fontScale))
                             .foregroundColor(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -47,10 +52,28 @@ struct ThermalPanel: View {
                     .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.orange.opacity(0.10)))
                 }
 
-                HStack(spacing: 10) {
-                    gauge(title: "CPU", value: snap.cpuTemp, tint: .cyan)
-                    gauge(title: "GPU", value: snap.gpuTemp, tint: .purple)
-                    gauge(title: "机身", value: snap.enclosureTemp, tint: .orange)
+                temperatureOverview
+
+                if !snap.cpuCores.isEmpty {
+                    section(title: "CPU 核心", trailing: "\(snap.cpuCores.count) 路") {
+                        HStack(spacing: 8) {
+                            ForEach(snap.cpuCores) { core in
+                                coreCell(core)
+                            }
+                        }
+                    }
+                }
+
+                storageSection
+
+                if !snap.powerRails.isEmpty {
+                    section(title: "功耗", trailing: "SMC 读数") {
+                        VStack(spacing: 8) {
+                            ForEach(snap.powerRails) { rail in
+                                railRow(rail)
+                            }
+                        }
+                    }
                 }
 
                 VStack(alignment: .leading, spacing: 10) {
@@ -112,6 +135,7 @@ struct ThermalPanel: View {
         }
         .onAppear {
             refresh()
+            DiskTempReader.shared.current { self.disks = $0 }
             timer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { _ in refresh() }
         }
         .onDisappear {
@@ -120,19 +144,31 @@ struct ThermalPanel: View {
         }
     }
 
+    // MARK: - 温度总览
+
+    private var temperatureOverview: some View {
+        HStack(spacing: 10) {
+            gauge(title: "CPU", value: snap.cpuTemp, tint: .cyan)
+            gauge(title: "GPU", value: snap.gpuTemp, tint: .purple)
+            gauge(title: "内存邻近", value: snap.memoryTemp, tint: .orange)
+            gauge(title: "Wi-Fi", value: snap.wifiTemp, tint: .green)
+        }
+    }
+
     private func gauge(title: String, value: Double?, tint: Color) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
                 .font(.system(size: 11.5 * AppTheme.fontScale))
                 .foregroundColor(.secondary)
+                .lineLimit(1)
             Text(value.map { String(format: "%.1f°C", $0) } ?? "--")
-                .font(.system(size: 20 * AppTheme.fontScale, weight: .semibold, design: .rounded))
+                .font(.system(size: 19 * AppTheme.fontScale, weight: .semibold, design: .rounded))
                 .foregroundColor(tint)
             if let value {
                 ProgressView(value: min(1, max(0, value / 100))).tint(tint)
             } else {
                 Text("本机未暴露该键")
-                    .font(.system(size: 10 * AppTheme.fontScale))
+                    .font(.system(size: 9.5 * AppTheme.fontScale))
                     .foregroundColor(.secondary)
             }
         }
@@ -140,6 +176,111 @@ struct ThermalPanel: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.05)))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 1))
+    }
+
+    // MARK: - 分组卡片
+
+    private func section<Content: View>(title: String, trailing: String?, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                Text(title)
+                    .font(.system(size: 13.5 * AppTheme.fontScale, weight: .semibold))
+                Spacer()
+                if let trailing {
+                    Text(trailing)
+                        .font(.system(size: 10.5 * AppTheme.fontScale))
+                        .foregroundColor(.secondary)
+                }
+            }
+            content()
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.05)))
+    }
+
+    private func coreCell(_ core: SMCReader.Sensor) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(core.label)
+                .font(.system(size: 10.5 * AppTheme.fontScale))
+                .foregroundColor(.secondary)
+            Text(String(format: "%.0f", core.value))
+                .font(.system(size: 17 * AppTheme.fontScale, weight: .semibold, design: .rounded))
+                .foregroundColor(tint(for: core.value))
+            Text("°C")
+                .font(.system(size: 9 * AppTheme.fontScale))
+                .foregroundColor(.secondary)
+            ProgressView(value: min(1, max(0, (core.value - 30) / 70)))
+                .tint(tint(for: core.value))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(8)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.04)))
+    }
+
+    private func railRow(_ rail: SMCReader.Sensor) -> some View {
+        HStack(spacing: 10) {
+            Text(rail.label)
+                .font(.system(size: 11.5 * AppTheme.fontScale))
+                .foregroundColor(.secondary)
+                .frame(width: 96, alignment: .leading)
+                .lineLimit(1)
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 3).fill(Color.white.opacity(0.06))
+                    RoundedRectangle(cornerRadius: 3)
+                        .fill(LinearGradient(colors: [.green.opacity(0.8), .orange.opacity(0.9)], startPoint: .leading, endPoint: .trailing))
+                        .frame(width: geo.size.width * CGFloat(min(1, rail.value / max(powerPeak * 1.15, 1))))
+                }
+            }
+            .frame(height: 6)
+            Text(String(format: "%.1f W", rail.value))
+                .font(.system(size: 11.5 * AppTheme.fontScale, design: .monospaced))
+                .foregroundColor(.secondary)
+                .frame(width: 58, alignment: .trailing)
+        }
+    }
+
+    // MARK: - 存储
+
+    private var storageSection: some View {
+        section(title: "存储", trailing: DiskTempReader.isAvailable ? "SMART" : "缺 smartctl") {
+            if disks.isEmpty {
+                Text(DiskTempReader.isAvailable
+                     ? "正在读 SMART（30 秒一次）…"
+                     : "未检测到 smartmontools。SMC 不向用户态暴露硬盘温度，装一个即可读到：brew install smartmontools。")
+                    .font(.system(size: 11 * AppTheme.fontScale))
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                VStack(spacing: 8) {
+                    ForEach(disks) { disk in
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(disk.model)
+                                    .font(.system(size: 11.5 * AppTheme.fontScale))
+                                    .lineLimit(1)
+                                Text(disk.device)
+                                    .font(.system(size: 9.5, design: .monospaced))
+                                    .foregroundColor(.secondary)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            Text(String(format: "%.0f°C", disk.celsius))
+                                .font(.system(size: 15 * AppTheme.fontScale, weight: .semibold, design: .rounded))
+                                .foregroundColor(tint(for: disk.celsius))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func tint(for celsius: Double) -> Color {
+        switch celsius {
+        case ..<55: return .cyan
+        case ..<70: return .green
+        case ..<85: return .orange
+        default: return .red
+        }
     }
 
     private func fanRow(_ title: String, rpm: Int?, maxRPM: Int?) -> some View {
@@ -167,7 +308,7 @@ struct ThermalPanel: View {
                     .foregroundColor(snap.hits.isEmpty ? .orange : .secondary)
             }
             if snap.hits.isEmpty {
-                Text("尝试过 TC0P / TC0D / TC0C / TG0P / TB0T / F0Ac / F1Ac 等键，全部无返回：这台机器的 SMC 不向用户态暴露这些传感器，面板不会补 0。")
+                Text("按标准 SMC 键表逐个探测后全部无返回：这台机器的 SMC 不向用户态暴露这些传感器，面板不会补 0。")
                     .font(.system(size: 10.5 * AppTheme.fontScale))
                     .foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -181,6 +322,7 @@ struct ThermalPanel: View {
                             Text(hit.value)
                                 .font(.system(size: 10.5 * AppTheme.fontScale))
                                 .foregroundColor(.secondary)
+                            Spacer(minLength: 0)
                         }
                     }
                 }
@@ -198,6 +340,7 @@ struct ThermalPanel: View {
         if let v = snap.gpuTemp { gpuSeries.append(v); if gpuSeries.count > historyLimit { gpuSeries.removeFirst() } }
         let pct = fanPercent * 100
         if snap.fanLeftRPM != nil { fanSeries.append(pct); if fanSeries.count > historyLimit { fanSeries.removeFirst() } }
+        DiskTempReader.shared.current { disks = $0 }
     }
 }
 
