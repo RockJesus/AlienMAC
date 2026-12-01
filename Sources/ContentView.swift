@@ -2516,11 +2516,16 @@ struct ContentView: View {
                         }
                         HStack(spacing: 8) {
                             Circle()
-                                .fill(ha.connected ? Color(red: 0.2, green: 0.95, blue: 0.6) : Color.white.opacity(0.25))
+                                .fill(ha.connected
+                                      ? Color(red: 0.2, green: 0.95, blue: 0.6)
+                                      : (ha.gaveUp ? Color(red: 0.98, green: 0.72, blue: 0.26) : Color.white.opacity(0.25)))
                                 .frame(width: 7, height: 7)
                             Text(ha.status)
                                 .font(.system(size: 13 * AppTheme.fontScale))
-                                .foregroundColor(ha.connected ? Color(red: 0.3, green: 0.9, blue: 0.55) : .secondary)
+                                .foregroundColor(ha.connected
+                                                 ? Color(red: 0.3, green: 0.9, blue: 0.55)
+                                                 : (ha.gaveUp ? Color(red: 0.98, green: 0.72, blue: 0.26) : .secondary))
+                                .fixedSize(horizontal: false, vertical: true)
                             Spacer()
                             if !ha.lastCommandText.isEmpty {
                                 Text("HA 命令 \(ha.lastCommandText)")

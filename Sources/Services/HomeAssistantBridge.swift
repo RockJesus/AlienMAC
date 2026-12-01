@@ -22,23 +22,28 @@ final class HomeAssistantBridge: ObservableObject {
     @Published var enabled: Bool = false {
         didSet { guard !isLoading else { return }; persist(); enabled ? start() : stop() }
     }
-    @Published var host: String = "" { didSet { guard !isLoading else { return }; persist() } }
-    @Published var port: String = "1883" { didSet { guard !isLoading else { return }; persist() } }
-    @Published var username: String = "" { didSet { guard !isLoading else { return }; persist() } }
-    @Published var password: String = "" { didSet { guard !isLoading else { return }; persist() } }
-    @Published var topicPrefix: String = "alienmac" { didSet { guard !isLoading else { return }; persist() } }
+    @Published var host: String = "" { didSet { guard !isLoading else { return }; persist(); scheduleReconnectAfterEdit() } }
+    @Published var port: String = "1883" { didSet { guard !isLoading else { return }; persist(); scheduleReconnectAfterEdit() } }
+    @Published var username: String = "" { didSet { guard !isLoading else { return }; persist(); scheduleReconnectAfterEdit() } }
+    @Published var password: String = "" { didSet { guard !isLoading else { return }; persist(); scheduleReconnectAfterEdit() } }
+    @Published var topicPrefix: String = "alienmac" { didSet { guard !isLoading else { return }; persist(); scheduleReconnectAfterEdit() } }
 
     // MARK: - 状态
 
     @Published private(set) var status: String = "未启用"
     @Published private(set) var lastCommandText: String = ""
     @Published private(set) var connected: Bool = false
+    /// 已经停止自动重连（连续失败或 broker 拒绝登录），需要用户改配置/点重连
+    @Published private(set) var gaveUp: Bool = false
 
     // MARK: - 内部
 
     private let client = MQTTClient()
     private var stateTimer: Timer?
     private var lastSignature = ""
+    /// 改主机/账号/前缀后别让用户手动点「重连」：输入停顿 1 秒自动重连一次
+    private var editReconnectWork: DispatchWorkItem?
+    private var lastFailReason = ""
 
     private init() {
         let defaults = UserDefaults.standard
@@ -107,8 +112,19 @@ final class HomeAssistantBridge: ObservableObject {
     /// 设置页「重连」按钮
     func reconnect() {
         guard enabled else { return }
+        gaveUp = false
+        lastFailReason = ""
         client.disconnect()
         start()
+    }
+
+    /// 配置在界面上被改了就自动重连（防抖 1 秒），不然改了主机还得记得手点「重连」
+    private func scheduleReconnectAfterEdit() {
+        guard enabled else { return }
+        editReconnectWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.reconnect() }
+        editReconnectWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0, execute: work)
     }
 
     // MARK: - 启停
@@ -125,10 +141,38 @@ final class HomeAssistantBridge: ObservableObject {
 
         client.onConnected = { [weak self] in self?.handleConnected() }
         client.onDisconnected = { [weak self] in self?.handleDisconnected() }
+        gaveUp = false
+        lastFailReason = ""
         client.onFailure = { [weak self] reason in
             guard let self else { return }
             self.connected = false
-            self.status = "连不上 \(h):\(p) · \(reason) · 6 秒后重试"
+            self.lastFailReason = reason
+            if self.gaveUp {
+                // 已经停掉快速重试了：慢速探测失败时保留「已暂停」的说明，只更新原因
+                self.status = "\(reason) · 快速重试已停，改好配置会自动重连；之后每 5 分钟再探一次，也可点「重连」"
+            } else if self.client.waitingRetry {
+                // 已经排着下一次重连：别把「第 N 次重试，X 秒后」的倒计时盖掉
+            } else {
+                self.status = "连不上 \(h):\(p) · \(reason)"
+            }
+        }
+        client.onRetry = { [weak self] attempt, delay in
+            guard let self else { return }
+            self.connected = false
+            let reason = self.lastFailReason.isEmpty ? "" : "（\(self.lastFailReason)）"
+            self.status = "连不上 \(h):\(p)\(reason) · 第 \(attempt) 次重试，\(Int(delay)) 秒后"
+        }
+        client.onSlowRetry = { [weak self] delay in
+            guard let self else { return }
+            self.connected = false
+            let reason = self.lastFailReason.isEmpty ? "" : "（\(self.lastFailReason)）"
+            self.status = "已暂停快速重连\(reason) · 每 \(Int(delay / 60)) 分钟再探一次，也可点「重连」"
+        }
+        client.onGaveUp = { [weak self] reason in
+            guard let self else { return }
+            self.connected = false
+            self.gaveUp = true
+            self.status = "\(reason) · 快速重试已停，改好配置会自动重连；之后每 5 分钟再探一次，也可点「重连」"
         }
         client.onMessage = { [weak self] topic, payload in
             self?.handleMessage(topic: topic, payload: payload)
@@ -147,6 +191,8 @@ final class HomeAssistantBridge: ObservableObject {
     }
 
     private func stop() {
+        editReconnectWork?.cancel(); editReconnectWork = nil
+        gotGaveUpReset()
         stateTimer?.invalidate(); stateTimer = nil
         lastSignature = ""
         connected = false
@@ -157,8 +203,12 @@ final class HomeAssistantBridge: ObservableObject {
         status = "未启用"
     }
 
+    private func gotGaveUpReset() { gaveUp = false; lastFailReason = "" }
+
     private func handleConnected() {
         connected = true
+        gaveUp = false
+        lastFailReason = ""
         NSLog("HA_MQTT_CONNECTED")
         status = "已连接 · 已发布 2 个灯实体"
         client.publish(topic: availabilityTopic, payload: "online", retain: true)

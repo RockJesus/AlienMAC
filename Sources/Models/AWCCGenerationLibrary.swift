@@ -99,7 +99,7 @@ struct ModelLibraryItem: Identifiable {
             if let shared = sharedChassisName { return base + " · 按 \(shared) 同族" }
             return base
         }
-        if let legacy { return "AWCC 4.8 资源表" }
+        if legacy != nil { return "AWCC 4.8 资源表" }
         return "待补"
     }
 
