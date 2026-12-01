@@ -59,6 +59,14 @@ cd AlienMAC
 
 产物在 `build/Build/Products/Release/AlienMAC.app`；开发时 `open AlienMAC.xcodeproj` 后 Cmd+R。签名用 Ad-hoc，无需开发者账号。**请把 app 放进 `/Applications`**：`SMAppService` 只在已签名且位于应用程序目录时才能登记登录项。
 
+**改了文件要重新生成工程**：新增、删除、改名源文件，或动 `Resources`、`project.yml` 里的 target 之后，先在 Xcode 里编译前跑一次
+
+```bash
+scripts/gen-project.sh
+```
+
+`.xcodeproj` 只是 `project.yml` 的产物，不跑就会留着旧的源文件清单，Xcode 报 `cannot find type ... in scope` 这类错。`build.sh` 和 `create_dmg.sh` 已经内置这一步，走命令行构建不会踩。
+
 ## 构建（不需要 Xcode）
 
 只装 Command Line Tools 就能出包，不依赖 Xcode、xcodegen、xcodebuild：
