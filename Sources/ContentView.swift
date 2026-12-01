@@ -739,8 +739,10 @@ struct ContentView: View {
         if item == .touchpad {
             viewModel.selectTouchpadOnly()
             LaptopSceneNSView.shared?.focusTouchpad()
+        } else if item == .keys {
+            LaptopSceneNSView.shared?.focusKeyboard()
         } else {
-            LaptopSceneNSView.shared?.clearTouchpadFocus()
+            LaptopSceneNSView.shared?.clearDetailFocus()
         }
         if item == .light {
             if page == .light {
