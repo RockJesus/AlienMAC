@@ -1355,28 +1355,33 @@ final class LaptopSceneNSView: SCNView {
         ["0", "0", ".", "⏎"]
     ]
 
-    private static var legendCache: [String: NSImage] = [:]
+    private static var legendCache: [String: (image: NSImage, aspect: CGFloat)] = [:]
 
-    /// 生成键帽铭牌贴图（透明底浅灰字），供 SCNPlane 贴到键帽顶面
-    private static func legendImage(_ text: String) -> NSImage? {
+    /// 生成键帽铭牌贴图（透明底白字，颜色由 multiply 乘主题色得到）。
+    /// 画布按文字外框紧贴裁切（只留 8pt 余量），这样贴图缩到键面后各键字高一致，
+    /// 长标（Shft / NumLk）不会再被固定画布摊薄成一小撮。
+    private static func legendEntry(_ text: String) -> (image: NSImage, aspect: CGFloat) {
         if let cached = legendCache[text] { return cached }
-        let size = NSSize(width: 256, height: 160)
+        // 字标按长度分三档：短标（字母/数字/箭头）最大，长标自动缩一号
+        let fontSize: CGFloat = text.count >= 4 ? 104 : (text.count >= 3 ? 146 : 288)
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: fontSize, weight: .bold),
+            .foregroundColor: NSColor.white
+        ]
+        let str = NSAttributedString(string: text, attributes: attrs)
+        let textSize = str.size()
+        let pad: CGFloat = 8
+        let size = NSSize(width: ceil(textSize.width) + pad * 2,
+                          height: ceil(textSize.height) + pad * 2)
         let image = NSImage(size: size)
         image.lockFocus()
         NSColor.clear.setFill()
         NSRect(origin: .zero, size: size).fill()
-        let fontSize: CGFloat = text.count >= 4 ? 38 : (text.count >= 3 ? 54 : 88)
-        let attrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: fontSize, weight: .semibold),
-            .foregroundColor: NSColor(calibratedWhite: 0.93, alpha: 1)
-        ]
-        let str = NSAttributedString(string: text, attributes: attrs)
-        let textSize = str.size()
-        str.draw(at: NSPoint(x: (size.width - textSize.width) / 2,
-                             y: (size.height - textSize.height) / 2))
+        str.draw(at: NSPoint(x: pad, y: pad))
         image.unlockFocus()
-        legendCache[text] = image
-        return image
+        let entry = (image: image, aspect: size.height / size.width)
+        legendCache[text] = entry
+        return entry
     }
 
     private func buildKeyboard(_ root: SCNNode) {
@@ -1456,21 +1461,30 @@ final class LaptopSceneNSView: SCNView {
             }
             root.addChildNode(node)
 
-            if !label.isEmpty, let legend = Self.legendImage(label) {
+            if !label.isEmpty {
+                let legend = Self.legendEntry(label)
                 let mat = SCNMaterial()
                 mat.lightingModel = .constant
-                mat.diffuse.contents = legend
+                mat.diffuse.contents = legend.image
                 // 官方暗场实拍里键帽字标本身是发光的：字标材质带自发光并跟随所在灯区颜色
                 mat.emission.contents = NSColor.black
                 mat.emission.intensity = 0
+                // 白字贴图 × multiply 混色 = 当前主题色字标（每帧由灯光刷新逻辑写入真实颜色）
+                mat.multiply.contents = NSColor(calibratedWhite: 0.93, alpha: 1)
+                mat.multiply.intensity = 0.9
                 mat.name = "keyLegend"
                 if let zone = zone { registerKeyTop(mat, zone: zone, id: id) }
                 mat.transparencyMode = .aOne
                 mat.isDoubleSided = true
                 mat.writesToDepthBuffer = false
-                // 官方键帽上的字标只占键面宽度的六成左右（此前 0.85 偏大，顶视里几乎压满键面）
-                let planeW = min(w * 0.58, 2.2)
-                let plane = SCNPlane(width: planeW, height: planeW * 0.625)
+                // 字标版面：字高约占键深 78%（宽键按键宽封顶），比早先的 0.58 宽度画法大一圈，
+                // 且各键字高一致，不再出现宽键字标特别大、长标特别小
+                let maxW = w * 0.80
+                let maxH = d * 0.78
+                var planeW = min(maxW, maxH / max(legend.aspect, 0.01))
+                planeW = max(planeW, 0.05)
+                let planeH = planeW * legend.aspect
+                let plane = SCNPlane(width: planeW, height: planeH)
                 plane.materials = [mat]
                 let textNode = SCNNode(geometry: plane)
                 textNode.eulerAngles = SCNVector3(-CGFloat.pi / 2, 0, 0)
@@ -2735,10 +2749,16 @@ final class LaptopSceneNSView: SCNView {
             var boost: CGFloat = vm.selectedZones.contains(zone) ? 1.15 : 1
             if vm.selectedKeys.contains(entry.id) { boost *= 1.5 }
             if vm.hoveredKey == entry.id { boost *= 1.3 }
-            entry.material.emission.contents = ns
-            entry.material.emission.intensity = intensity * 1.15 * brightness * boost
-            // 字标保持原图（黑字透明底），只改自发光颜色，不跟着键面一起染黑
-            if entry.material.name != "keyLegend" {
+            // 字标：贴图是透明底白字，用 multiply 把白字直接乘成当前主题色；
+            // 自发光只留不到一半强度做余辉，否则白光会盖过主题色、字永远看着发灰白。
+            if entry.material.name == "keyLegend" {
+                entry.material.multiply.contents = ns
+                entry.material.multiply.intensity = 0.9 * brightness
+                entry.material.emission.contents = ns
+                entry.material.emission.intensity = intensity * 0.42 * brightness * boost
+            } else {
+                entry.material.emission.contents = ns
+                entry.material.emission.intensity = intensity * 1.15 * brightness * boost
                 entry.material.diffuse.contents = ns.blended(withFraction: 0.72, of: .black) ?? ns
             }
         }

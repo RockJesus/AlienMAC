@@ -28,7 +28,14 @@ openssl req -x509 -newkey rsa:2048 -keyout key.pem -out cert.pem -days 3650 -nod
     -addext "extendedKeyUsage=critical,codeSigning" \
     -addext "basicConstraints=critical,CA:false" >/dev/null 2>&1
 
-openssl pkcs12 -export -inkey key.pem -in cert.pem -out am.p12 -passout pass:amdev -name "$CN"
+# OpenSSL 3 默认用 AES-256 + SHA-256 做 PKCS#12 的 MAC，macOS 的 Security 框架读不了
+# （会报 MAC verification failed）。这里统一输出成老式 SHA1/3DES 的 PKCS#12。
+OPENSSL_LEGACY=()
+if openssl version | grep -qE "OpenSSL 3|OpenSSL 4"; then
+    OPENSSL_LEGACY=(-legacy -macalg sha1 -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES)
+fi
+openssl pkcs12 -export "${OPENSSL_LEGACY[@]}" -inkey key.pem -in cert.pem \
+    -out am.p12 -passout pass:amdev -name "$CN"
 
 echo "· 导入登录钥匙串"
 security import am.p12 -k "$KC" -P amdev -T /usr/bin/codesign >/dev/null
