@@ -74,6 +74,10 @@ final class KVMService: ObservableObject {
     // 垂直方向系数：硬件事件 deltaY 的正方向在不同设备/系统上不一致，
     // 这里在「未抓取」阶段用真实的「硬件增量 vs 光标位移」自动标定，默认 +1
     private var dyFactor: Double = (UserDefaults.standard.object(forKey: "kvm.dyFactor") as? Double) ?? 1
+    private var dyVotes: [Double] = []
+    private var dyVotesSaved = 0.0
+    private var lastWarpAt: TimeInterval = 0   // 最近一次人工 warp 的时刻，标定要跳过这之后的位移
+    private var cursorHidden = false
     private var prevTapLoc = CGPoint.zero
     private var suppressUntil: TimeInterval = 0
     private var captureHost: String?
@@ -180,6 +184,7 @@ final class KVMService: ObservableObject {
     }
 
     deinit {
+        if cursorHidden { CGDisplayShowCursor(CGMainDisplayID()) }
         if cursorDecoupled { CGAssociateMouseAndMouseCursorPosition(1) }
     }
 
@@ -192,6 +197,7 @@ final class KVMService: ObservableObject {
             stopTap()
             releaseCapture()
             recoupleCursor(at: nil)
+            showCursor()
             listener?.cancel(); listener = nil
             outbound?.cancel(); outbound = nil
             status = "已关闭"
@@ -452,6 +458,7 @@ final class KVMService: ObservableObject {
                         let cur = NSEvent.mouseLocation
                         if abs(cur.x - frozenPoint.x) > 3 || abs(cur.y - frozenPoint.y) > 3 {
                             // 解耦失效（极少数路径下系统仍会挪光标）：拉回原位，本机指针不跟着跑
+                            lastWarpAt = CACurrentMediaTime()
                             CGWarpMouseCursorPosition(cgPoint(fromNS: frozenPoint))
                         }
                     }
@@ -490,17 +497,28 @@ final class KVMService: ObservableObject {
             // 这是之前「来回闪、指针冻住」的直接来源
             let dx = loc.x - prevTapLoc.x, dy = loc.y - prevTapLoc.y
             prevTapLoc = loc
-            // 用这次真实位移标定垂直方向：NSEvent 坐标 y 向上，转发到对端要换成 y 向下
+            // 用真实位移标定垂直方向：NSEvent 坐标 y 向上，转发给对端要换成 y 向下（dy_cg = -dyLoc）。
+            // 单次样本可能被 warp 污染，所以只看「最近 200ms 没挪过坐标」的样本，且要求多数一致才改。
             let hdx0 = event.getDoubleValueField(.mouseEventDeltaX)
             let hdy0 = event.getDoubleValueField(.mouseEventDeltaY)
-            if abs(hdy0) >= 2, abs(dy) >= 2 {
-                let want: Double = dy > 0 ? -1 : 1          // 光标往上走 => 对端 y 减
-                let learned: Double = (hdy0 > 0) == (dy > 0) ? 1 : -1
-                let f = want * learned
-                if abs(f - dyFactor) > 1e-6 {
-                    dyFactor = f
-                    UserDefaults.standard.set(f, forKey: "kvm.dyFactor")
-                    dbg("dyFactor learned \(f) (hdy=\(Int(hdy0)) dyLoc=\(Int(dy)))")
+            if abs(hdy0) >= 3, abs(dy) >= 3, CACurrentMediaTime() - lastWarpAt > 0.2 {
+                let ratio = abs(dy) / abs(hdy0)
+                if ratio > 0.3, ratio < 5 {
+                    let f: Double = (dy > 0) == (hdy0 > 0) ? -1 : 1
+                    dyVotes.append(f)
+                    if dyVotes.count > 12 { dyVotes.removeFirst() }
+                    if dyVotes.count >= 8 {
+                        let pos = dyVotes.filter { $0 > 0 }.count
+                        let neg = dyVotes.count - pos
+                        if max(pos, neg) >= 7 {
+                            let stable: Double = pos > neg ? 1 : -1
+                            if abs(stable - dyFactor) > 1e-6 {
+                                dyFactor = stable
+                                UserDefaults.standard.set(stable, forKey: "kvm.dyFactor")
+                                dbg("dyFactor learned \(stable) votes+\(pos)/-\(neg)")
+                            }
+                        }
+                    }
                 }
             }
             let movingIn: Bool
@@ -601,10 +619,28 @@ final class KVMService: ObservableObject {
         return CGPoint(x: p.x, y: h - p.y)
     }
 
+    /// 抓取期间把本机指针藏起来：肉眼看不到它，就不可能「还在动」；
+    /// 交还时再显形并挪到边线内。
+    private func hideCursor() {
+        guard !cursorHidden else { return }
+        CGDisplayHideCursor(CGMainDisplayID())
+        cursorHidden = true
+        dbg("cursor hidden")
+    }
+
+    private func showCursor() {
+        guard cursorHidden else { return }
+        CGDisplayShowCursor(CGMainDisplayID())
+        cursorHidden = false
+        dbg("cursor shown")
+    }
+
     private func recoupleCursor(at p: CGPoint?) {
+        showCursor()
         guard cursorDecoupled else { return }
         CGAssociateMouseAndMouseCursorPosition(1)
         cursorDecoupled = false
+        lastWarpAt = CACurrentMediaTime()
         if let p { CGWarpMouseCursorPosition(cgPoint(fromNS: p)) }
         dbg("cursor recoupled")
     }
@@ -660,6 +696,7 @@ final class KVMService: ObservableObject {
         case .up, .down: norm = (lastLocalPos.x - screen.minX) / max(1, screen.width)
         }
         decoupleCursor()
+        hideCursor()
         pendingEnterAt = Date().timeIntervalSince1970
         send(["t": "enter", "side": side.rawValue, "sid": sid, "nx": Double(norm),
               "w": Double(screen.width), "h": Double(screen.height)])
@@ -712,6 +749,7 @@ final class KVMService: ObservableObject {
             case .up: p = CGPoint(x: NSEvent.mouseLocation.x, y: screen.maxY - 40)
             case .down: p = CGPoint(x: NSEvent.mouseLocation.x, y: screen.minY + 40)
             }
+            lastWarpAt = CACurrentMediaTime()
             CGWarpMouseCursorPosition(cgPoint(fromNS: p))
         }
     }
