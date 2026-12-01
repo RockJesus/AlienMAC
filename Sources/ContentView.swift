@@ -16,9 +16,12 @@ extension Notification.Name {
 
 /// 右侧竖排一级入口（原顶栏那一排按钮）
 enum SidebarPage: String, CaseIterable, Identifiable {
-    case light, touchpad, keys, presets, models, phone, triggers, peripherals, thermal, vision, settings, debug
+    case light, touchpad, keys, presets, models, phone, triggers, peripherals, thermal, vision, lan, settings, debug
 
     var id: String { rawValue }
+
+    /// 编辑灯区的页面：这些页面才在模型上画描边
+    static let outlinePages: Set<SidebarPage> = [.light, .touchpad, .keys]
 
     var title: String {
         switch self {
@@ -32,6 +35,7 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .peripherals: return "外设"
         case .thermal: return "散热"
         case .vision: return "视觉"
+        case .lan: return "局域网"
         case .settings: return "设置"
         case .debug: return "调试"
         }
@@ -49,6 +53,7 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .peripherals: return "keyboard.badge.ellipsis"
         case .thermal: return "thermometer.medium"
         case .vision: return "eye"
+        case .lan: return "network"
         case .settings: return "gearshape"
         case .debug: return "waveform.path.ecg"
         }
@@ -99,6 +104,7 @@ struct ContentView: View {
     @State private var modelCenterRatio: CGFloat = 0.5
     @State private var showKeyMap = false
     @State private var showUpdate = false
+    @State private var copyFlash = false
     @StateObject private var updater = UpdateChecker()
     @StateObject private var gesture = HandGestureController.shared
     @StateObject private var voice = VoiceControlController.shared
@@ -114,6 +120,12 @@ struct ContentView: View {
     @State private var exploded = ProcessInfo.processInfo.environment["ALIENMAC_EXPLODED"] == "1"
     @State private var lidBeforeExplode = true
 
+    /// 灯区描边只在编辑灯效的页面出现
+    private func syncOutlines() {
+        let editing = SidebarPage.outlinePages.contains(page)
+        if viewModel.outlinesEnabled != editing { viewModel.outlinesEnabled = editing }
+    }
+
     var body: some View {
         ZStack {
             background
@@ -125,6 +137,8 @@ struct ContentView: View {
                                 onModelCenterRatio: { modelCenterRatio = $0 },
                                 onMouseTap: { page = .peripherals },
                                 keyPick: showKeyMap)
+                    .onAppear { syncOutlines() }
+                    .onChange(of: page) { _ in syncOutlines() }
                     .frame(width: max(320, geo.size.width - AppTheme.sceneInset),
                            height: max(240, geo.size.height - 150))
                     .overlay(alignment: .topLeading) { screenHoverCapsule(in: geo.size) }
@@ -208,10 +222,13 @@ struct ContentView: View {
             power.start()
         }
         .onAppear {
+            if ProcessInfo.processInfo.environment["ALIENMAC_COPYFLASH"] == "1" { copyFlash = true }
             updater.checkOnLaunchIfNeeded()
             // 手机访问：开机即开服务，扫码就能用，不需要手动开关
             WebBridge.shared.bind(viewModel)
             WebBridge.shared.start()
+            LanPeerService.shared.bind(viewModel)
+            KVMService.shared.start()
         }
     }
 
@@ -312,20 +329,8 @@ struct ContentView: View {
                 }
             }
 
-            // 版本号在上、连接状态在下，竖着排成一列
-            VStack(alignment: .leading, spacing: 4) {
-                switch updater.state {
-                case .available(let v, _, _, _):
-                    updatePill(v)
-                case .upToDate:
-                    versionBadge(latest: true)
-                case .checking:
-                    versionBadge(latest: false)
-                default:
-                    versionBadge(latest: false)
-                }
-                statusBadge
-            }
+            // 版本/更新入口已挪到面板右下角状态条，这里只留连接状态
+            statusBadge
 
             Spacer()
 
@@ -473,14 +478,17 @@ struct ContentView: View {
     // MARK: - 右侧控制面板
 
     private var controlPanel: some View {
-        HStack(spacing: 0) {
-            sidebarRail
-            Rectangle()
-                .fill(Color.white.opacity(0.07))
-                .frame(width: 1)
-                .padding(.vertical, 12)
-            sidebarContent
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                sidebarRail
+                Rectangle()
+                    .fill(Color.white.opacity(0.07))
+                    .frame(width: 1)
+                    .padding(.vertical, 12)
+                sidebarContent
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+            panelStatusBar
         }
         .frame(width: 620)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
@@ -495,6 +503,228 @@ struct ContentView: View {
         .onChange(of: viewModel.currentEffect) { _ in viewModel.liveApply() }
         .onChange(of: viewModel.tempo) { _ in viewModel.liveApply() }
         .onChange(of: viewModel.brightness) { _ in viewModel.onBrightnessChanged() }
+    }
+
+    // MARK: 状态条右下角的更新入口
+
+    private var updateEntryTitle: String {
+        switch updater.state {
+        case .available(let v, _, _, _): return "新版本 v\(v)"
+        case .checking: return "检查中"
+        default: return "v\(AppInfo.shortVersion)"
+        }
+    }
+
+    private var updateEntryIcon: String {
+        switch updater.state {
+        case .available: return "arrow.down.circle.fill"
+        case .checking: return "arrow.triangle.2.circlepath"
+        default: return "shippingbox.fill"
+        }
+    }
+
+    private var updateEntryHighlighted: Bool {
+        if case .available = updater.state { return true }
+        return false
+    }
+
+    private var updateEntryColor: Color {
+        switch updater.state {
+        case .available: return Color(red: 0.25, green: 0.85, blue: 1)
+        case .checking: return Color(nsColor: .secondaryLabelColor)
+        default: return Color(red: 0.36, green: 0.82, blue: 1.0)
+        }
+    }
+
+    private var updateEntryHelp: String {
+        switch updater.state {
+        case .available(let v, _, _, _): return "发现 v\(v)，点开查看更新说明"
+        case .checking: return "正在检查更新"
+        default: return "点击打开版本更新"
+        }
+    }
+
+    /// 更新中心：状态条点开后在右侧面板内联展示，不开新窗口
+    private func openUpdateCenter() {
+        page = .settings
+        showUpdate = true
+        switch updater.state {
+        case .idle, .failed: updater.check()
+        default: break
+        }
+    }
+
+    private static let clock: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm:ss"
+        return f
+    }()
+
+    /// 面板底部状态条：短内容页不再留一截空玻璃，同时把设备/效果/版本固定在手边
+    private var panelStatusBar: some View {
+        VStack(spacing: 0) {
+            Rectangle()
+                .fill(Color.white.opacity(0.07))
+                .frame(height: 1)
+            HStack(spacing: 7) {
+                PulsingDot(active: viewModel.isConnected)
+                Menu {
+                    Button("打开机型库") { page = .models }
+                    Menu("手动指定机型") {
+                        Button("自动识别") { viewModel.controller.selectModel(nil) }
+                        Divider()
+                        ForEach(AlienwareCatalog.models) { item in
+                            Button((viewModel.controller.manualModelID == item.id ? "✓ " : "") + "\(item.name) · \(item.protocol.rawValue)") {
+                                viewModel.controller.selectModel(item.id)
+                            }
+                        }
+                    }
+                    Button("重新检测设备") { viewModel.controller.redetect() }
+                    Button("复制设备信息") { copyDeviceSummary() }
+                } label: {
+                    if copyFlash {
+                        Text("已复制 ✓")
+                            .font(.system(size: 11 * AppTheme.fontScale, weight: .semibold))
+                            .foregroundColor(Color(red: 0.36, green: 0.95, blue: 0.58))
+                    } else {
+                        Text((viewModel.isConnected ? viewModel.controller.model.shortName : "未连接") + " \u{2304}")
+                            .font(.system(size: 11 * AppTheme.fontScale, weight: .medium))
+                            .foregroundColor(.secondary)
+                    }
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("设备菜单：机型库 / 重新检测 / 复制设备信息")
+                Circle().fill(Color.white.opacity(0.12)).frame(width: 2.5, height: 2.5)
+                Text(page.title)
+                    .font(.system(size: 11 * AppTheme.fontScale))
+                    .foregroundColor(.secondary.opacity(0.85))
+                Circle().fill(Color.white.opacity(0.12)).frame(width: 2.5, height: 2.5)
+                writeStatusLabel
+                    .help(viewModel.lastWriteAt == nil
+                          ? "改动任意颜色或效果后，这里开始记录下发时刻"
+                          : "本次运行已下发 \(viewModel.writeCount) 帧")
+                if page == .light || page == .touchpad {
+                    Spacer(minLength: 10)
+                    Text("\(viewModel.currentEffect.rawValue) · \(Int(viewModel.brightness.rounded()))%")
+                        .font(.system(size: 11 * AppTheme.fontScale, design: .monospaced))
+                        .foregroundColor(.secondary.opacity(0.9))
+                }
+                Spacer(minLength: 10)
+                statusLink("globe", "博客", "作者博客 · rockjesus.cn", "https://rockjesus.cn", Color(red: 0.30, green: 0.85, blue: 1.0))
+                statusLink("chevron.left.forwardslash.chevron.right", "GitHub", "源码仓库 · github.com/RockJesus", "https://github.com/RockJesus", Color(red: 0.72, green: 0.55, blue: 1.0))
+                Rectangle().fill(Color.white.opacity(0.12)).frame(width: 1, height: 12)
+                Button {
+                    openUpdateCenter()
+                } label: {
+                    HStack(spacing: 4) {
+                        if case .checking = updater.state {
+                            ProgressView().controlSize(.mini).scaleEffect(0.7)
+                        }
+                        Image(systemName: updateEntryIcon)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(updateEntryColor)
+                        Text(updateEntryTitle)
+                            .font(.system(size: 11.5 * AppTheme.fontScale, design: .monospaced))
+                            .foregroundColor(updateEntryColor)
+                            .lineLimit(1)
+                    }
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 5)
+                    .background(
+                        Capsule().fill(updateEntryColor.opacity(updateEntryHighlighted ? 0.34 : 0.20))
+                    )
+                    .overlay(
+                        Capsule().strokeBorder(updateEntryColor.opacity(updateEntryHighlighted ? 0.85 : 0.55), lineWidth: 1)
+                    )
+                    .shadow(color: updateEntryColor.opacity(updateEntryHighlighted ? 0.45 : 0.28), radius: updateEntryHighlighted ? 8 : 5)
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .help(updateEntryHelp)
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 42)
+        }
+    }
+
+    /// 把当前设备信息复制到剪贴板，方便贴到 issue 或聊天里
+    private func copyDeviceSummary() {
+        var lines: [String] = []
+        lines.append("AlienMAC \(AppInfo.version)")
+        lines.append("机型：\(viewModel.controller.model.name)" + (viewModel.controller.manualModelID == nil ? "（自动识别）" : "（手动指定）"))
+        if let info = viewModel.controller.deviceInfo {
+            lines.append("设备：\(info.productName)")
+            lines.append("VID/PID：0x\(String(format: "%04X", info.vendorID)) / 0x\(String(format: "%04X", info.productID))")
+            lines.append("协议：\(info.proto.rawValue) · \(info.outputReportSize) 字节报文")
+        }
+        lines.append("灯区：13 个（实测）")
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.setString(lines.joined(separator: "\n"), forType: .string)
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) { copyFlash = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
+            withAnimation(.easeOut(duration: 0.35)) { copyFlash = false }
+        }
+    }
+
+    /// 状态条的「写入」指示：未写入是暗青虚线感，写入后亮青并带一点微光
+    private var writeStatusLabel: some View {
+        let tint = Color(red: 0.36, green: 0.82, blue: 1.0)
+        let written = viewModel.lastWriteAt != nil
+        return HStack(spacing: 4) {
+            Circle()
+                .fill(tint.opacity(written ? 0.95 : 0.3))
+                .frame(width: 5, height: 5)
+                .shadow(color: tint.opacity(written ? 0.7 : 0), radius: 3)
+            Text(viewModel.lastWriteAt.map { Self.clock.string(from: $0) } ?? "未写入")
+                .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
+                .foregroundColor(tint.opacity(written ? 0.95 : 0.4))
+                .shadow(color: tint.opacity(written ? 0.55 : 0), radius: 3)
+        }
+        .animation(.easeOut(duration: 0.25), value: written)
+    }
+
+    /// 状态条上的常驻外链入口（作者博客 / GitHub），胶囊按钮，悬停变青
+    private func statusLink(_ icon: String, _ label: String, _ help: String, _ url: String, _ tint: Color) -> some View {
+        StatusIconChip(icon: icon, label: label, help: help, url: url, tint: tint)
+    }
+
+    private struct StatusIconChip: View {
+        let icon: String
+        let label: String
+        let help: String
+        let url: String
+        let tint: Color
+        @State private var hover = false
+
+        var body: some View {
+            Button {
+                if let u = URL(string: url) { NSWorkspace.shared.open(u) }
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: icon)
+                        .font(.system(size: 10.5, weight: .semibold))
+                    Text(label)
+                        .font(.system(size: 10.5 * AppTheme.fontScale, weight: .medium))
+                }
+                .foregroundColor(tint.opacity(hover ? 1 : 0.95))
+                .padding(.horizontal, 9)
+                .frame(height: 24)
+                .background(Capsule().fill(tint.opacity(hover ? 0.34 : 0.20)))
+                .overlay(
+                    Capsule().strokeBorder(tint.opacity(hover ? 0.85 : 0.55), lineWidth: 1)
+                )
+                .shadow(color: tint.opacity(hover ? 0.45 : 0.28), radius: hover ? 8 : 5)
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .onHover { hovering in
+                withAnimation(.easeOut(duration: 0.14)) { hover = hovering }
+            }
+            .help(help)
+        }
     }
 
     /// 竖排一级入口：原顶栏那一排按钮，挪到面板左缘
@@ -575,7 +805,7 @@ struct ContentView: View {
                 case .models:
                     AWCCModelLibraryView()
                 case .phone:
-                    MobileAccessView()
+                    MobileAccessView(inline: true)
                 case .triggers:
                     TriggerSettingsView().environmentObject(viewModel)
                 case .peripherals:
@@ -584,6 +814,8 @@ struct ContentView: View {
                     ThermalPanel()
                 case .vision:
                     VisionPanel()
+                case .lan:
+                    LanPanel().environmentObject(viewModel)
                 case .settings:
                     settingsSheet
                 case .debug:
@@ -1001,16 +1233,6 @@ struct ContentView: View {
                 }
                 .padding(.top, 2)
 
-                VStack(alignment: .leading, spacing: 7) {
-                    Text("作者：RockJesus")
-                        .font(.system(size: 12.5 * AppTheme.fontScale, weight: .medium))
-                        .foregroundColor(.secondary)
-                    HStack(spacing: 8) {
-                        linkButton("作者博客", icon: "globe", url: "https://rockjesus.cn")
-                        linkButton("GitHub", icon: "chevron.left.forwardslash.chevron.right", url: "https://github.com/RockJesus")
-                    }
-                }
-                .padding(.top, 2)
             }
         }
     }
@@ -1606,13 +1828,9 @@ struct ContentView: View {
                     } else {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
                             ForEach(viewModel.awccThemes) { theme in
-                                Button {
+                                AWCCThemeTile(theme: theme) {
                                     _ = viewModel.applyAWCCBuiltInTheme(theme)
-                                } label: {
-                                    AWCCThemeTile(theme: theme)
                                 }
-                                .buttonStyle(.plain)
-                                .help("把「\(theme.name)」压成每区动作后下发")
                             }
                         }
                     }
@@ -1766,6 +1984,17 @@ struct ContentView: View {
     }
 
     @ViewBuilder
+    private func updateInfoRow(_ icon: String, _ text: String) -> some View {
+        HStack(alignment: .top, spacing: 7) {
+            Image(systemName: icon).font(.system(size: 11 * AppTheme.fontScale)).foregroundColor(.cyan.opacity(0.8))
+            Text(text)
+                .font(.system(size: 12.5 * AppTheme.fontScale))
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    @ViewBuilder
     private var updateStatusLine: some View {
         switch updater.state {
         case .idle:
@@ -1814,17 +2043,39 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("发现新版本").font(.system(size: 17.5 * AppTheme.fontScale, weight: .semibold))
-                    if case .available(let v, _, _, _) = updater.state {
-                        Text("v\(v) · 当前 \(UpdateChecker.currentVersion)")
-                            .font(.system(size: 13 * AppTheme.fontScale, design: .monospaced))
-                            .foregroundColor(.secondary)
-                    }
+                    Text("版本更新").font(.system(size: 17.5 * AppTheme.fontScale, weight: .semibold))
+                    Text("当前 v\(UpdateChecker.currentVersion) · 来源 RockJesus/AlienMAC Releases")
+                        .font(.system(size: 13 * AppTheme.fontScale, design: .monospaced))
+                        .foregroundColor(.secondary)
                 }
                 Spacer()
                 Button("关闭") { showUpdate = false }.keyboardShortcut(.cancelAction)
             }
             .padding(.horizontal, 22).padding(.top, 20).padding(.bottom, 12)
+
+            HStack(spacing: 12) {
+                Toggle("启动时自动检查（12 小时）", isOn: $updater.autoCheckEnabled)
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                Spacer()
+                Button {
+                    updater.check()
+                } label: {
+                    HStack(spacing: 5) {
+                        if updater.state == .checking {
+                            ProgressView().controlSize(.mini).scaleEffect(0.7)
+                        }
+                        Text(updateButtonTitle)
+                    }
+                }
+                .disabled(updater.state == .checking)
+            }
+            .padding(.horizontal, 22)
+            .padding(.bottom, 8)
+
+            updateStatusLine
+                .padding(.horizontal, 22)
+                .padding(.bottom, 10)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
@@ -1848,6 +2099,20 @@ struct ContentView: View {
                 .padding(14)
                 .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.045)))
                 .padding(.horizontal, 22)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("更新怎么走", systemImage: "shippingbox")
+                        .font(.system(size: 12.5 * AppTheme.fontScale, weight: .semibold))
+                        .foregroundColor(.secondary)
+                    updateInfoRow("arrow.down.circle", "dmg 安装包会覆盖 /Applications/AlienMAC.app，装完自动重启，灯效设置保持不变")
+                    updateInfoRow("clock.arrow.circlepath", "启动时自动检查每 12 小时一次；也可以在这里手动点「检查更新」")
+                    updateInfoRow("checkmark.seal", "包里带签名哈希，下载后先校验再替换，装坏了可以用 ZIP 手动覆盖")
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.03)))
+                .padding(.horizontal, 22)
+                .padding(.top, 10)
             }
 
             if updater.isInstalling || updater.installError != nil {
@@ -1870,18 +2135,24 @@ struct ContentView: View {
 
             HStack(spacing: 10) {
                 Button("打开发布页") { updater.openReleasePage() }
-                Button("下载 dmg 到浏览器") { updater.openDownloadPage() }
-                Spacer()
-                Button("稍后") { showUpdate = false }
-                    .disabled(updater.isInstalling)
-                Button {
-                    updater.installUpdate()
-                } label: {
-                    Label(updater.isInstalling ? "正在更新…" : "立即更新",
-                          systemImage: updater.isInstalling ? "arrow.triangle.2.circlepath" : "arrow.down.circle.fill")
+                if case .available = updater.state {
+                    Button("下载 dmg 到浏览器") { updater.openDownloadPage() }
                 }
-                .keyboardShortcut(.defaultAction)
-                .disabled(updater.isInstalling)
+                Spacer()
+                if case .available = updater.state {
+                    Button("稍后") { showUpdate = false }
+                        .disabled(updater.isInstalling)
+                    Button {
+                        updater.installUpdate()
+                    } label: {
+                        Label(updater.isInstalling ? "正在更新…" : "立即更新",
+                              systemImage: updater.isInstalling ? "arrow.triangle.2.circlepath" : "arrow.down.circle.fill")
+                    }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(updater.isInstalling)
+                } else {
+                    Button("返回设置") { showUpdate = false }
+                }
             }
             .padding(22)
         }
@@ -1970,13 +2241,12 @@ struct ContentView: View {
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
-    private var settingsSheet: some View {
+    private var settingsSheet: AnyView {
+        showUpdate ? AnyView(updateSheet) : AnyView(settingsContent)
+    }
+
+    private var settingsContent: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if showUpdate {
-                updateSheet
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
-                Divider().opacity(0.3)
-            }
             HStack {
                 Text("设置").font(.system(size: 17.5 * AppTheme.fontScale, weight: .semibold))
                 Spacer()
@@ -2345,39 +2615,25 @@ struct ContentView: View {
                             .font(.system(size: 13 * AppTheme.fontScale)).foregroundColor(.secondary)
                     }
 
-                    settingSection(title: "版本更新", icon: "arrow.triangle.2.circlepath") {
-                        Toggle("启动时自动检查更新（12 小时一次）", isOn: $updater.autoCheckEnabled)
-                        HStack(spacing: 10) {
-                            Text("当前版本").font(.system(size: 14 * AppTheme.fontScale))
-                            Text(AppInfo.version)
-                                .font(.system(size: 14 * AppTheme.fontScale, design: .monospaced))
-                                .foregroundColor(.secondary)
-                            Spacer()
-                            Button {
-                                updater.check()
-                            } label: {
-                                Text(updateButtonTitle)
-                            }
-                            .disabled(updater.state == .checking)
-                        }
-                        updateStatusLine
-                        Text("检查 GitHub 上 RockJesus/AlienMAC 的最新 Release，有新版时顶栏会出现提示，可直接下载 dmg。")
-                            .font(.system(size: 13 * AppTheme.fontScale)).foregroundColor(.secondary)
-                    }
+                    Text("版本与更新已挪到面板右下角状态条：点版本号打开更新中心，自动检查开关也在那里。")
+                        .font(.system(size: 12.5 * AppTheme.fontScale))
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
 
                     settingSection(title: "关于", icon: "info.circle") {
                         InfoRow(label: "应用", value: "AlienMAC")
                         InfoRow(label: "版本", value: AppInfo.version)
                         InfoRow(label: "支持机型", value: "Alienware 17 R4 (424 × 332 × 30 mm)")
                         InfoRow(label: "数据目录", value: "~/Library/Application Support/AlienMAC")
-                        HStack(spacing: 8) {
-                            linkButton("作者博客", icon: "globe", url: "https://rockjesus.cn")
-                            linkButton("GitHub", icon: "chevron.left.forwardslash.chevron.right", url: "https://github.com/RockJesus")
-                        }
-                        .padding(.top, 2)
+                        InfoRow(label: "作者", value: "RockJesus")
+                        Text("作者博客与 GitHub 已常驻右下角状态条：地球图标打开 rockjesus.cn，</> 图标打开 github.com/RockJesus。")
+                            .font(.system(size: 12.5 * AppTheme.fontScale)).foregroundColor(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .padding(22)
+                .padding(.horizontal, 22)
+                .padding(.top, 22)
+                .padding(.bottom, 34)
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -2665,16 +2921,9 @@ struct PresetCard: View {
     var body: some View {
         Button(action: action) {
             VStack(spacing: 8) {
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(
-                        LinearGradient(
-                            colors: preset.effect.needsSecondaryColor
-                                ? [preset.primaryColor, preset.secondaryColor]
-                                : [preset.primaryColor, preset.primaryColor.opacity(0.55)],
-                            startPoint: .leading, endPoint: .trailing
-                        )
-                    )
+                presetSwatch
                     .frame(height: 46)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
                     .shadow(color: preset.primaryColor.opacity(0.35), radius: 6)
                 Text(preset.rawValue).font(.system(size: 14 * AppTheme.fontScale, weight: .medium))
                 Text(preset.effect.rawValue).font(.system(size: 12 * AppTheme.fontScale)).foregroundColor(.secondary)
@@ -2684,6 +2933,30 @@ struct PresetCard: View {
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 1))
         }
         .buttonStyle(.plain)
+    }
+
+    /// 色块按效果给不同预览：光谱/光波/扫描给多色，脉冲/呼吸给主次色过渡，常亮给纯色
+    @ViewBuilder
+    private var presetSwatch: some View {
+        switch preset.effect {
+        case .spectrum, .wave:
+            LinearGradient(colors: [.red, .orange, .yellow, .green, .cyan, .blue, .purple],
+                           startPoint: .leading, endPoint: .trailing)
+        case .scanner:
+            LinearGradient(stops: [
+                .init(color: preset.primaryColor.opacity(0.22), location: 0),
+                .init(color: preset.primaryColor, location: 0.42),
+                .init(color: Color.white.opacity(0.9), location: 0.5),
+                .init(color: preset.primaryColor, location: 0.58),
+                .init(color: preset.primaryColor.opacity(0.22), location: 1)
+            ], startPoint: .leading, endPoint: .trailing)
+        case .pulse, .morph, .breathing:
+            LinearGradient(colors: [preset.primaryColor, preset.secondaryColor],
+                           startPoint: .leading, endPoint: .trailing)
+        case .color:
+            LinearGradient(colors: [preset.primaryColor, preset.primaryColor.opacity(0.62)],
+                           startPoint: .top, endPoint: .bottom)
+        }
     }
 }
 
@@ -2708,10 +2981,41 @@ struct InfoRow: View {    let label: String
 // MARK: - 版本信息
 
 enum AppInfo {
+    static var shortVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.1.0"
+    }
     static var version: String {
-        let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.1.0"
+        let short = shortVersion
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
         return "\(short) (\(build))"
+    }
+}
+
+/// 状态条上的呼吸点：连接时青色慢呼吸，断开时灰点常亮
+struct PulsingDot: View {
+    let active: Bool
+    @State private var on = false
+
+    var body: some View {
+        Circle()
+            .fill(active ? Color(red: 0, green: 0.82, blue: 1) : Color.white.opacity(0.28))
+            .frame(width: 6, height: 6)
+            .overlay(
+                Circle()
+                    .stroke(active ? Color(red: 0, green: 0.82, blue: 1) : .clear, lineWidth: 1)
+                    .scaleEffect(on ? 2.1 : 1)
+                    .opacity(on ? 0 : 0.8)
+            )
+            .onAppear {
+                guard active else { return }
+                withAnimation(.easeOut(duration: 1.6).repeatForever(autoreverses: false)) { on = true }
+            }
+            .onChange(of: active) { now in
+                on = false
+                if now {
+                    withAnimation(.easeOut(duration: 1.6).repeatForever(autoreverses: false)) { on = true }
+                }
+            }
     }
 }
 
@@ -2725,7 +3029,9 @@ enum AppInfo {
 
 struct AWCCThemeTile: View {
     let theme: AWCCThemeInfo
+    var onApply: () -> Void
 
+    @State private var previewing = false
     private var swatches: [RGBColor] { AWCCThemeBridge.swatches(from: theme) }
 
     var body: some View {
@@ -2736,6 +3042,17 @@ struct AWCCThemeTile: View {
                     .font(.system(size: 13.5 * AppTheme.fontScale, weight: .semibold))
                     .lineLimit(1)
                 Spacer(minLength: 0)
+                Button {
+                    withAnimation(.easeOut(duration: 0.16)) { previewing.toggle() }
+                } label: {
+                    Image(systemName: previewing ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(.secondary.opacity(0.75))
+                        .frame(width: 16, height: 16)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(previewing ? "收起每区配色" : "展开每区配色")
             }
 
             HStack(spacing: 3) {
@@ -2752,10 +3069,65 @@ struct AWCCThemeTile: View {
             Text(theme.family ?? "")
                 .font(.system(size: 10.5 * AppTheme.fontScale))
                 .foregroundStyle(.secondary)
+
+            if previewing {
+                ThemeZonePreview(theme: theme)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
         }
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.05)))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(previewing ? 0.09 : 0.05)))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+            .stroke(Color.white.opacity(previewing ? 0.22 : 0.08), lineWidth: 1))
+        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .onTapGesture { onApply() }
+        .help("点卡片套用这套主题；右上角箭头展开每区配色")
+        .animation(.easeOut(duration: 0.16), value: previewing)
+    }
+}
+
+/// 主题每区实际配色：悬停时才折算（主题动作条数多，别在常驻布局里算）
+struct ThemeZonePreview: View {
+    let theme: AWCCThemeInfo
+
+    private var rows: [(zone: LightZone, color: Color, effect: String)] {
+        AWCCThemeBridge.zoneActions(from: theme)
+            .sorted { $0.key.rawValue < $1.key.rawValue }
+            .map { (zone: $0.key,
+                    color: $0.value.primary.swiftUIColor,
+                    effect: LightEffect(code: $0.value.effectCode).rawValue) }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Divider().opacity(0.35)
+            if rows.isEmpty {
+                Text("这套主题没有可折算的灯区动作")
+                    .font(.system(size: 10.5 * AppTheme.fontScale))
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(Array(rows.prefix(8).enumerated()), id: \.offset) { _, row in
+                    HStack(spacing: 6) {
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(row.color)
+                            .frame(width: 12, height: 8)
+                        Text(row.zone.displayName)
+                            .font(.system(size: 10.5 * AppTheme.fontScale))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        Spacer(minLength: 2)
+                        Text(row.effect)
+                            .font(.system(size: 10 * AppTheme.fontScale))
+                            .foregroundStyle(.secondary.opacity(0.6))
+                    }
+                }
+                if rows.count > 8 {
+                    Text("还有 \(rows.count - 8) 个灯区")
+                        .font(.system(size: 10 * AppTheme.fontScale))
+                        .foregroundStyle(.secondary.opacity(0.6))
+                }
+            }
+        }
     }
 }
 

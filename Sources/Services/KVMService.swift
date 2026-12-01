@@ -1,0 +1,802 @@
+//
+//  KVMService.swift
+//  AlienMAC
+//
+//  两台 Mac 拼成一块桌面：
+//  1) 键鼠共享：鼠标顶到屏幕某一侧边缘就"过界"到另一台，键盘跟着走；回来时再从对侧边缘滑回来。
+//  2) 共享剪切板：文本 / 图片 / 文件自动互传，任一机器复制，另一台 cmd+V 直接粘。
+//  传输入走独立 TCP（8898，行分隔 JSON），剪贴板大对象走已有 8899 的 /api/kvm/clip。
+//
+
+import AppKit
+import Network
+import SwiftUI
+import Carbon.HIToolbox
+
+enum ShareSide: String, CaseIterable, Identifiable {
+    case right, left, up, down
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .right: return "右"
+        case .left: return "左"
+        case .up: return "上"
+        case .down: return "下"
+        }
+    }
+}
+
+final class KVMService: ObservableObject {
+
+    static let shared = KVMService()
+
+    private let port: UInt16 = 8898
+    private let queue = DispatchQueue(label: "alienmac.kvm")
+    private let defaults = UserDefaults.standard
+
+    // MARK: 开关
+
+    @Published var enabled: Bool {
+        didSet { defaults.set(enabled, forKey: "kvm.enabled"); applyEnabled() }
+    }
+    @Published var clipboardEnabled: Bool {
+        didSet { defaults.set(clipboardEnabled, forKey: "kvm.clipboard") }
+    }
+    @Published var side: ShareSide {
+        didSet { defaults.set(side.rawValue, forKey: "kvm.side") }
+    }
+
+    @Published private(set) var capturing = false
+    @Published private(set) var receiving = false
+    @Published private(set) var axTrusted = false
+    @Published private(set) var status = "未启动"
+    @Published private(set) var lastClipSummary = ""
+    @Published private(set) var latencyMs = 0
+    @Published private(set) var eventsSent = 0
+
+    // MARK: 运行时
+
+    private var listener: NWListener?
+    private var inbound: NWConnection?
+    private var outbound: NWConnection?
+    private var outboundHost: String?
+    private var tap: CFMachPort?
+    private var runLoopSource: CFRunLoopSource?
+    private var clipTimer: Timer?
+    private var lastChangeCount = NSPasteboard.general.changeCount
+    private var suppressNextPaste = false
+    private var remotePos = CGPoint.zero
+    private var recvScale = CGSize(width: 1, height: 1)
+    private var pendingEnterAt: TimeInterval = 0
+    private var lastLocalPos = CGPoint.zero
+    private var prevTapLoc = CGPoint.zero
+    private var suppressUntil: TimeInterval = 0
+    private var captureHost: String?
+    private var edgeArmed = true
+    private var enteredAt: TimeInterval = 0
+    private let rearmDistance: CGFloat = 60
+    // 连接与握手状态（2.16.9）：事件必须真的送到对端，不能只涨计数
+    private var outboundReady = false
+    private var sendQueue: [Data] = []
+    private var awaitingAck = false
+    private var enterWatchdog: Timer?
+    private var sid: Int = 0          // 本机发起的抓取会话号
+    private var inSid: Int = 0        // 正在接收的对端会话号
+
+    private init() {
+        enabled = defaults.object(forKey: "kvm.enabled") as? Bool ?? true
+        clipboardEnabled = defaults.object(forKey: "kvm.clipboard") as? Bool ?? true
+        side = ShareSide(rawValue: defaults.string(forKey: "kvm.side") ?? "right") ?? .right
+        axTrusted = AXIsProcessTrusted()
+    }
+
+    // MARK: 生命周期
+
+    private var trustTimer: Timer?
+
+    func start() {
+        refreshTrust()
+        startTrustWatch()
+        startListener()
+        if enabled { installTap() }
+        startClipboardWatch()
+        applyEnabled()
+    }
+
+    private func startTrustWatch() {
+        guard trustTimer == nil else { return }
+        trustTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            let now = AXIsProcessTrusted()
+            if now != self.axTrusted {
+                self.axTrusted = now
+                self.status = now ? (self.enabled ? "已就绪" : "已关闭") : "需要在系统设置里允许辅助功能"
+            }
+            if now, self.tap == nil, self.enabled { self.installTap() }
+        }
+        RunLoop.main.add(trustTimer!, forMode: .common)
+    }
+
+    func refreshTrust() {
+        axTrusted = AXIsProcessTrusted()
+        status = axTrusted ? (enabled ? "已就绪" : "已关闭") : "需要在系统设置里允许辅助功能"
+    }
+
+    func requestAccessibility() {
+        let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+        axTrusted = AXIsProcessTrustedWithOptions(opts)
+    }
+
+    func openAccessibilitySettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    private func applyEnabled() {
+        if enabled {
+            startListener()
+            installTap()
+            status = axTrusted ? "已就绪" : "需要在系统设置里允许辅助功能"
+        } else {
+            stopTap()
+            releaseCapture()
+            listener?.cancel(); listener = nil
+            outbound?.cancel(); outbound = nil
+            status = "已关闭"
+        }
+    }
+
+    // MARK: 监听（接收对端的输入事件）
+
+    private func startListener() {
+        guard listener == nil else { return }
+        do {
+            let params = NWParameters.tcp
+            params.allowLocalEndpointReuse = true
+            let l = try NWListener(using: params, on: NWEndpoint.Port(rawValue: port)!)
+            l.newConnectionHandler = { [weak self] conn in
+                guard let self else { return }
+                self.inbound?.cancel()
+                self.inbound = conn
+                conn.start(queue: self.queue)
+                self.receiveLoop(conn)
+            }
+            l.stateUpdateHandler = { [weak self] state in
+                if case .failed = state { self?.listener = nil }
+            }
+            l.start(queue: queue)
+            listener = l
+        } catch {
+            status = "输入端口启动失败：\(error.localizedDescription)"
+        }
+    }
+
+    private func receiveLoop(_ conn: NWConnection, isInbound: Bool = true) {
+        // 出站连接也要读：ack / leave 是沿「发出去的那条连接」回来的，
+        // 旧代码只读 inbound，ack 永远收不到，延迟和握手全都失效
+        conn.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, done, err in
+            guard let self else { return }
+            if let data, !data.isEmpty {
+                for line in String(decoding: data, as: UTF8.self).split(separator: "\n") {
+                    guard let d = line.data(using: .utf8),
+                          let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { continue }
+                    DispatchQueue.main.async { self.handleInbound(obj) }
+                }
+            }
+            if done || err != nil {
+                conn.cancel()
+                if isInbound {
+                    self.inbound = nil
+                    DispatchQueue.main.async {
+                        if self.receiving { self.receiving = false }
+                        if !self.capturing { self.status = self.axTrusted ? "已就绪" : "未授权" }
+                    }
+                }
+            } else { self.receiveLoop(conn, isInbound: isInbound) }
+        }
+    }
+
+    // MARK: 发送
+
+    private func connectOutbound(to host: String) {
+        // 关键修复：只有「换了目标」或「上一次真失败」才重建连接。
+        // 旧写法在连接还没 ready 时每来一个鼠标事件就 cancel 重建，
+        // 结果是 events 疯涨、对端一条都收不到（用户看到的边缘闪烁就是这个）
+        if outboundHost == host, let c = outbound {
+            switch c.state {
+            case .ready, .preparing, .waiting: return
+            default: break
+            }
+        }
+        outbound?.cancel()
+        outboundReady = false
+        let conn = NWConnection(host: NWEndpoint.Host(host), port: NWEndpoint.Port(rawValue: port)!, using: .tcp)
+        conn.stateUpdateHandler = { [weak self] state in
+            guard let self else { return }
+            switch state {
+            case .ready:
+                self.outboundReady = true
+                self.flushSendQueue()
+                self.receiveLoop(conn, isInbound: false)
+            case .failed, .cancelled:
+                if self.outbound === conn {
+                    self.outbound = nil; self.outboundHost = nil; self.outboundReady = false
+                }
+                DispatchQueue.main.async {
+                    if self.capturing { self.abortCapture("对端连接失败，已退出跨屏") }
+                }
+            default:
+                break
+            }
+        }
+        conn.start(queue: queue)
+        outbound = conn
+        outboundHost = host
+    }
+
+    private func flushSendQueue() {
+        guard let conn = outbound, outboundReady else { return }
+        let items = sendQueue
+        sendQueue.removeAll()
+        for d in items { conn.send(content: d, completion: .contentProcessed { _ in }) }
+    }
+
+    private func rawSend(_ data: Data, to host: String) {
+        connectOutbound(to: host)
+        guard let conn = outbound else { return }
+        if outboundReady {
+            conn.send(content: data, completion: .contentProcessed { _ in })
+        } else {
+            sendQueue.append(data)
+            if sendQueue.count > 600 { sendQueue.removeFirst(sendQueue.count - 600) }
+        }
+    }
+
+    private func send(_ obj: [String: Any]) {
+        // 抓取期间固定发到当初接管的那台，别因为对端列表刷新中途换了目标
+        let target = capturing ? (captureHost ?? peerHost) : peerHost
+        guard let target else { return }
+        guard let data = (try? JSONSerialization.data(withJSONObject: obj)).map({ $0 + Data("\n".utf8) }) else { return }
+        rawSend(data, to: target)
+    }
+
+    var peerHost: String? {
+        let svc = LanPeerService.shared
+        // 本机所有网卡地址：一台机器同时开 Wi‑Fi 和有线时，扫描会把这些地址当成「三台设备」，
+        // 其中就有它自己。必须先把本机地址全部剔除，否则事件会发给自己（表现为只到边缘过不去）
+        let own = WebBridge.allIPv4s()
+        let online = svc.peers.filter { $0.reachable && !$0.manual && !own.contains($0.host) }
+        // 同一台机器多网卡只算一台：按 deviceID 去重，没有 deviceID 的按 host 去重
+        var unique: [LanPeer] = []
+        for peer in online {
+            if !peer.peerDeviceID.isEmpty {
+                guard !unique.contains(where: { $0.peerDeviceID == peer.peerDeviceID }) else { continue }
+            } else {
+                guard !unique.contains(where: { $0.host == peer.host }) else { continue }
+            }
+            unique.append(peer)
+        }
+        guard !unique.isEmpty else { return nil }
+        // 优先做过双向同步的那台（多网卡合并后，同步标记可能还挂在旧地址上，按 deviceID 认回来）
+        let syncedDevices = Set(unique.filter { svc.syncIDs.contains($0.id) }.map { $0.peerDeviceID })
+        if let p = unique.first(where: { !$0.peerDeviceID.isEmpty && syncedDevices.contains($0.peerDeviceID) }) { return p.host }
+        if let p = unique.first(where: { svc.syncIDs.contains($0.id) }) { return p.host }
+        // 其次优先版本可识别（真 AlienMAC）的，最后才退回任意可达项
+        if let p = unique.first(where: { !$0.version.isEmpty && !$0.paused }) { return p.host }
+        return unique.first(where: { !$0.paused })?.host
+    }
+
+
+    // 回 ack / leave 必须走「对端连进来的那条连接」。
+    // 旧写法用 send() 另开一条出站连接，会把对端的 inbound 顶掉（listener 收到新连接就 cancel 旧的），
+    // 于是 receiving 被瞬间清成 false，跨屏当场断掉。
+    private func sendOnInbound(_ obj: [String: Any]) {
+        guard let conn = inbound,
+              let data = (try? JSONSerialization.data(withJSONObject: obj)).map({ $0 + Data("\n".utf8) }) else { return }
+        conn.send(content: data, completion: .contentProcessed { _ in })
+    }
+
+    // MARK: 事件捕获
+
+    private func installTap() {
+        guard tap == nil, enabled else { return }
+        let mask = (1 << CGEventType.mouseMoved.rawValue)
+            | (1 << CGEventType.leftMouseDragged.rawValue)
+            | (1 << CGEventType.rightMouseDragged.rawValue)
+            | (1 << CGEventType.leftMouseDown.rawValue)
+            | (1 << CGEventType.leftMouseUp.rawValue)
+            | (1 << CGEventType.rightMouseDown.rawValue)
+            | (1 << CGEventType.rightMouseUp.rawValue)
+            | (1 << CGEventType.scrollWheel.rawValue)
+            | (1 << CGEventType.keyDown.rawValue)
+            | (1 << CGEventType.keyUp.rawValue)
+            | (1 << CGEventType.flagsChanged.rawValue)
+        guard let t = CGEvent.tapCreate(tap: .cgSessionEventTap,
+                                        place: .headInsertEventTap,
+                                        options: .defaultTap,
+                                        eventsOfInterest: CGEventMask(mask),
+                                        callback: { proxy, type, event, ref in
+            let svc = Unmanaged<KVMService>.fromOpaque(ref!).takeUnretainedValue()
+            return svc.handleTap(type: type, event: event)
+        },
+                                        userInfo: Unmanaged.passUnretained(self).toOpaque()) else {
+            axTrusted = false
+            status = "未获辅助功能权限，键鼠共享暂不可用"
+            return
+        }
+        tap = t
+        runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, t, 0)
+        CFRunLoopAddSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
+        CGEvent.tapEnable(tap: t, enable: true)
+    }
+
+    private func stopTap() {
+        if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
+        if let runLoopSource { CFRunLoopRemoveSource(CFRunLoopGetMain(), runLoopSource, .commonModes) }
+        tap = nil
+        runLoopSource = nil
+    }
+
+    private let magic: Int64 = 0x414C49454E // "ALIEN"，标记本程序注入的合成事件，避免自己再吃一遍
+
+    private func handleTap(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
+        if event.getIntegerValueField(.eventSourceUserData) == magic { return Unmanaged.passUnretained(event) }
+        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+            return Unmanaged.passUnretained(event)
+        }
+        let loc = NSEvent.mouseLocation
+        let screen = NSScreen.main?.frame ?? CGRect(x: 0, y: 0, width: 1920, height: 1080)
+
+        if capturing {
+            switch type {
+            case .mouseMoved, .leftMouseDragged, .rightMouseDragged:
+                let dx = loc.x - lastLocalPos.x, dy = loc.y - lastLocalPos.y
+                lastLocalPos = loc
+                if abs(dx) < 400, abs(dy) < 400, abs(dx) > 1.5 || abs(dy) > 1.5 {
+                    send(["t": "m", "dx": dx, "dy": -dy])
+                    eventsSent += 1
+                }
+                // 鼠标钉在边缘，不让它真的跑到屏幕外
+                pinCursor(to: screen)
+                return nil
+            case .scrollWheel:
+                send(["t": "s", "dy": Double(event.getIntegerValueField(.scrollWheelEventDeltaAxis1)),
+                      "dx": Double(event.getIntegerValueField(.scrollWheelEventDeltaAxis2))])
+                return nil
+            case .leftMouseDown, .leftMouseUp:
+                send(["t": "b", "btn": 0, "down": type == .leftMouseDown])
+                return nil
+            case .rightMouseDown, .rightMouseUp:
+                send(["t": "b", "btn": 1, "down": type == .rightMouseDown])
+                return nil
+            case .keyDown:
+                sendKey(event, down: true)
+                return nil
+            case .keyUp:
+                sendKey(event, down: false)
+                return nil
+            case .flagsChanged:
+                send(["t": "f", "flags": Int(event.flags.rawValue)])
+                return nil
+            default:
+                return nil
+            }
+        }
+
+        // 没在捕获：先看指针是否已离开那条边足够远，再允许重新接管
+        if type == .mouseMoved {
+            // 只认「正朝这条边推过去」的动作：停在边缘不动不该反复触发接管，
+            // 这是之前「来回闪、指针冻住」的直接来源
+            let dx = loc.x - prevTapLoc.x, dy = loc.y - prevTapLoc.y
+            prevTapLoc = loc
+            let movingIn: Bool
+            switch side {
+            case .right: movingIn = dx > 0
+            case .left: movingIn = dx < 0
+            case .up: movingIn = dy > 0
+            case .down: movingIn = dy < 0
+            }
+            let dist: CGFloat
+            switch side {
+            case .right: dist = screen.maxX - loc.x
+            case .left: dist = loc.x - screen.minX
+            case .up: dist = screen.maxY - loc.y
+            case .down: dist = loc.y - screen.minY
+            }
+            if dist > rearmDistance { edgeArmed = true }
+            if edgeArmed, movingIn, abs(dx) < 200, abs(dy) < 200,
+               !receiving, enabled, Date().timeIntervalSince1970 > suppressUntil,
+               let host = peerHost, !host.isEmpty {
+                switch side {
+                case .right where loc.x >= screen.maxX - 1.5: beginCapture(host)
+                case .left where loc.x <= screen.minX + 1.5: beginCapture(host)
+                case .up where loc.y >= screen.maxY - 1.5: beginCapture(host)
+                case .down where loc.y <= screen.minY + 1.5: beginCapture(host)
+                default: break
+                }
+            }
+        }
+        return Unmanaged.passUnretained(event)
+    }
+
+    private func pinCursor(to screen: CGRect) {
+        let p: CGPoint
+        switch side {
+        case .right: p = CGPoint(x: screen.maxX - 6, y: min(max(NSEvent.mouseLocation.y, screen.minY + 2), screen.maxY - 2))
+        case .left: p = CGPoint(x: screen.minX + 6, y: min(max(NSEvent.mouseLocation.y, screen.minY + 2), screen.maxY - 2))
+        case .up: p = CGPoint(x: min(max(NSEvent.mouseLocation.x, screen.minX + 2), screen.maxX - 2), y: screen.maxY - 6)
+        case .down: p = CGPoint(x: min(max(NSEvent.mouseLocation.x, screen.minX + 2), screen.maxX - 2), y: screen.minY + 6)
+        }
+        if axTrusted {
+            CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: p, mouseButton: .left)?
+                .post(tap: .cghidEventTap)
+        } else {
+            CGWarpMouseCursorPosition(p)
+        }
+    }
+
+    private func sendKey(_ event: CGEvent, down: Bool) {
+        var payload: [String: Any] = ["t": "k", "down": down,
+                                     "code": Int(event.getIntegerValueField(.keyboardEventKeycode)),
+                                     "flags": Int(event.flags.rawValue)]
+        if let chars = NSEvent(cgEvent: event)?.characters, !chars.isEmpty { payload["text"] = chars }
+        send(payload)
+    }
+
+    private func beginCapture(_ host: String) {
+        guard edgeArmed else { return }
+        capturing = true
+        receiving = false
+        status = "正在连接对端…"
+        captureHost = host
+        sid += 1
+        awaitingAck = true
+        lastLocalPos = NSEvent.mouseLocation
+        prevTapLoc = lastLocalPos
+        connectOutbound(to: host)
+        startCaptureWatchdog()
+        startEnterWatchdog()
+        let screen = NSScreen.main?.frame ?? .zero
+        // 交接位置按边缘比例给，对端据此把指针放到同一相对高度，屏幕尺寸不同也不会跳
+        var norm = 0.5
+        switch side {
+        case .right, .left: norm = (lastLocalPos.y - screen.minY) / max(1, screen.height)
+        case .up, .down: norm = (lastLocalPos.x - screen.minX) / max(1, screen.width)
+        }
+        pendingEnterAt = Date().timeIntervalSince1970
+        send(["t": "enter", "side": side.rawValue, "sid": sid, "nx": Double(norm),
+              "w": Double(screen.width), "h": Double(screen.height)])
+    }
+
+    // 对端在 1.2 秒内没有回 ack，说明这条边其实没接通：立刻退回本机，不留一个假抓取状态
+    private func startEnterWatchdog() {
+        stopEnterWatchdog()
+        let t = Timer.scheduledTimer(withTimeInterval: 1.2, repeats: false) { [weak self] _ in
+            guard let self, self.capturing, self.awaitingAck else { return }
+            self.abortCapture("对端未响应，已退回本机")
+        }
+        enterWatchdog = t
+        RunLoop.main.add(t, forMode: .common)
+    }
+
+    private func stopEnterWatchdog() {
+        enterWatchdog?.invalidate()
+        enterWatchdog = nil
+        awaitingAck = false
+    }
+
+    private func abortCapture(_ message: String) {
+        guard capturing else { return }
+        capturing = false
+        awaitingAck = false
+        stopEnterWatchdog()
+        stopCaptureWatchdog()
+        if let host = captureHost {
+            if outboundHost == host, outboundReady, let conn = outbound,
+               let data = (try? JSONSerialization.data(withJSONObject: ["t": "leave", "sid": sid])).map({ $0 + Data("\n".utf8) }) {
+                conn.send(content: data, completion: .contentProcessed { _ in })
+            }
+        }
+        captureHost = nil
+        pendingEnterAt = 0
+        suppressUntil = Date().timeIntervalSince1970 + 1.2
+        status = message
+        // 把指针从边缘收回屏内，避免卡在边缘反复触发
+        if let screen = NSScreen.main?.frame {
+            let p: CGPoint
+            switch side {
+            case .right: p = CGPoint(x: screen.maxX - 40, y: NSEvent.mouseLocation.y)
+            case .left: p = CGPoint(x: screen.minX + 40, y: NSEvent.mouseLocation.y)
+            case .up: p = CGPoint(x: NSEvent.mouseLocation.x, y: screen.maxY - 40)
+            case .down: p = CGPoint(x: NSEvent.mouseLocation.x, y: screen.minY + 40)
+            }
+            CGWarpMouseCursorPosition(p)
+        }
+    }
+
+    private func releaseCapture() {
+        guard capturing else { return }
+        capturing = false
+        awaitingAck = false
+        stopEnterWatchdog()
+        stopCaptureWatchdog()
+        if let host = captureHost {
+            connectOutbound(to: host)
+            if outboundReady, let conn = outbound,
+               let data = (try? JSONSerialization.data(withJSONObject: ["t": "leave", "sid": sid])).map({ $0 + Data("\n".utf8) }) {
+                conn.send(content: data, completion: .contentProcessed { _ in })
+            }
+        }
+        captureHost = nil
+        suppressUntil = Date().timeIntervalSince1970 + 1.2
+        status = axTrusted ? "已就绪" : "未授权"
+    }
+
+    // 抓取期间盯住「对端还在不在」：对端掉线就立刻交还控制权并把指针收回屏幕内，
+    // 否则指针会被一直钉在边缘动不了（用户说的「冻住」）
+    private var captureWatchdog: Timer?
+    private var captureLostCount = 0
+
+    private func startCaptureWatchdog() {
+        stopCaptureWatchdog()
+        captureLostCount = 0
+        let t = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            guard self.capturing else { self.stopCaptureWatchdog(); return }
+            if self.peerHost == nil {
+                self.captureLostCount += 1
+                if self.captureLostCount >= 2 {
+                    self.abortCapture("对端已离线，跨屏已退出")
+                }
+            } else {
+                self.captureLostCount = 0
+            }
+        }
+        captureWatchdog = t
+        RunLoop.main.add(t, forMode: .common)
+    }
+
+    private func stopCaptureWatchdog() {
+        captureWatchdog?.invalidate()
+        captureWatchdog = nil
+    }
+
+    // MARK: 接收对端事件
+
+    private func handleInbound(_ obj: [String: Any]) {
+        guard enabled, let t = obj["t"] as? String else { return }
+        switch t {
+        case "enter":
+            // 收到 enter 就以「接收方」为优先：先把本机可能残留的抓取状态掐掉，
+            // 否则两端同时 capturing，enter 被 guard 丢掉，谁都不动（边缘反复闪的根因）
+            if capturing { abortCapture("已切到接收模式") }
+            let incomingSid = obj["sid"] as? Int ?? 0
+            inSid = incomingSid
+            receiving = true
+            edgeArmed = false
+            enteredAt = Date().timeIntervalSince1970
+            let screen = NSScreen.main?.frame ?? .zero
+            let peerW = obj["w"] as? Double ?? Double(screen.width)
+            let peerH = obj["h"] as? Double ?? Double(screen.height)
+            recvScale = CGSize(width: screen.width / max(1, peerW), height: screen.height / max(1, peerH))
+            let norm = obj["nx"] as? Double ?? 0.5
+            switch side {
+            case .right:   // 对端在我右边：指针从我的右边缘进来
+                remotePos = CGPoint(x: screen.maxX - 6, y: screen.minY + screen.height * norm)
+            case .left:    // 对端在我左边：指针从我的左边缘进来
+                remotePos = CGPoint(x: screen.minX + 6, y: screen.minY + screen.height * norm)
+            case .up:
+                remotePos = CGPoint(x: screen.minX + screen.width * norm, y: screen.maxY - 6)
+            case .down:
+                remotePos = CGPoint(x: screen.minX + screen.width * norm, y: screen.minY + 6)
+            }
+            status = "对端正在控制本机"
+            postMouse(.mouseMoved, remotePos)
+            let opp: ShareSide = { switch side { case .right: return .left; case .left: return .right; case .up: return .down; case .down: return .up } }()
+            sendOnInbound(["t": "ack", "side": opp.rawValue, "sid": incomingSid,
+                           "w": Double(screen.width), "h": Double(screen.height)])
+        case "ack":
+            awaitingAck = false
+            stopEnterWatchdog()
+            if pendingEnterAt > 0 {
+                latencyMs = Int((Date().timeIntervalSince1970 - pendingEnterAt) * 1000)
+                pendingEnterAt = 0
+                if capturing { status = "正在控制对端 · 延迟 \(latencyMs) ms" }
+            }
+        case "leave":
+            let leaveSid = obj["sid"] as? Int ?? 0
+            if leaveSid != 0, !receiving, leaveSid != inSid { return }   // 迟到的旧 leave，别打断新会话
+            if capturing {
+                // 对端在它那边把指针滑回去了，本机要收回控制权
+                capturing = false
+                awaitingAck = false
+                stopEnterWatchdog()
+                stopCaptureWatchdog()
+                captureHost = nil
+                pendingEnterAt = 0
+                edgeArmed = false
+                suppressUntil = Date().timeIntervalSince1970 + 1.2
+            }
+            receiving = false
+            status = axTrusted ? "已就绪" : "未授权"
+        case "m":
+            let dx = (obj["dx"] as? Double ?? 0) * recvScale.width
+            let dy = (obj["dy"] as? Double ?? 0) * recvScale.height
+            let screen = NSScreen.main?.frame ?? .zero
+            remotePos.x = min(max(remotePos.x + dx, screen.minX), screen.maxX - 1)
+            remotePos.y = min(max(remotePos.y + dy, screen.minY), screen.maxY - 1)
+            postMouse(.mouseMoved, remotePos)
+            // 沿进来的那条边滑出，就交还控制权（与进入边一致，避免落点即触发出局）
+            if Date().timeIntervalSince1970 > enteredAt + 0.15 {
+                if remotePos.x >= screen.maxX - 1.5, side == .right { finishReceiving() }
+                if remotePos.x <= screen.minX + 1.5, side == .left { finishReceiving() }
+                if remotePos.y >= screen.maxY - 1.5, side == .up { finishReceiving() }
+                if remotePos.y <= screen.minY + 1.5, side == .down { finishReceiving() }
+            }
+        case "b":
+            let btn = obj["btn"] as? Int ?? 0
+            let down = obj["down"] as? Bool ?? false
+            postMouse(btn == 0 ? (down ? .leftMouseDown : .leftMouseUp) : (down ? .rightMouseDown : .rightMouseUp),
+                      remotePos, button: btn == 0 ? .left : .right)
+        case "s":
+            let e = CGEvent(scrollWheelEvent2Source: nil, units: .line,
+                            wheelCount: 2, wheel1: Int32(obj["dy"] as? Double ?? 0), wheel2: Int32(obj["dx"] as? Double ?? 0), wheel3: 0)
+            e?.setIntegerValueField(.eventSourceUserData, value: magic)
+            e?.post(tap: .cghidEventTap)
+        case "k":
+            postKey(obj)
+        case "f":
+            // 修饰键状态：跟随后续按键的 flags 一起用，这里不单独注入
+            break
+        default:
+            break
+        }
+    }
+
+    private func finishReceiving() {
+        receiving = false
+        edgeArmed = false
+        status = axTrusted ? "已就绪" : "未授权"
+        sendOnInbound(["t": "leave", "sid": inSid])
+        suppressUntil = Date().timeIntervalSince1970 + 1.2
+    }
+
+    private func postMouse(_ type: CGEventType, _ p: CGPoint, button: CGMouseButton = .left) {
+        if type == .mouseMoved {
+            // 无辅助功能权限时 post 会被系统静默丢弃，warp 不需要授权，先保证跨屏移动可见
+            CGWarpMouseCursorPosition(p)
+        }
+        let e = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: p, mouseButton: button)
+        e?.setIntegerValueField(.eventSourceUserData, value: magic)
+        e?.post(tap: .cghidEventTap)
+    }
+
+    private func postKey(_ obj: [String: Any]) {
+        let down = obj["down"] as? Bool ?? true
+        let code = CGKeyCode(obj["code"] as? Int ?? 0)
+        let flags = CGEventFlags(rawValue: UInt64(obj["flags"] as? Int ?? 0))
+        if let text = obj["text"] as? String, !text.isEmpty {
+            let e = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)
+            var chars = Array(text.utf16)
+            e?.keyboardSetUnicodeString(stringLength: chars.count, unicodeString: &chars)
+            e?.flags = flags
+            e?.setIntegerValueField(.eventSourceUserData, value: magic)
+            e?.post(tap: .cghidEventTap)
+        } else {
+            let e = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)
+            e?.flags = flags
+            e?.setIntegerValueField(.eventSourceUserData, value: magic)
+            e?.post(tap: .cghidEventTap)
+        }
+    }
+
+    // MARK: 共享剪切板
+
+    private func startClipboardWatch() {
+        clipTimer?.invalidate()
+        clipTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            self?.pollClipboard()
+        }
+        RunLoop.main.add(clipTimer!, forMode: .common)
+    }
+
+    private func pollClipboard() {
+        guard enabled, clipboardEnabled else { return }
+        let pb = NSPasteboard.general
+        guard pb.changeCount != lastChangeCount else { return }
+        lastChangeCount = pb.changeCount
+        if suppressNextPaste {
+            suppressNextPaste = false
+            return
+        }
+        // 只搬"实实在在的类型"，避免把私有拖拽类型也当成内容
+        if let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty {
+            sendFiles(urls)
+            return
+        }
+        if let png = pb.data(forType: .png) ?? pb.data(forType: .tiff) {
+            pushClip(["kind": "image", "png": png.base64EncodedString()])
+            lastClipSummary = "图片"
+            return
+        }
+        if let s = pb.string(forType: .string), !s.isEmpty, s.count < 200_000 {
+            pushClip(["kind": "text", "text": s])
+            lastClipSummary = "文本 \(s.count) 字"
+        }
+    }
+
+    private func pushClip(_ payload: [String: Any]) {
+        var body: [String: Any] = payload
+        body["from"] = LanPeerService.shared.localIP
+        guard let peers = peerTargets(), !peers.isEmpty,
+              let data = try? JSONSerialization.data(withJSONObject: body) else { return }
+        for host in peers {
+            var req = URLRequest(url: URL(string: "http://\(host):8899/api/kvm/clip")!)
+            req.httpMethod = "POST"
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = data
+            req.timeoutInterval = 8
+            URLSession.shared.dataTask(with: req).resume()
+        }
+    }
+
+    private func sendFiles(_ urls: [URL]) {
+        var items: [[String: Any]] = []
+        for url in urls.prefix(8) {
+            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            guard size > 0, size <= 20_000_000,
+                  let data = try? Data(contentsOf: url) else { continue }
+            items.append(["name": url.lastPathComponent, "data": data.base64EncodedString()])
+        }
+        guard !items.isEmpty else {
+            lastClipSummary = "文件过大（>20MB）未传"
+            return
+        }
+        pushClip(["kind": "files", "items": items])
+        lastClipSummary = "文件 \(items.count) 个"
+    }
+
+    /// 对端 8899 的 host 列表（取已发现且可达的设备）
+    private func peerTargets() -> [String]? {
+        let hosts = LanPeerService.shared.peers.filter { $0.reachable }.map { $0.host }
+        return hosts.isEmpty ? nil : hosts
+    }
+
+    /// WebBridge 收到对端发来的剪贴板
+    func applyClip(_ body: [String: Any]) {
+        guard enabled, clipboardEnabled, let kind = body["kind"] as? String else { return }
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        switch kind {
+        case "text":
+            if let s = body["text"] as? String { pb.setString(s, forType: .string) }
+            lastClipSummary = "收到文本"
+        case "image":
+            if let b64 = body["png"] as? String, let d = Data(base64Encoded: b64), let img = NSImage(data: d) {
+                pb.writeObjects([img])
+            }
+            lastClipSummary = "收到图片"
+        case "files":
+            let list = body["items"] as? [[String: Any]] ?? []
+            let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first!
+                .appendingPathComponent("AlienMAC/clip", isDirectory: true)
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            var urls: [URL] = []
+            for it in list {
+                guard let name = it["name"] as? String, let b64 = it["data"] as? String,
+                      let d = Data(base64Encoded: b64) else { continue }
+                let dst = dir.appendingPathComponent(name)
+                try? d.write(to: dst)
+                urls.append(dst)
+            }
+            if !urls.isEmpty { pb.writeObjects(urls as [NSURL]) }
+            lastClipSummary = "收到文件 \(urls.count) 个"
+        default:
+            break
+        }
+        suppressNextPaste = true
+        lastChangeCount = pb.changeCount
+    }
+}

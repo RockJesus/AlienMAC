@@ -171,6 +171,11 @@ final class AlienFXController: ObservableObject {
     }
 
     /// 设置全局亮度
+    /// 硬件帧计数：用于判断「界面已同步但灯没变」究竟是没下发还是外设没响应
+    static var hwWriteCount = 0
+    static var hwFailCount = 0
+    static var lastHWWrite: Date?
+
     func setBrightness(_ value: Int) {
         guard hardwareControllable else {
             log("当前机型协议 \(deviceInfo?.proto.rawValue ?? "未知") 暂未接入，跳过亮度下发")
@@ -181,7 +186,11 @@ final class AlienFXController: ObservableObject {
         brightness = clamped
         hid.setBrightness(UInt8(clamped)) { [weak self] success in
             if success {
+                Self.hwWriteCount += 1
+                Self.lastHWWrite = Date()
                 self?.log("亮度已设置为 \(clamped)%")
+            } else {
+                Self.hwFailCount += 1
             }
         }
     }
@@ -231,8 +240,11 @@ final class AlienFXController: ObservableObject {
         let converted = zoneColors.map { (zone: $0.zone, effect: $0.effect, color1: $0.color, color2: $0.color2) }
         hid.setZoneColors(converted, tempo: tempo, persistSlot: persistSlot) { [weak self] success in
             if success {
+                Self.hwWriteCount += 1
+                Self.lastHWWrite = Date()
                 self?.log(persistSlot ? "已批量应用 \(zoneColors.count) 个灯区设置" : "已下发预览帧 \(zoneColors.count) 个灯区（不写入存储）")
             } else {
+                Self.hwFailCount += 1
                 self?.log("批量设置失败")
             }
         }

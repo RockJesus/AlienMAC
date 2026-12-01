@@ -52,11 +52,23 @@ extension LightingViewModel {
         }
 
         return [
+            "deviceID": LanPeerService.shared.localID,
+            "hostName": Host.current().localizedName ?? "AlienMAC",
+            "version": AppInfo.shortVersion,
+            "seq": LanPeerService.shared.localSeq,
             "modelName": controller.model.name,
             "swatches": swatches,
             "subtitle": "\(controller.model.shortName) · 手机遥控",
             "connected": isConnected,
             "hardware": controller.hardwareControllable,
+            "writes": writeCount,
+            "lastWriteAgeMs": lastWriteAt.map { Int(Date().timeIntervalSince($0) * 1000) } ?? -1,
+            "hwWrites": AlienFXController.hwWriteCount,
+            "hwFails": AlienFXController.hwFailCount,
+            "hwAgeMs": AlienFXController.lastHWWrite.map { Int(Date().timeIntervalSince($0) * 1000) } ?? -1,
+            "awWrites": AW558Console.writeCount,
+            "awFails": AW558Console.failCount,
+            "awAgeMs": AW558Console.lastWrite.map { Int(Date().timeIntervalSince($0) * 1000) } ?? -1,
             "brightness": Int(brightness.rounded()),
             "lightsOff": isLightsOff,
             "primary": Self.hexString(currentColor),
@@ -73,7 +85,8 @@ extension LightingViewModel {
             "canUndo": canUndo,
             "canRedo": canRedo,
             "hasUnappliedEdits": hasUnappliedEdits,
-            "zoneActions": zoneActionPayload
+            "zoneActions": zoneActionPayload,
+            "aw558": AW558Sync.shared.payload() ?? [:]
         ]
     }
 
@@ -181,6 +194,23 @@ extension LightingViewModel {
         case "loopAction":
             if let raw = action["zone"] as? Int {
                 toggleActionLoop(for: LightZone(rawValue: UInt32(raw)))
+            }
+
+        case "sync":
+            // 局域网互控：一次性套用对端的整套灯效组合，并强制全灯区重新下发
+            if let code = action["effect"] as? String { currentEffect = LightEffect(code: code) }
+            if let hex = action["primary"] as? String { currentColor = Self.color(fromHex: hex) }
+            if let v = Self.doubleValue(action["brightness"]) { brightness = min(100, max(0, v)) }
+            if let v = Self.doubleValue(action["tempo"]) { tempo = min(8000, max(500, v)) }
+            if let aw = action["aw558"] as? [String: Any] { AW558Sync.shared.applyRemote(aw) }
+            // 对端是整机状态，不能只刷选中区或只改亮度：清掉局部选择与每区动作，整机重刷
+            selectedZones = []
+            keyColors.removeAll()
+            selectedKeys.removeAll()
+            if let off = action["lightsOff"] as? Bool, off {
+                turnOffAll()
+            } else {
+                applyToAll()
             }
 
         case "savePreset":

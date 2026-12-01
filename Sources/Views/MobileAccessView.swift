@@ -10,6 +10,9 @@ import AppKit
 
 struct MobileAccessView: View {
 
+    /// true = 嵌在右侧面板里（玻璃底、无独立黑底、没有「完成」按钮）
+    var inline: Bool = false
+
     @ObservedObject var bridge = WebBridge.shared
     @ObservedObject var port80 = Port80Bridge.shared
     @Environment(\.dismiss) private var dismiss
@@ -86,22 +89,78 @@ struct MobileAccessView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            HStack {
-                Spacer()
-                Button("完成") { MobileAccessWindow.shared.close() }
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
+            if inline {
+                inlineCapabilityCard
+                inlineSecurityCard
+            } else {
+                HStack {
+                    Spacer()
+                    Button("完成") { MobileAccessWindow.shared.close() }
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
+                }
             }
         }
-        .padding(16)
+        .padding(inline ? 18 : 16)
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background(
-            ZStack {
-                Color.black.opacity(0.92)
-                RadialGradient(colors: [Color(red: 0.05, green: 0.16, blue: 0.30).opacity(0.9), .clear],
-                               center: .topLeading, startRadius: 10, endRadius: 520)
+        .background {
+            if !inline {
+                ZStack {
+                    Color.black.opacity(0.92)
+                    RadialGradient(colors: [Color(red: 0.05, green: 0.16, blue: 0.30).opacity(0.9), .clear],
+                                   center: .topLeading, startRadius: 10, endRadius: 520)
+                }
             }
-        )
+        }
+    }
+
+    /// 内联页面用：手机端实际能操作什么，避免只看到二维码不知道能干嘛
+    private var inlineCapabilityCard: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text("手机端能做什么")
+                .font(.system(size: 12.5 * AppTheme.fontScale, weight: .semibold))
+            ForEach([
+                ("paintpalette", "选灯区、调色、换效果，改动实时回到本机灯光"),
+                ("square.grid.2x2", "套用预设与官方主题，和桌面端同一份配置"),
+                ("thermometer.medium", "看 CPU / GPU / 风扇读数，只读不写 EC"),
+                ("camera", "摄像头预览与在场判定（需在本机授权）")
+            ], id: \.0) { row in
+                HStack(alignment: .top, spacing: 7) {
+                    Image(systemName: row.0)
+                        .font(.system(size: 11))
+                        .foregroundColor(.cyan.opacity(0.8))
+                        .frame(width: 16)
+                    Text(row.1)
+                        .font(.system(size: 11 * AppTheme.fontScale))
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.045)))
+    }
+
+    /// 内联页面用：把「只在局域网」讲清楚
+    private var inlineSecurityCard: some View {
+        HStack(spacing: 9) {
+            Image(systemName: "wifi.shield")
+                .font(.system(size: 13))
+                .foregroundColor(.secondary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("只在本机局域网")
+                    .font(.system(size: 11.5 * AppTheme.fontScale, weight: .medium))
+                Text("二维码只编码这台 Mac 的地址，音频/画面不出内网；关掉服务或退出 App 即断")
+                    .font(.system(size: 10.5 * AppTheme.fontScale))
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.045)))
     }
 
     private var port80Row: some View {

@@ -147,17 +147,33 @@ final class SMCReader {
         var fanRightRPM: Int?
         var fanLeftMax: Int?
         var fanRightMax: Int?
+        /// 实际命中的键与读到的值，面板用它说明「哪些键在这台机器上真的存在」
+        var hits: [(key: String, label: String, value: String)] = []
     }
 
     func snapshot() -> Snapshot {
         var s = Snapshot()
-        for key in ["TC0P", "TC0D", "TC0C", "TC1P"] where s.cpuTemp == nil { s.cpuTemp = temperature(key) }
-        for key in ["TG0P", "TG0D", "TG1P"] where s.gpuTemp == nil { s.gpuTemp = temperature(key) }
-        for key in ["TB0T", "Ts0P", "TA0P"] where s.enclosureTemp == nil { s.enclosureTemp = temperature(key) }
+        for key in ["TC0P", "TC0D", "TC0C", "TC1P"] {
+            guard s.cpuTemp == nil, let v = temperature(key) else { continue }
+            s.cpuTemp = v
+            s.hits.append((key, "CPU", String(format: "%.1f°C", v)))
+        }
+        for key in ["TG0P", "TG0D", "TG1P"] {
+            guard s.gpuTemp == nil, let v = temperature(key) else { continue }
+            s.gpuTemp = v
+            s.hits.append((key, "GPU", String(format: "%.1f°C", v)))
+        }
+        for key in ["TB0T", "Ts0P", "TA0P"] {
+            guard s.enclosureTemp == nil, let v = temperature(key) else { continue }
+            s.enclosureTemp = v
+            s.hits.append((key, "机身", String(format: "%.1f°C", v)))
+        }
         s.fanLeftRPM = fanRPM("F0Ac")
         s.fanRightRPM = fanRPM("F1Ac")
         s.fanLeftMax = fanRPM("F0Mx")
         s.fanRightMax = fanRPM("F1Mx")
+        if let v = s.fanLeftRPM { s.hits.append(("F0Ac", "左风扇", "\(v) RPM")) }
+        if let v = s.fanRightRPM { s.hits.append(("F1Ac", "右风扇", "\(v) RPM")) }
         return s
     }
 }

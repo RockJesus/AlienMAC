@@ -29,6 +29,7 @@ struct PeripheralPanel: View {
     @ObservedObject private var monitor = PeripheralMonitor.shared
     @ObservedObject private var viewModel = LightingViewModel.shared
     @ObservedObject private var overrides = PeripheralOverridesStore.shared
+    @ObservedObject private var lan = LanPeerService.shared
     @Environment(\.dismiss) private var dismiss
     @State private var bindSlot: String = "m1"
     enum PanelMode { case devices, catalog, debug }
@@ -58,6 +59,8 @@ struct PeripheralPanel: View {
     @State private var reportRateIndex: Int = 0
     @State private var sleepIndex: Int = 0
     @State private var consoleTarget: PeripheralDevice?
+    @State private var consoleRemote: AW558RemoteTarget?
+    @State private var remoteDevice: PeripheralDevice?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -68,7 +71,6 @@ struct PeripheralPanel: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background(Color(nsColor: .windowBackgroundColor).opacity(0.98))
         .onChange(of: monitor.devices.count) { _ in applyProfiles(); autoOpenAW558IfNeeded() }
         .onAppear {
             if startPage == .debug { mode = .debug }
@@ -97,35 +99,197 @@ struct PeripheralPanel: View {
                                         transport: "USB")
                 consoleTarget = device
             }
+            autoOpenRemoteIfAsked()
         }
+        .onChange(of: lan.peers.count) { _ in autoOpenRemoteIfAsked() }
     }
 
     /// 外设页只有控制台：AW558 直接摊开，没有设备时给一句提示
     private var deviceConsolePage: some View {
-        Group {
-            if let target = consoleTarget {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Text("外设控制台")
+                    .font(.system(size: 15 * AppTheme.fontScale, weight: .semibold))
+                Spacer()
+                Button {
+                    monitor.refresh()
+                    autoOpenAW558IfNeeded()
+                } label: {
+                    Label("重新扫描", systemImage: "arrow.clockwise")
+                        .font(.system(size: 11 * AppTheme.fontScale))
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 9).padding(.vertical, 4)
+                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.white.opacity(0.07)))
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 14)
+            .padding(.bottom, 10)
+
+            if !aw558Peers.isEmpty {
+                remoteStrip
+            }
+
+            if let remote = consoleRemote, let device = remoteDevice {
+                AW558ConsoleView(device: device, remote: remote) {
+                    consoleRemote = nil
+                    remoteDevice = nil
+                }
+            } else if let target = consoleTarget {
                 AW558ConsoleView(device: target)
             } else {
-                VStack(spacing: 12) {
-                    Image(systemName: "computermouse")
-                        .font(.system(size: 30 * AppTheme.fontScale))
-                        .foregroundColor(Color.secondary.opacity(0.5))
-                    Text("没有检测到 AW558")
-                        .font(.system(size: 13 * AppTheme.fontScale, weight: .semibold))
-                    Text("插上 04CA:00A5 后这里会直接显示控制台；全部外设扫描与通道调试在「调试」。")
-                        .font(.system(size: 11 * AppTheme.fontScale))
-                        .foregroundColor(Color.secondary.opacity(0.65))
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text("外设调试请点左侧「调试」")
-                        .font(.system(size: 10.5 * AppTheme.fontScale))
-                        .foregroundColor(Color.cyan.opacity(0.7))
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(24)
+                emptyConsole
             }
+            Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    // MARK: - 对端鼠标（局域网）
+
+    private var aw558Peers: [LanPeer] {
+        lan.peers.filter { $0.reachable && !$0.aw558Summary.isEmpty }
+    }
+
+    private var remoteStrip: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: "wifi")
+                    .font(.system(size: 10.5 * AppTheme.fontScale, weight: .semibold))
+                    .foregroundColor(.orange)
+                Text("对端鼠标")
+                    .font(.system(size: 11 * AppTheme.fontScale, weight: .semibold))
+                Text("另一台机器上插着 AW558，可直接在这里控制")
+                    .font(.system(size: 10 * AppTheme.fontScale))
+                    .foregroundColor(.secondary)
+                Spacer(minLength: 0)
+            }
+            ForEach(aw558Peers) { peer in
+                HStack(spacing: 8) {
+                    Circle()
+                        .fill(peer.reachable ? Color.green : Color.gray)
+                        .frame(width: 6, height: 6)
+                    Text(peer.name)
+                        .font(.system(size: 11 * AppTheme.fontScale, weight: .medium))
+                    Text("\(peer.host):\(peer.port)")
+                        .font(.system(size: 9.5 * AppTheme.fontScale, design: .monospaced))
+                        .foregroundColor(.secondary)
+                    Text(peer.aw558Summary)
+                        .font(.system(size: 9.5 * AppTheme.fontScale))
+                        .foregroundColor(.cyan.opacity(0.85))
+                    Text("v\(peer.version)")
+                        .font(.system(size: 9 * AppTheme.fontScale))
+                        .foregroundColor(Color.secondary.opacity(0.7))
+                    Spacer(minLength: 0)
+                    if consoleRemote?.id == peer.id {
+                        Button("正在控制") {} 
+                            .buttonStyle(.plain)
+                            .font(.system(size: 10 * AppTheme.fontScale))
+                            .foregroundColor(.orange)
+                            .disabled(true)
+                    } else {
+                        Button("控制这台") { openRemote(peer) }
+                            .buttonStyle(.plain)
+                            .font(.system(size: 10 * AppTheme.fontScale, weight: .medium))
+                            .padding(.horizontal, 8).padding(.vertical, 3)
+                            .background(Color.orange.opacity(0.18), in: Capsule())
+                            .foregroundColor(.orange)
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 8)
+        .background(Color.white.opacity(0.03))
+    }
+
+    private func openRemote(_ peer: LanPeer) {
+        openRemote(host: peer.host, port: peer.port, name: peer.name, id: peer.id)
+    }
+
+    private func openRemote(host: String, port: Int, name: String, id: String) {
+        remoteDevice = PeripheralDevice(id: 0xA5580002,
+                                        product: "AW558 @ \(name)",
+                                        manufacturer: "Alienware",
+                                        vendorID: 0x04CA, productID: 0x00A5,
+                                        usagePage: 0x0C, usage: 0x01,
+                                        maxInputReportSize: 64, transport: "LAN")
+        consoleRemote = AW558RemoteTarget(id: id, name: name, host: host, port: port)
+    }
+
+    /// 取证 / 演示用：ALIENMAC_AW558_REMOTE=host:port 直接打开对端控制台
+    private func autoOpenRemoteIfAsked() {
+        guard consoleRemote == nil,
+              let raw = ProcessInfo.processInfo.environment["ALIENMAC_AW558_REMOTE"] else { return }
+        let parts = raw.split(separator: ":")
+        guard parts.count == 2, let port = Int(parts[1]) else { return }
+        let host = String(parts[0])
+        let peer = lan.peers.first(where: { $0.host == host })
+        openRemote(host: host, port: port,
+                   name: peer?.name ?? "对端", id: peer?.id ?? "\(host):\(port)")
+    }
+
+    /// 没插鼠标时的空态：说清插什么、会自动发生什么、去哪里看别的外设
+    private var emptyConsole: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 10) {
+                Image(systemName: "computermouse")
+                    .font(.system(size: 20))
+                    .foregroundColor(Color.cyan.opacity(0.65))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("没有检测到 AW558")
+                        .font(.system(size: 12.5 * AppTheme.fontScale, weight: .semibold))
+                    Text(aw558Peers.isEmpty
+                         ? "插上鼠标后这里自动切成控制台，不用再点一次"
+                         : "本机没插鼠标；上面检测到对端有 AW558，可直接远程控制")
+                        .font(.system(size: 10.5 * AppTheme.fontScale))
+                        .foregroundColor(.secondary)
+                }
+                Spacer()
+            }
+            .padding(.bottom, 10)
+
+            VStack(alignment: .leading, spacing: 6) {
+                stepRow("1", "USB 线直连机身，别经过 Hub 或显示器")
+                stepRow("2", "系统信息 → USB 里应出现 04CA:00A5")
+                stepRow("3", "回本页点「重新扫描」，控制台会自动摊开")
+            }
+
+            HStack(spacing: 8) {
+                Button("去调试页看全部外设") { mode = .debug }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11 * AppTheme.fontScale))
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.cyan.opacity(0.18)))
+                Button("复制诊断") { monitor.exportDiagnostics() }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11 * AppTheme.fontScale))
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.white.opacity(0.07)))
+                Spacer()
+            }
+            .padding(.top, 12)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.045)))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.white.opacity(0.07), lineWidth: 1))
+        .padding(.horizontal, 18)
+    }
+
+    private func stepRow(_ n: String, _ text: String) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Text(n)
+                .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                .foregroundColor(.cyan.opacity(0.9))
+                .frame(width: 15, height: 15)
+                .background(Circle().fill(Color.cyan.opacity(0.16)))
+            Text(text)
+                .font(.system(size: 10.8 * AppTheme.fontScale))
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     /// 调试页：全部外设、快捷下发、通道记忆、别名、宏键捕获与 HID 自检

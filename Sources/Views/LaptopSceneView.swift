@@ -648,11 +648,38 @@ final class LaptopSceneNSView: SCNView {
     private let mouseBaseX: CGFloat = 33.2
     private let mouseExplodeX: CGFloat = 34.6
     private var cameraLookX: CGFloat = 0
-    /// 外设面板颜色缓存（AW558 控制台设置，0.2s 轮询保持实时）
+    /// 鼠标灯条缓存：颜色 / 副色 / 亮度 / 光效 / 节奏，0.1s 轮询保持实时
     private var mouseColorCache = NSColor(calibratedRed: 0.15, green: 0.9, blue: 1.0, alpha: 1)
+    private var mouseColor2Cache = NSColor(calibratedRed: 0.94, green: 0.13, blue: 0.94, alpha: 1)
     private var mouseBrightnessCache: CGFloat = 1
+    private var mouseEffectCache: AW558Profile.Effect = .color
+    private var mouseTempoCache: Int = 1
     private var lastAW558Poll: TimeInterval = -10
 
+
+    /// 十六进制 → NSColor（AW558 官方色值格式）
+    private static func hexNSColor(_ hex: String) -> NSColor {
+        let rgb = AW558Profile.rgb(hex)
+        return NSColor(srgbRed: CGFloat(rgb.0) / 255.0,
+                       green: CGFloat(rgb.1) / 255.0,
+                       blue: CGFloat(rgb.2) / 255.0,
+                       alpha: 1)
+    }
+
+    /// 颜色按亮度系数压暗（.constant 材质靠 diffuse 显色，需要自己乘亮度）
+    private static func scaled(_ color: NSColor, _ k: CGFloat) -> NSColor {
+        guard let c = color.usingColorSpace(.sRGB) else { return color }
+        return NSColor(srgbRed: c.redComponent * k, green: c.greenComponent * k,
+                       blue: c.blueComponent * k, alpha: 1)
+    }
+
+    private static func blend(_ a: NSColor, _ b: NSColor, _ t: CGFloat) -> NSColor {
+        guard let ca = a.usingColorSpace(.sRGB), let cb = b.usingColorSpace(.sRGB) else { return a }
+        return NSColor(srgbRed: ca.redComponent + (cb.redComponent - ca.redComponent) * t,
+                       green: ca.greenComponent + (cb.greenComponent - ca.greenComponent) * t,
+                       blue: ca.blueComponent + (cb.blueComponent - ca.blueComponent) * t,
+                       alpha: 1)
+    }
 
     private func buildMouse(_ root: SCNNode) {
         // 优先用 Blender 导出的 AW558.glb（真实尺寸硬表面模型），读不到再退回程序化模型
@@ -1646,7 +1673,7 @@ final class LaptopSceneNSView: SCNView {
         }
     }
 
-    private func outlineMaterial() -> SCNMaterial {
+    private func outlineMaterial(depthTested: Bool = false) -> SCNMaterial {
         let mat = SCNMaterial()
         mat.lightingModel = .constant
         mat.diffuse.contents = NSColor(calibratedRed: 0.3, green: 0.95, blue: 1.0, alpha: 0.5)
@@ -1654,8 +1681,9 @@ final class LaptopSceneNSView: SCNView {
         mat.emission.intensity = 0.7
         mat.isDoubleSided = true
         mat.writesToDepthBuffer = false
-        // 选择框不做深度遮挡：叠在屏幕/壁纸上时也要看得见
-        mat.readsFromDepthBuffer = false
+        // 选择框默认不做深度遮挡：叠在屏幕/壁纸上时也要看得见；
+        // 但贴在 A 面的顶盖 logo 描边必须受遮挡，否则开盖正面观看时会隔着屏幕浮出来
+        mat.readsFromDepthBuffer = depthTested
         mat.blendMode = .alpha
         return mat
     }
@@ -1674,8 +1702,9 @@ final class LaptopSceneNSView: SCNView {
                             parent: SCNNode? = nil, plane: OutlinePlane = .horizontal,
                             barThickness: CGFloat = 0.12,
                             xEdges: (left: CGFloat, right: CGFloat)? = nil,
-                            skipLeftBar: Bool = false, skipRightBar: Bool = false) {
-        let mat = outlineMaterial()
+                            skipLeftBar: Bool = false, skipRightBar: Bool = false,
+                            cornerOnly: Bool = false, depthTested: Bool = false) {
+        let mat = outlineMaterial(depthTested: depthTested)
         // 相邻灯区可在交界处共用同一条竖线：给出绝对 x 坐标后，左右两条竖条直接落在边界上
         let barCenterX = xEdges.map { ($0.left + $0.right) / 2 } ?? center.x
         let barSpanX = xEdges.map { $0.right - $0.left } ?? size.x
@@ -1702,6 +1731,27 @@ final class LaptopSceneNSView: SCNView {
             }
         case .vertical:
             // A/B 面：size.x 为宽、size.y 为高，薄条平铺在 XY 平面
+            if cornerOnly {
+                // 只画四角括号（取景框），纯黑背景上不再出现孤立的整方框
+                let arm = min(size.x, size.y) * 0.34
+                let hx = size.x / 2, hy = size.y / 2
+                for sx in [CGFloat(-1), CGFloat(1)] {
+                    for sy in [CGFloat(-1), CGFloat(1)] {
+                        let hBar = SCNBox(width: arm, height: barThickness, length: barHeight, chamferRadius: 0.02)
+                        hBar.materials = [mat]
+                        let hn = SCNNode(geometry: hBar)
+                        hn.position = SCNVector3(sx * (hx - arm / 2), sy * hy, 0)
+                        node.addChildNode(hn)
+
+                        let vBar = SCNBox(width: barThickness, height: arm, length: barHeight, chamferRadius: 0.02)
+                        vBar.materials = [mat]
+                        let vn = SCNNode(geometry: vBar)
+                        vn.position = SCNVector3(sx * hx, sy * (hy - arm / 2), 0)
+                        node.addChildNode(vn)
+                    }
+                }
+                break
+            }
             let bars: [(CGFloat, CGFloat, CGFloat, CGFloat)] = [
                 (0,  size.y / 2, size.x, barThickness),
                 (0, -size.y / 2, size.x, barThickness),
@@ -1779,7 +1829,7 @@ final class LaptopSceneNSView: SCNView {
         addOutline(zone: .screenLogo, root: lidPivot,
                    center: SCNVector3(0, 1.50, 0.14),
                    size: SCNVector3(wordW + 0.8, wordW * ratio + 0.5, 0.2),
-                   parent: lidPivot, plane: .vertical)
+                   parent: lidPivot, plane: .vertical, cornerOnly: true)
     }
 
     private func addAlienHead() {
@@ -1814,7 +1864,7 @@ final class LaptopSceneNSView: SCNView {
         addOutline(zone: .alienHead, root: lidPivot,
                    center: SCNVector3(0, 19.0, lidAFaceZ - 0.10),
                    size: SCNVector3(3.3 + 0.6, 4.68 + 0.6, 0.2),
-                   parent: lidPivot, plane: .vertical)
+                   parent: lidPivot, plane: .vertical, depthTested: true)
     }
 
     private func addPowerButton(_ root: SCNNode) {
@@ -2547,7 +2597,7 @@ final class LaptopSceneNSView: SCNView {
             }
 
             // 描边不再瞬间显隐：选中 → 全亮，悬停 → 七成，其余淡出；淡出比淡入慢，快速划过多盏也不闪
-            let targetAlpha: CGFloat = selected ? 1.0 : (hovered ? 0.72 : 0.0)
+            let targetAlpha: CGFloat = !vm.outlinesEnabled ? 0.0 : (selected ? 1.0 : (hovered ? 0.72 : 0.0))
             let currentAlpha = outlineAlphas[zone] ?? 0
             let rate: CGFloat = targetAlpha > currentAlpha ? 14.0 : 7.0
             var alpha = currentAlpha + (targetAlpha - currentAlpha) * min(1.0, rate * dt)
@@ -2589,24 +2639,68 @@ final class LaptopSceneNSView: SCNView {
             }
         }
 
-        // 鼠标 AlienFX 灯条：跟随「外设」页 AW558 控制台的颜色 / 亮度，轻微呼吸
+        // 鼠标 AlienFX 灯条：实时跟随「外设」页 AW558 控制台的颜色 / 亮度 / 光效
         if !mouseGlowMaterials.isEmpty {
-            if time - lastAW558Poll > 0.2 {
+            if time - lastAW558Poll > 0.1 {
                 lastAW558Poll = time
-                let settings = AW558SettingsStore.load(vid: 0x04CA, pid: 0x00A5)
-                let rgb = AW558Profile.rgb(settings.color1)
-                mouseColorCache = NSColor(srgbRed: CGFloat(rgb.0) / 255.0,
-                                          green: CGFloat(rgb.1) / 255.0,
-                                          blue: CGFloat(rgb.2) / 255.0,
-                                          alpha: 1)
+                // 优先用共享状态（面板改动、局域网对端推来的参数都会进这里），
+                // 没接过设备时退回默认键位里的存档
+                let live = AW558Sync.shared
+                let settings: AW558ControlSettings = (live.present || live.revision > 0)
+                    ? live.settings
+                    : AW558SettingsStore.load(vid: 0x04CA, pid: 0x00A5)
+                mouseColorCache = Self.hexNSColor(settings.color1)
+                mouseColor2Cache = Self.hexNSColor(settings.color2)
                 mouseBrightnessCache = CGFloat(max(0, min(100, settings.brightness))) / 100.0
+                mouseEffectCache = settings.effect
+                mouseTempoCache = min(max(settings.tempo, 0), 2)
             }
-            let base = mouseColorCache
-            let breathe = 0.78 + 0.22 * CGFloat((sin(time * 1.2) + 1) / 2)
-            let intensity = (vm.isLightsOff || mouseBrightnessCache <= 0) ? 0 : mouseBrightnessCache * breathe
-            for m in mouseGlowMaterials {
-                m.emission.contents = base
-                m.emission.intensity = intensity * 1.6
+            // 官方 8 特效在 3D 模型上也要能看出来：常亮稳定，呼吸/脉冲按节奏起伏，
+            // 渐变在两种颜色之间过渡，光谱走色相，旋转沿灯条相位滚动
+            let speed: Double = [2.6, 1.4, 0.85][mouseTempoCache]   // 0 快 / 1 中 / 2 慢
+            let t = time * speed
+            let count = max(1, mouseGlowMaterials.count)
+            let dim: CGFloat = (vm.isLightsOff || mouseBrightnessCache <= 0) ? 0 : mouseBrightnessCache
+            for (index, material) in mouseGlowMaterials.enumerated() {
+                let phase = Double(index) / Double(count)
+                var color = mouseColorCache
+                var level: CGFloat = 1
+                switch mouseEffectCache {
+                case .color:
+                    level = 1
+                case .defaultBlue:
+                    color = NSColor(srgbRed: 0.15, green: 0.90, blue: 1.0, alpha: 1)
+                    level = 1
+                case .breathing:
+                    level = 0.28 + 0.72 * CGFloat((sin(2 * Double.pi * t) + 1) / 2)
+                case .pulse:
+                    let v = (sin(2 * Double.pi * t) + 1) / 2
+                    level = 0.18 + 0.82 * CGFloat(pow(v, 6))
+                case .morph:
+                    let v = CGFloat((sin(2 * Double.pi * t) + 1) / 2)
+                    color = Self.blend(mouseColorCache, mouseColor2Cache, v)
+                    level = 1
+                case .spectrum:
+                    let hue = (t + phase).truncatingRemainder(dividingBy: 1)
+                    color = NSColor(hue: CGFloat(hue), saturation: 1, brightness: 1, alpha: 1)
+                    level = 1
+                case .fireworks:
+                    let v = sin(2 * Double.pi * (t + phase * 3))
+                    color = NSColor(hue: CGFloat((t + phase).truncatingRemainder(dividingBy: 1)),
+                                    saturation: 1, brightness: 1, alpha: 1)
+                    level = 0.12 + 0.88 * CGFloat(abs(v) * abs(sin(6 * Double.pi * t + phase * 7)))
+                case .rotary:
+                    let p = (t + phase).truncatingRemainder(dividingBy: 1)
+                    level = 0.10 + 0.90 * CGFloat(pow(sin(p * Double.pi), 2))
+                }
+                // 灯带材质是 .constant（不看光照），此时只有 diffuse 会被画出来，
+                // 光改 emission 灯条根本不变色 —— 这里把两者一起改，
+                // 并按亮度系数缩放，呼吸/脉冲/旋转才有真明暗。
+                let k = min(1.0, level * dim)
+                let shown = Self.scaled(color, k)
+                material.diffuse.contents = shown
+                material.emission.contents = shown
+                material.emission.intensity = k
             }
         }
 

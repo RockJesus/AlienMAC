@@ -35,6 +35,9 @@ final class WebBridge: ObservableObject {
     private var listener: NWListener?
     private var port: UInt16 = 0
 
+    /// 当前监听的端口（局域网互控用来识别本机、判断自己不是对端）
+    var currentPort: UInt16 { port }
+
     private final class Connection {
         let id = UUID()
         let nw: NWConnection
@@ -205,7 +208,17 @@ final class WebBridge: ObservableObject {
             return
         }
         let body = contentLength > 0 ? conn.buffer.subdata(in: bodyStart..<(bodyStart + contentLength)) : Data()
-        route(conn, method: method, path: path, body: body)
+        // 路由里会改写 ViewModel 与 LanPeerService 的 @Published；这些写入会同步触发
+        // SwiftUI 的 body 求值，而 NWConnection 回调跑在 com.alienmac.web 这条 512K 栈的
+        // worker 线程上，巨大的 ContentView.body 直接把栈撑爆（SIGBUS / stack guard）。
+        // 统一回主线程处理，状态变更与界面刷新都在主线程完成。
+        if Thread.isMainThread {
+            route(conn, method: method, path: path, body: body)
+        } else {
+            DispatchQueue.main.async { [weak self] in
+                self?.route(conn, method: method, path: path, body: body)
+            }
+        }
     }
 
     private func close(_ id: UUID) {
@@ -235,15 +248,65 @@ final class WebBridge: ObservableObject {
         case ("GET", "/api/state"):
             respond(conn, status: 200, type: "application/json; charset=utf-8", body: Data(currentJSON().utf8))
 
+        case ("GET", "/api/peers"):
+            respond(conn, status: 200, type: "application/json; charset=utf-8", body: Data(LanPeerService.shared.debugJSON().utf8))
+
         case ("GET", "/api/events"):
             startStream(conn)
 
         case ("POST", "/api/action"):
             if let object = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] {
-                DispatchQueue.main.async { [weak self] in self?.action?(object) }
+                // 迟到的旧包（序号比本机或该对端上一份更早）直接丢，不再覆盖新设置
+                let fromID = object["deviceID"] as? String ?? ""
+                let seq = (object["seq"] as? NSNumber)?.intValue ?? 0
+                if LanPeerService.shared.shouldAcceptPeerWrite(from: fromID, seq: seq) {
+                    DispatchQueue.main.async { [weak self] in self?.action?(object) }
+                }
             }
             respond(conn, status: 200, type: "application/json; charset=utf-8", body: Data("{\"ok\":true}".utf8))
             scheduleBroadcast(force: true)
+
+        case ("POST", "/api/peer"):
+            guard LanPeerService.shared.accepting else {
+                respond(conn, status: 403, type: "application/json; charset=utf-8",
+                        body: Data("{\"ok\":false,\"reason\":\"lan-control-off\"}".utf8))
+                return
+            }
+            if let object = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] {
+                // 迟到的旧包（序号比本机或该对端上一份更早）直接丢，不再覆盖新设置
+                let fromID = object["deviceID"] as? String ?? ""
+                let seq = (object["seq"] as? NSNumber)?.intValue ?? 0
+                if LanPeerService.shared.shouldAcceptPeerWrite(from: fromID, seq: seq) {
+                    DispatchQueue.main.async { [weak self] in self?.action?(object) }
+                }
+            }
+            respond(conn, status: 200, type: "application/json; charset=utf-8", body: Data("{\"ok\":true}".utf8))
+            scheduleBroadcast(force: true)
+
+        case ("POST", "/api/kvm/clip"):
+            if let object = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] {
+                DispatchQueue.main.async { KVMService.shared.applyClip(object) }
+            }
+            respond(conn, status: 200, type: "application/json; charset=utf-8", body: Data("{\"ok\":true}".utf8))
+
+        case ("POST", "/api/kvm/trust"):
+            DispatchQueue.main.async { KVMService.shared.requestAccessibility(); KVMService.shared.openAccessibilitySettings() }
+            respond(conn, status: 200, type: "application/json; charset=utf-8", body: Data("{\"ok\":true}".utf8))
+
+        case ("GET", "/api/kvm/status"):
+            let js: [String: Any] = [
+                "enabled": KVMService.shared.enabled,
+                "capturing": KVMService.shared.capturing,
+                "receiving": KVMService.shared.receiving,
+                "trusted": KVMService.shared.axTrusted,
+                "side": KVMService.shared.side.rawValue,
+                "clip": KVMService.shared.clipboardEnabled,
+                "last": KVMService.shared.lastClipSummary,
+                "latency": KVMService.shared.latencyMs,
+                "events": KVMService.shared.eventsSent
+            ]
+            let data = (try? JSONSerialization.data(withJSONObject: js)) ?? Data()
+            respond(conn, status: 200, type: "application/json; charset=utf-8", body: data)
 
         case ("GET", "/api/model.jpg"):
             modelJPEG { [weak self] data in
@@ -492,6 +555,28 @@ final class WebBridge: ObservableObject {
             address = "http://\(name).local:\(port)"
             ipAddress = "http://\(host):\(port)"
         }
+    }
+
+    /// 本机全部局域网 IPv4（多网卡都会列出来，用来识别「自己」）
+    static func allIPv4s() -> [String] {
+        var pointer: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&pointer) == 0, let first = pointer else { return [] }
+        defer { freeifaddrs(pointer) }
+        var result: [String] = []
+        var current: UnsafeMutablePointer<ifaddrs>? = first
+        while let item = current {
+            defer { current = item.pointee.ifa_next }
+            let flags = Int32(item.pointee.ifa_flags)
+            guard item.pointee.ifa_addr?.pointee.sa_family == UInt8(AF_INET), (flags & IFF_UP) != 0 else { continue }
+            var address = item.pointee.ifa_addr!.pointee
+            var host = [CChar](repeating: 0, count: 64)
+            getnameinfo(&address, socklen_t(address.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST)
+            let ip = String(cString: host)
+            if !ip.isEmpty, !ip.hasPrefix("127."), !ip.hasPrefix("169.254."), !result.contains(ip) {
+                result.append(ip)
+            }
+        }
+        return result
     }
 
     /// 局域网 IPv4（优先 en0 / en1，跳过回环）

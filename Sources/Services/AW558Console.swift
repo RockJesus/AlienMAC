@@ -15,6 +15,21 @@ enum AW558Console {
         var ok: Bool
     }
 
+    /// 真实 HID 出帧计数（网页 /api/state 的 awWrites/awFails 就取这里）
+    static var writeCount = 0
+    static var failCount = 0
+    static var lastWrite: Date?
+
+    /// 所有鼠标帧统一走这里，顺带记账
+    @discardableResult
+    private static func send(payload: [UInt8], vid: Int, pid: Int) -> PeripheralLightSender.Outcome {
+        let outcome = PeripheralLightSender.send(payload: payload, vid: vid, pid: pid)
+        writeCount += 1
+        if !outcome.ok { failCount += 1 }
+        lastWrite = Date()
+        return outcome
+    }
+
     /// 一次「灯效 + 亮度 + 节奏」完整下发
     static func applyLighting(_ settings: AW558ControlSettings, vid: Int, pid: Int) -> Report {
         let effect = settings.effect
@@ -33,7 +48,7 @@ enum AW558Console {
         var lines: [String] = []
         var allOK = true
         for (label, frame) in frames {
-            let outcome = PeripheralLightSender.send(payload: frame, vid: vid, pid: pid)
+            let outcome = send(payload: frame, vid: vid, pid: pid)
             allOK = allOK && outcome.ok
             lines.append("\(label) · \(outcome.message)")
         }
@@ -48,7 +63,7 @@ enum AW558Console {
     /// 关灯：一帧全 0 单色（固件是否真熄灭以肉眼为准）
     static func blackout(vid: Int, pid: Int) -> Report {
         let frame = FXMouseCodec.singleColor(r: 0, g: 0, b: 0, brightness: 0)
-        let outcome = PeripheralLightSender.send(payload: frame, vid: vid, pid: pid)
+        let outcome = send(payload: frame, vid: vid, pid: pid)
         return Report(lines: ["关灯 · \(outcome.message)"], ok: outcome.ok)
     }
 
@@ -62,7 +77,7 @@ enum AW558Console {
             let frame = FXMouseCodec.dpi(index: i,
                                         x: Int(AW558Profile.dpiCode(x)),
                                         y: Int(AW558Profile.dpiCode(y)))
-            let outcome = PeripheralLightSender.send(payload: frame, vid: vid, pid: pid)
+            let outcome = send(payload: frame, vid: vid, pid: pid)
             allOK = allOK && outcome.ok
             var note = ""
             if AW558Profile.dpiExceedsTable(x) || AW558Profile.dpiExceedsTable(y) {
@@ -72,7 +87,7 @@ enum AW558Console {
             lines.append("DPI\(i + 1) \(axis) 码 \(AW558Profile.dpiCode(x))/\(AW558Profile.dpiCode(y))\(note) · \(outcome.message)")
         }
         let enable = FXMouseCodec.dpiEnable(settings.dpiEnabled)
-        let enableOutcome = PeripheralLightSender.send(payload: enable, vid: vid, pid: pid)
+        let enableOutcome = send(payload: enable, vid: vid, pid: pid)
         allOK = allOK && enableOutcome.ok
         lines.append("DPI 启用 \(settings.dpiEnabled.map { $0 ? "1" : "0" }.joined(separator: "/")) · \(enableOutcome.message)")
         return Report(lines: lines, ok: allOK)
@@ -84,13 +99,13 @@ enum AW558Console {
         var allOK = true
 
         let rate = FXMouseCodec.reportRate(index: settings.reportRateIndex)
-        let rateOutcome = PeripheralLightSender.send(payload: rate, vid: vid, pid: pid)
+        let rateOutcome = send(payload: rate, vid: vid, pid: pid)
         allOK = allOK && rateOutcome.ok
         lines.append("回报率 \(settings.reportRateIndex + 1) ms · \(rateOutcome.message)")
 
         let sleep = FXMouseCodec.sleepTimer(index: settings.sleepTimerIndex,
                                            breathing: settings.sleepBreathing)
-        let sleepOutcome = PeripheralLightSender.send(payload: sleep, vid: vid, pid: pid)
+        let sleepOutcome = send(payload: sleep, vid: vid, pid: pid)
         allOK = allOK && sleepOutcome.ok
         let timerText = settings.sleepTimerIndex == 0
             ? "关"
@@ -98,7 +113,7 @@ enum AW558Console {
         lines.append("睡眠 \(timerText) · \(settings.sleepBreathing ? "呼吸" : "熄灭") · \(sleepOutcome.message)")
 
         let welcome = FXMouseCodec.bootLight(option: settings.welcomeMode)
-        let welcomeOutcome = PeripheralLightSender.send(payload: welcome, vid: vid, pid: pid)
+        let welcomeOutcome = send(payload: welcome, vid: vid, pid: pid)
         allOK = allOK && welcomeOutcome.ok
         lines.append("开机灯效 \(settings.welcomeMode == 0 ? "光谱" : "关闭") · \(welcomeOutcome.message)")
         return Report(lines: lines, ok: allOK)
@@ -107,7 +122,7 @@ enum AW558Console {
     /// 13 个按键的功能码（默认 / 厂商 / 狙击）
     static func applyMacroSwitchCodes(_ settings: AW558ControlSettings, vid: Int, pid: Int) -> Report {
         let frame = FXMouseCodec.macroSwitchCodes(settings.macroSwitch)
-        let outcome = PeripheralLightSender.send(payload: frame, vid: vid, pid: pid)
+        let outcome = send(payload: frame, vid: vid, pid: pid)
         let sniper = AW558Button.allCases.filter { settings.macroSwitch[$0.rawValue] == 2 }.map(\.title)
         var line = "功能码下发 · \(outcome.message)"
         if !sniper.isEmpty { line += " · 狙击键：\(sniper.joined(separator: "、"))" }
@@ -129,7 +144,7 @@ enum AW558Console {
         var allOK = true
 
         let header = FXMouseCodec.macroKeySetHeader(buttonId: buttonId, byteCount: bytes.count)
-        let headerOutcome = PeripheralLightSender.send(payload: header, vid: vid, pid: pid)
+        let headerOutcome = send(payload: header, vid: vid, pid: pid)
         allOK = allOK && headerOutcome.ok
         lines.append("宏头 键\(buttonId) \(bytes.count)B · \(headerOutcome.message)")
 
@@ -138,7 +153,7 @@ enum AW558Console {
         while offset < bytes.count {
             let chunk = Array(bytes[offset..<min(offset + 57, bytes.count)])
             let frame = FXMouseCodec.macroKeySetChunk(seq: seq, bytes: chunk)
-            let outcome = PeripheralLightSender.send(payload: frame, vid: vid, pid: pid)
+            let outcome = send(payload: frame, vid: vid, pid: pid)
             allOK = allOK && outcome.ok
             lines.append("宏数据 #\(seq) \(chunk.count)B · \(outcome.message)")
             offset += chunk.count
@@ -147,7 +162,7 @@ enum AW558Console {
 
         // 33/2：告诉固件哪些键有宏（官方只覆盖 button 3…10）
         let final = FXMouseCodec.macroKeySetFinal(buttons: [buttonId])
-        let finalOutcome = PeripheralLightSender.send(payload: final, vid: vid, pid: pid)
+        let finalOutcome = send(payload: final, vid: vid, pid: pid)
         allOK = allOK && finalOutcome.ok
         lines.append("宏落地 · \(finalOutcome.message)")
         return Report(lines: lines, ok: allOK)
@@ -156,7 +171,7 @@ enum AW558Console {
     /// 恢复出厂（16/0 "Reset"）
     static func factoryReset(vid: Int, pid: Int) -> Report {
         let frame = FXMouseCodec.resetDefault()
-        let outcome = PeripheralLightSender.send(payload: frame, vid: vid, pid: pid)
+        let outcome = send(payload: frame, vid: vid, pid: pid)
         AW558SettingsStore.clear(vid: vid, pid: pid)
         return Report(lines: ["恢复出厂 · \(outcome.message)"], ok: outcome.ok)
     }
