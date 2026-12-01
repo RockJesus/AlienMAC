@@ -324,6 +324,12 @@ final class WebBridge: ObservableObject {
             let js: [String: Any] = [
                 "enabled": KVMService.shared.enabled,
                 "capturing": KVMService.shared.capturing,
+                "drift": KVMService.shared.maxDrift,
+                "moves": KVMService.shared.captureMoves,
+                "pins": KVMService.shared.pinnedWarpCount,
+                "hidden": KVMService.shared.cursorHidden,
+                "decoupled": KVMService.shared.cursorDecoupledNow,
+                "tapDisabled": KVMService.shared.tapDisabledCount,
                 "receiving": KVMService.shared.receiving,
                 "trusted": KVMService.shared.axTrusted,
                 "side": KVMService.shared.side.rawValue,

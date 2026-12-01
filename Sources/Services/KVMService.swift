@@ -77,7 +77,13 @@ final class KVMService: ObservableObject {
     private var dyVotes: [Double] = []
     private var dyVotesSaved = 0.0
     private var lastWarpAt: TimeInterval = 0   // 最近一次人工 warp 的时刻，标定要跳过这之后的位移
-    private var cursorHidden = false
+    private(set) var cursorHidden = false
+    private var reassertDecoupleTick = 0
+    private var pinSource: DispatchSourceTimer?
+    private(set) var captureMoves = 0     // 抓取期间真实收到的移动事件数（诊断用）
+    private(set) var maxDrift: Double = 0 // 抓取期间指针离冻结点的最大偏离（诊断用）
+    private(set) var pinnedWarpCount = 0
+    private(set) var tapDisabledCount = 0
     private var prevTapLoc = CGPoint.zero
     private var suppressUntil: TimeInterval = 0
     private var captureHost: String?
@@ -112,7 +118,7 @@ final class KVMService: ObservableObject {
             // 只是「对端这几秒没动」不等于对端死了：TCP 还在就把这段时间算作空闲，最多等 60s（20 轮）。
             // 早先一超时直接 finishReceiving，脚本连发几次、中间停顿一下整场就断。
             let peerAlive = (self.lastReplyConn?.state == .ready)
-            if peerAlive, self.idleStrikes < 20 {
+            if peerAlive, self.idleStrikes < 400 {
                 self.idleStrikes += 1
                 self.dbg("recv idle #\(self.idleStrikes)（连接仍在，继续等）")
                 self.bumpRecvWatchdog()
@@ -184,6 +190,7 @@ final class KVMService: ObservableObject {
     }
 
     deinit {
+        pinSource?.cancel()
         if cursorHidden { CGDisplayShowCursor(CGMainDisplayID()) }
         if cursorDecoupled { CGAssociateMouseAndMouseCursorPosition(1) }
     }
@@ -406,15 +413,25 @@ final class KVMService: ObservableObject {
             | (1 << CGEventType.keyDown.rawValue)
             | (1 << CGEventType.keyUp.rawValue)
             | (1 << CGEventType.flagsChanged.rawValue)
-        guard let t = CGEvent.tapCreate(tap: .cgSessionEventTap,
-                                        place: .headInsertEventTap,
-                                        options: .defaultTap,
-                                        eventsOfInterest: CGEventMask(mask),
-                                        callback: { proxy, type, event, ref in
+        let tapCallback: CGEventTapCallBack = { _, type, event, ref in
             let svc = Unmanaged<KVMService>.fromOpaque(ref!).takeUnretainedValue()
             return svc.handleTap(type: type, event: event)
-        },
-                                        userInfo: Unmanaged.passUnretained(self).toOpaque()) else {
+        }
+        // 必须装在 HID 层（cghidEventTap）：只有这一层吞掉事件，WindowServer 才不会先挪动硬件光标。
+        // 之前装在 session 层，光标其实一直在跟着鼠标跑，只能靠 120Hz 把它拽回来 → 肉眼看到抖动/飘移。
+        let t = CGEvent.tapCreate(tap: .cghidEventTap,
+                                  place: .headInsertEventTap,
+                                  options: .defaultTap,
+                                  eventsOfInterest: CGEventMask(mask),
+                                  callback: tapCallback,
+                                  userInfo: Unmanaged.passUnretained(self).toOpaque())
+            ?? CGEvent.tapCreate(tap: .cgSessionEventTap,
+                                 place: .headInsertEventTap,
+                                 options: .defaultTap,
+                                 eventsOfInterest: CGEventMask(mask),
+                                 callback: tapCallback,
+                                 userInfo: Unmanaged.passUnretained(self).toOpaque())
+        guard let t else {
             axTrusted = false
             status = "未获辅助功能权限，键鼠共享暂不可用"
             return
@@ -439,7 +456,16 @@ final class KVMService: ObservableObject {
         // 兜底：没在抓取却还解耦着，说明上一场异常退出，立刻恢复，否则本机鼠标会「动不了」
         if !capturing, cursorDecoupled { recoupleCursor(at: nil) }
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            tapDisabledCount += 1
+            dbg("tap disabled by system (#\(tapDisabledCount))，已重新启用")
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+            // 被禁用那段漏出去的硬件位移已经把光标推走了，这里立刻复位并行把累积位移发出去，
+            // 否则用户会看到本机指针跟着动一下（「两边同时动」的另一半来源）
+            if capturing {
+                pinToFrozen()
+                hideCursor()
+                flushMoves()
+            }
             return Unmanaged.passUnretained(event)
         }
         let loc = NSEvent.mouseLocation
@@ -451,18 +477,13 @@ final class KVMService: ObservableObject {
                 let hdx = event.getDoubleValueField(.mouseEventDeltaX)
                 let hdy = event.getDoubleValueField(.mouseEventDeltaY)
                 lastLocalPos = loc
+                captureMoves += 1
                 // CG 事件增量的 y 已经是「屏幕坐标向下为正」，必须原样转发；
                 // 之前取反导致对端垂直方向颠倒（上推变下移）
                 if abs(hdx) < 400, abs(hdy) < 400 {
-                    if frozenPoint != .zero {
-                        let cur = NSEvent.mouseLocation
-                        if abs(cur.x - frozenPoint.x) > 3 || abs(cur.y - frozenPoint.y) > 3 {
-                            // 解耦失效（极少数路径下系统仍会挪光标）：拉回原位，本机指针不跟着跑
-                            lastWarpAt = CACurrentMediaTime()
-                            CGWarpMouseCursorPosition(cgPoint(fromNS: frozenPoint))
-                        }
-                    }
-                    forwardMove(dx: hdx, dy: hdy * dyFactor)
+                    // 只做累加，绝不在 tap 回调里做 JSON/网络：鼠标 1000Hz 时回调一慢，
+                    // 系统就会把整个 tap 禁用（tapDisabledByTimeout），事件全部漏出去，指针就乱跑
+                    accLock.lock(); accDX += hdx; accDY += hdy; accLock.unlock()
                 }
                 // 抓取期间光标已与硬件解耦（见 decoupleCursor），它不会再跑出去，
                 // 这里绝不能再 warp：warp 产生的合成移动会被自己吃回去，表现为对端指针「闪、乱跳」
@@ -472,10 +493,10 @@ final class KVMService: ObservableObject {
                       "dx": Double(event.getIntegerValueField(.scrollWheelEventDeltaAxis2))])
                 return nil
             case .leftMouseDown, .leftMouseUp:
-                send(["t": "b", "btn": 0, "down": type == .leftMouseDown])
+                queueSend(["t": "b", "btn": 0, "down": type == .leftMouseDown])
                 return nil
             case .rightMouseDown, .rightMouseUp:
-                send(["t": "b", "btn": 1, "down": type == .rightMouseDown])
+                queueSend(["t": "b", "btn": 1, "down": type == .rightMouseDown])
                 return nil
             case .keyDown:
                 sendKey(event, down: true)
@@ -484,7 +505,7 @@ final class KVMService: ObservableObject {
                 sendKey(event, down: false)
                 return nil
             case .flagsChanged:
-                send(["t": "f", "flags": Int(event.flags.rawValue)])
+                queueSend(["t": "f", "flags": Int(event.flags.rawValue)])
                 return nil
             default:
                 return nil
@@ -497,30 +518,6 @@ final class KVMService: ObservableObject {
             // 这是之前「来回闪、指针冻住」的直接来源
             let dx = loc.x - prevTapLoc.x, dy = loc.y - prevTapLoc.y
             prevTapLoc = loc
-            // 用真实位移标定垂直方向：NSEvent 坐标 y 向上，转发给对端要换成 y 向下（dy_cg = -dyLoc）。
-            // 单次样本可能被 warp 污染，所以只看「最近 200ms 没挪过坐标」的样本，且要求多数一致才改。
-            let hdx0 = event.getDoubleValueField(.mouseEventDeltaX)
-            let hdy0 = event.getDoubleValueField(.mouseEventDeltaY)
-            if abs(hdy0) >= 3, abs(dy) >= 3, CACurrentMediaTime() - lastWarpAt > 0.2 {
-                let ratio = abs(dy) / abs(hdy0)
-                if ratio > 0.3, ratio < 5 {
-                    let f: Double = (dy > 0) == (hdy0 > 0) ? -1 : 1
-                    dyVotes.append(f)
-                    if dyVotes.count > 12 { dyVotes.removeFirst() }
-                    if dyVotes.count >= 8 {
-                        let pos = dyVotes.filter { $0 > 0 }.count
-                        let neg = dyVotes.count - pos
-                        if max(pos, neg) >= 7 {
-                            let stable: Double = pos > neg ? 1 : -1
-                            if abs(stable - dyFactor) > 1e-6 {
-                                dyFactor = stable
-                                UserDefaults.standard.set(stable, forKey: "kvm.dyFactor")
-                                dbg("dyFactor learned \(stable) votes+\(pos)/-\(neg)")
-                            }
-                        }
-                    }
-                }
-            }
             let movingIn: Bool
             switch side {
             case .right: movingIn = dx > 0
@@ -553,6 +550,41 @@ final class KVMService: ObservableObject {
 
     // 用硬件增量而不是「上次坐标差」：抓取期间指针被钉在屏幕内，位置差会被钉住归零，
     // 于是横向永远算不出位移（对端只能上下动、一到边缘就来回闪）
+    // tap 回调里绝不做 JSON 编码和网络发送：鼠标 1000Hz 时回调一超时，系统就发
+    // tapDisabledByTimeout 把整个 tap 停掉，那段时间的事件全部漏给 WindowServer，
+    // 本机指针就会跟着鼠标动一下——用户看到的就是「两边同时在动」。
+    // 除鼠标增量以外的其他事件（滚轮/按键/修饰键）一律先入队，由 120Hz 定时器统一发。
+    private var pendingOut: [[String: Any]] = []
+
+    private var accDX: Double = 0
+    private var accDY: Double = 0
+    private let accLock = NSLock()
+
+    /// 把这一小段时间里累积的硬件位移合成一条发出去（鼠标 1000Hz 也只发 120Hz）
+    private func flushMoves() {
+        accLock.lock()
+        let dx = accDX, dy = accDY
+        accDX = 0; accDY = 0
+        accLock.unlock()
+        guard abs(dx) >= 0.3 || abs(dy) >= 0.3 else { return }
+        forwardMove(dx: dx, dy: dy)
+    }
+
+    private func queueSend(_ obj: [String: Any]) {
+        accLock.lock()
+        pendingOut.append(obj)
+        if pendingOut.count > 256 { pendingOut.removeFirst(pendingOut.count - 256) }
+        accLock.unlock()
+    }
+
+    private func flushOut() {
+        accLock.lock()
+        let items = pendingOut
+        pendingOut.removeAll(keepingCapacity: true)
+        accLock.unlock()
+        for item in items { send(item) }
+    }
+
     private func forwardMove(dx: Double, dy: Double) {
         guard abs(dx) >= 0.4 || abs(dy) >= 0.4 else { return }
         send(["t": "m", "dx": dx, "dy": dy])
@@ -619,6 +651,51 @@ final class KVMService: ObservableObject {
         return CGPoint(x: p.x, y: h - p.y)
     }
 
+    /// 用带 magic 标记的合成移动事件把指针「按」回冻结点。
+    /// 关键在于打标记：这条事件回到 tap 时会被识别成自己人直接放行，不会再被当成用户移动转发出去，
+    /// 所以既能把光标钉住，又不会像旧版那样一推一回闪成鬼影。
+    private func pinToFrozen() {
+        guard capturing, frozenPoint != .zero else { return }
+        let cg = cgPoint(fromNS: frozenPoint)
+        guard let e = CGEvent(mouseEventSource: nil, mouseType: .mouseMoved,
+                              mouseCursorPosition: cg, mouseButton: .left) else { return }
+        e.setIntegerValueField(.eventSourceUserData, value: magic)
+        e.post(tap: .cghidEventTap)
+        pinnedWarpCount += 1
+    }
+
+    private func startPinTimer() {
+        stopPinTimer()
+        // Timer 会被系统合并成 ~7Hz，钉不住；用 GCD 定时源才能真的跑到 120Hz。
+        let q = DispatchQueue(label: "com.alienmac.kvm.pin")
+        let t = DispatchSource.makeTimerSource(queue: q)
+        t.schedule(deadline: .now(), repeating: .milliseconds(8), leeway: .milliseconds(1))
+        t.setEventHandler { [weak self] in
+            guard let self, self.capturing else { return }
+            self.flushMoves()
+            self.flushOut()
+            let cur = NSEvent.mouseLocation
+            let d = hypot(cur.x - self.frozenPoint.x, cur.y - self.frozenPoint.y)
+            if d > self.maxDrift { self.maxDrift = d }
+            // HID 层已把事件吞掉，正常情况光标根本不动；只有真的被系统挪开了才补一针，
+            // 不用每 8ms 都投一条合成事件（那样会白白增加 tap 负载）
+            if d > 2 { self.pinToFrozen() }
+            // 每隔约 0.1 秒重新宣示一次「硬件与本机光标解耦」：
+            // 任何外部因素（别的 app、系统设置切换）把它恢复成关联，本机指针就会跟着鼠标跑
+            self.reassertDecoupleTick += 1
+            if self.reassertDecoupleTick % 12 == 0, self.cursorDecoupled {
+                CGAssociateMouseAndMouseCursorPosition(0)
+            }
+        }
+        t.resume()
+        pinSource = t
+    }
+
+    private func stopPinTimer() {
+        pinSource?.cancel()
+        pinSource = nil
+    }
+
     /// 抓取期间把本机指针藏起来：肉眼看不到它，就不可能「还在动」；
     /// 交还时再显形并挪到边线内。
     private func hideCursor() {
@@ -634,6 +711,9 @@ final class KVMService: ObservableObject {
         cursorHidden = false
         dbg("cursor shown")
     }
+
+    /// 解耦状态：为 true 时硬件鼠标不再推动本机光标，这是「本机指针钉住」的硬保证。
+    var cursorDecoupledNow: Bool { cursorDecoupled }
 
     private func recoupleCursor(at p: CGPoint?) {
         showCursor()
@@ -666,7 +746,7 @@ final class KVMService: ObservableObject {
                                      "code": Int(event.getIntegerValueField(.keyboardEventKeycode)),
                                      "flags": Int(event.flags.rawValue)]
         if let chars = NSEvent(cgEvent: event)?.characters, !chars.isEmpty { payload["text"] = chars }
-        send(payload)
+        queueSend(payload)
     }
 
     private func beginCapture(_ host: String) {
@@ -697,6 +777,12 @@ final class KVMService: ObservableObject {
         }
         decoupleCursor()
         hideCursor()
+        captureMoves = 0
+        accLock.lock(); accDX = 0; accDY = 0; accLock.unlock()
+        maxDrift = 0
+        pinnedWarpCount = 0
+        pinToFrozen()
+        startPinTimer()
         pendingEnterAt = Date().timeIntervalSince1970
         send(["t": "enter", "side": side.rawValue, "sid": sid, "nx": Double(norm),
               "w": Double(screen.width), "h": Double(screen.height)])
@@ -723,10 +809,12 @@ final class KVMService: ObservableObject {
     private func abortCapture(_ message: String) {
         dbg("abort: \(message)")
         guard capturing else { return }
+        flushOut()
         capturing = false
         awaitingAck = false
         stopEnterWatchdog()
         stopCaptureWatchdog()
+        stopPinTimer()
         if let host = captureHost {
             if outboundHost == host, outboundReady, let conn = outbound,
                let data = (try? JSONSerialization.data(withJSONObject: ["t": "leave", "sid": sid])).map({ $0 + Data("\n".utf8) }) {
@@ -757,10 +845,12 @@ final class KVMService: ObservableObject {
     private func releaseCapture() {
         dbg("release capture")
         guard capturing else { return }
+        flushOut()
         capturing = false
         awaitingAck = false
         stopEnterWatchdog()
         stopCaptureWatchdog()
+        stopPinTimer()
         if let host = captureHost {
             connectOutbound(to: host)
             if outboundReady, let conn = outbound,
@@ -805,7 +895,13 @@ final class KVMService: ObservableObject {
         let t = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
             guard let self else { return }
             guard self.capturing else { self.stopCaptureWatchdog(); return }
-            if self.peerHost == nil {
+            // 只要真实的回包连接还 ready，就不能判对端离线：
+            // mDNS 广播抖动会让 peerHost 短暂为 nil，之前据此判离线，
+            // 结果抓取被反复中断 → 本机指针时隐时现、时动时停（用户说的「没钉住」）
+            let connAlive = self.lastReplyConn?.state == .ready || self.outbound?.state == .ready
+            let hostKnown = self.peerHost != nil || self.captureHost != nil
+            if !hostKnown, !connAlive {
+                self.dbg("capture watchdog: 对端无广播且连接非 ready")
                 self.captureLostCount += 1
                 if self.captureLostCount >= 2 {
                     self.abortCapture("对端已离线，跨屏已退出")
@@ -913,7 +1009,9 @@ final class KVMService: ObservableObject {
             let dx = (obj["dx"] as? Double ?? 0) * recvScale.width
             let dy = (obj["dy"] as? Double ?? 0) * recvScale.height
             let screen = NSScreen.main?.frame ?? .zero
-            let rawX = remotePos.x + dx, rawY = remotePos.y + dy
+            // remotePos 用 NSEvent 坐标（y 向上），dx/dy 来自 CG 事件（y 向下为正）。
+            // 横向同号，纵向必须取反：直接相加就是用户看到的「上下颠倒」
+            let rawX = remotePos.x + dx, rawY = remotePos.y - dy
             remotePos.x = min(max(rawX, screen.minX + 2), screen.maxX - 2)
             remotePos.y = min(max(rawY, screen.minY + 2), screen.maxY - 2)
             bumpRecvWatchdog()
@@ -983,11 +1081,14 @@ final class KVMService: ObservableObject {
     }
 
     private func postMouse(_ type: CGEventType, _ p: CGPoint, button: CGMouseButton = .left) {
+        // p 是 NSEvent 坐标（左下原点、y 向上），CGWarp / CGEvent 要左上原点（y 向下）。
+        // 之前直接把 p 传下去，整块屏幕的纵向全被镜像 —— 也是「上下颠倒」的元凶之一
+        let cg = cgPoint(fromNS: p)
         if type == .mouseMoved {
             // 无辅助功能权限时 post 会被系统静默丢弃，warp 不需要授权，先保证跨屏移动可见
-            CGWarpMouseCursorPosition(p)
+            CGWarpMouseCursorPosition(cg)
         }
-        let e = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: p, mouseButton: button)
+        let e = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: cg, mouseButton: button)
         e?.setIntegerValueField(.eventSourceUserData, value: magic)
         e?.post(tap: .cghidEventTap)
     }
