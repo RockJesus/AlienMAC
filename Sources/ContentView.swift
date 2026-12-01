@@ -372,14 +372,7 @@ struct ContentView: View {
                 .help(lidOpen ? "合上顶盖" : "打开顶盖")
 
                 Button {
-                    // 拆解默认开盖：把顶盖状态一并同步，按钮文案才不会和实际顶盖状态打架
-                    if !exploded {
-                        lidBeforeExplode = lidOpen
-                        lidOpen = true
-                    } else {
-                        lidOpen = lidBeforeExplode
-                    }
-                    exploded.toggle()
+                    setExploded(!exploded)
                 } label: {
                     Text("拆解")
                         .font(.system(size: 15 * AppTheme.fontScale, weight: .medium))
@@ -727,13 +720,40 @@ struct ContentView: View {
         }
     }
 
+    /// 进入 / 退出 3D 拆解：拆解默认开盖，退出时把顶盖还原成进入前的状态
+    private func setExploded(_ on: Bool) {
+        guard on != exploded else { return }
+        if on {
+            lidBeforeExplode = lidOpen
+            lidOpen = true
+        } else {
+            lidOpen = lidBeforeExplode
+        }
+        exploded = on
+    }
+
+    /// 竖排一级入口的点击分发：点「灯效」时顺带切换拆解——
+    /// 从别的页面点进来，直接进灯效页并炸开模型；已经在灯效页再点一下，就收／开拆解。
+    private func handleSidebarTap(_ item: SidebarPage) {
+        if item == .touchpad { viewModel.selectTouchpadOnly() }
+        if item == .light {
+            if page == .light {
+                setExploded(!exploded)
+            } else {
+                page = .light
+                setExploded(true)
+            }
+            return
+        }
+        page = item
+    }
+
     /// 竖排一级入口：原顶栏那一排按钮，挪到面板左缘
     private var sidebarRail: some View {
         VStack(spacing: 4) {
             ForEach(SidebarPage.allCases) { item in
                 Button {
-                    if item == .touchpad { viewModel.selectTouchpadOnly() }
-                    page = item
+                    handleSidebarTap(item)
                 } label: {
                     VStack(spacing: 3) {
                         Image(systemName: item.icon)
