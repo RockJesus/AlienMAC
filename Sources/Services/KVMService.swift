@@ -66,6 +66,7 @@ final class KVMService: ObservableObject {
     private var lastChangeCount = NSPasteboard.general.changeCount
     private var suppressNextPaste = false
     private var remotePos = CGPoint.zero
+    private var cursorDecoupled = false
     private var recvScale = CGSize(width: 1, height: 1)
     private var pendingEnterAt: TimeInterval = 0
     private var lastLocalPos = CGPoint.zero
@@ -174,6 +175,10 @@ final class KVMService: ObservableObject {
         }
     }
 
+    deinit {
+        if cursorDecoupled { CGAssociateMouseAndMouseCursorPosition(1) }
+    }
+
     private func applyEnabled() {
         if enabled {
             startListener()
@@ -182,6 +187,7 @@ final class KVMService: ObservableObject {
         } else {
             stopTap()
             releaseCapture()
+            recoupleCursor(at: nil)
             listener?.cancel(); listener = nil
             outbound?.cancel(); outbound = nil
             status = "已关闭"
@@ -420,6 +426,8 @@ final class KVMService: ObservableObject {
 
     private func handleTap(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         if event.getIntegerValueField(.eventSourceUserData) == magic { return Unmanaged.passUnretained(event) }
+        // 兜底：没在抓取却还解耦着，说明上一场异常退出，立刻恢复，否则本机鼠标会「动不了」
+        if !capturing, cursorDecoupled { recoupleCursor(at: nil) }
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
             return Unmanaged.passUnretained(event)
@@ -434,8 +442,8 @@ final class KVMService: ObservableObject {
                 let hdy = event.getDoubleValueField(.mouseEventDeltaY)
                 lastLocalPos = loc
                 if abs(hdx) < 400, abs(hdy) < 400 { forwardMove(dx: hdx, dy: -hdy) }
-                // 鼠标钉在边缘，不让它真的跑到屏幕外
-                pinCursor(to: screen)
+                // 抓取期间光标已与硬件解耦（见 decoupleCursor），它不会再跑出去，
+                // 这里绝不能再 warp：warp 产生的合成移动会被自己吃回去，表现为对端指针「闪、乱跳」
                 return nil
             case .scrollWheel:
                 send(["t": "s", "dy": Double(event.getIntegerValueField(.scrollWheelEventDeltaAxis1)),
@@ -548,6 +556,24 @@ final class KVMService: ObservableObject {
         send(["t": "b", "btn": btn, "down": down])
     }
 
+    /// 抓取期间把光标和鼠标硬件解耦：不动光标、不产生合成移动事件，只从事件里取原始增量。
+    /// 早先是每来一条移动就 warp 一次把光标钉在边缘，warp 本身又会生成新的移动事件，
+    /// 那个「钉回去」的位移被当成用户移动发给对端，指针就在两边来回闪。
+    private func decoupleCursor() {
+        guard !cursorDecoupled else { return }
+        CGAssociateMouseAndMouseCursorPosition(0)
+        cursorDecoupled = true
+        dbg("cursor decoupled")
+    }
+
+    private func recoupleCursor(at p: CGPoint?) {
+        guard cursorDecoupled else { return }
+        CGAssociateMouseAndMouseCursorPosition(1)
+        cursorDecoupled = false
+        if let p { CGWarpMouseCursorPosition(p) }
+        dbg("cursor recoupled")
+    }
+
     private func pinCursor(to screen: CGRect) {
         let p: CGPoint
         switch side {
@@ -597,7 +623,7 @@ final class KVMService: ObservableObject {
         case .right, .left: norm = (lastLocalPos.y - screen.minY) / max(1, screen.height)
         case .up, .down: norm = (lastLocalPos.x - screen.minX) / max(1, screen.width)
         }
-        pinCursor(to: screen)
+        decoupleCursor()
         pendingEnterAt = Date().timeIntervalSince1970
         send(["t": "enter", "side": side.rawValue, "sid": sid, "nx": Double(norm),
               "w": Double(screen.width), "h": Double(screen.height)])
@@ -637,6 +663,7 @@ final class KVMService: ObservableObject {
         captureHost = nil
         pendingEnterAt = 0
         sendFlagsToPeer()
+        recoupleCursor(at: innerPoint(defaultsTo: NSEvent.mouseLocation))
         suppressUntil = Date().timeIntervalSince1970 + 1.2
         status = message
         // 把指针从边缘收回屏内，避免卡在边缘反复触发
@@ -668,8 +695,22 @@ final class KVMService: ObservableObject {
         }
         captureHost = nil
         sendFlagsToPeer()
+        recoupleCursor(at: innerPoint(defaultsTo: NSEvent.mouseLocation))
         suppressUntil = Date().timeIntervalSince1970 + 1.2
         status = axTrusted ? "已就绪" : "未授权"
+    }
+
+    /// 交还后指针落点：沿离开的那条边往屏内退 40pt，避免停在边线又立刻被抓回去
+    private func innerPoint(defaultsTo p: CGPoint) -> CGPoint {
+        let screen = NSScreen.main?.frame ?? CGRect(x: 0, y: 0, width: 1920, height: 1080)
+        var q = p
+        switch side {
+        case .right: q.x = screen.maxX - 40
+        case .left: q.x = screen.minX + 40
+        case .up: q.y = screen.maxY - 40
+        case .down: q.y = screen.minY + 40
+        }
+        return q
     }
 
     /// 交还控制权时把对端修饰键清干净，避免它那边「Cmd 一直按着」
@@ -737,7 +778,9 @@ final class KVMService: ObservableObject {
             let screen = NSScreen.main?.frame ?? .zero
             let peerW = obj["w"] as? Double ?? Double(screen.width)
             let peerH = obj["h"] as? Double ?? Double(screen.height)
-            recvScale = CGSize(width: screen.width / max(1, peerW), height: screen.height / max(1, peerH))
+            // 纵横用同一个系数：两台机屏幕比例不同时，分开算会让斜向移动被拉歪（手感像漂）
+            let k = screen.width / max(1, peerW)
+            recvScale = CGSize(width: k, height: k)
             let norm = obj["nx"] as? Double ?? 0.5
             switch side {
             case .right:   // 对端在我右边：指针从我的右边缘进来
@@ -782,6 +825,7 @@ final class KVMService: ObservableObject {
                 captureHost = nil
                 pendingEnterAt = 0
                 edgeArmed = false
+                recoupleCursor(at: innerPoint(defaultsTo: NSEvent.mouseLocation))
                 suppressUntil = Date().timeIntervalSince1970 + 1.2
             }
             receiving = false
