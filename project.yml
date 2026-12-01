@@ -15,8 +15,10 @@ settings:
     SWIFT_VERSION: "5.9"
     MACOSX_DEPLOYMENT_TARGET: "13.0"
     ENABLE_HARDENED_RUNTIME: YES
-    CODE_SIGN_STYLE: Automatic
-    CODE_SIGN_IDENTITY: "-"
+    # 用本机自签身份签名：重编译后「程序身份」不变，辅助功能/输入监控授权不会失效。
+    # 没有证书的机器先跑一次 scripts/make-signing-cert.sh，或改成 "-" 用 ad-hoc。
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "AlienMAC Dev"
     LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/../Frameworks"
     FRAMEWORK_SEARCH_PATHS: "$(inherited) $(SYSTEM_LIBRARY_DIR)/PrivateFrameworks"
 

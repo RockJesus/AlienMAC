@@ -298,12 +298,19 @@ final class WebBridge: ObservableObject {
             let action = o["action"] as? String ?? ""
             let dx = o["dx"] as? Double ?? 0
             let dy = o["dy"] as? Double ?? 0
+            let code = o["code"] as? Int ?? 0
+            let flags = o["flags"] as? Int ?? 0
+            let down = o["down"] as? Bool ?? true
+            let btn = o["btn"] as? Int ?? 0
+            let text = o["text"] as? String
             DispatchQueue.main.async {
                 switch action {
                 case "capture": KVMService.shared.simulateCapture()
                 case "move": KVMService.shared.simulateMove(dx: dx, dy: dy)
                 case "release": KVMService.shared.simulateRelease()
                 case "arm": KVMService.shared.armEdge()
+                case "key": KVMService.shared.simulateKey(code: code, down: down, flags: flags, text: text)
+                case "btn": KVMService.shared.simulateButton(btn: btn, down: down)
                 default: break
                 }
             }

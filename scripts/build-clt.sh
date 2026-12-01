@@ -55,8 +55,20 @@ done
 
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
-echo "· 签名（ad-hoc）"
-codesign --force --sign - "$APP"
+# 优先用本机固定的自签身份（scripts/make-signing-cert.sh 生成），
+# 这样每次重编译的「身份」不变，辅助功能/输入监控的授权不会失效。
+# 没有证书、或显式 ALIENMAC_SIGN=adhoc 时，退回 ad-hoc 签名。
+SIGN_ID="${ALIENMAC_SIGN_ID:-AlienMAC Dev}"
+if [ "${ALIENMAC_SIGN:-}" = "adhoc" ] || ! security find-certificate -c "${SIGN_ID}" -Z "$HOME/Library/Keychains/login.keychain-db" >/dev/null 2>&1; then
+    echo "· 签名（ad-hoc，未找到本机证书「${SIGN_ID}」，权限每次重编后会失效）"
+    codesign --force --sign - "$APP"
+else
+    echo "· 签名（本机自签身份「${SIGN_ID}」）"
+    if ! codesign --force --sign "${SIGN_ID}" "$APP" 2>/dev/null; then
+        echo "  自签签名失败，退回 ad-hoc（首次使用私钥请在弹出的钥匙串框点「始终允许」）"
+        codesign --force --sign - "$APP"
+    fi
+fi
 codesign --verify "$APP"
 
 if [ "${1:-}" = "--no-dmg" ]; then

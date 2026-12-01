@@ -515,6 +515,20 @@ final class KVMService: ObservableObject {
         releaseCapture()
     }
 
+    /// 测试钩子：把一次按键走和真实抓取同一条 send 路径发出去
+    func simulateKey(code: Int, down: Bool, flags: Int, text: String?) {
+        guard capturing else { return }
+        var obj: [String: Any] = ["t": "k", "down": down, "code": code, "flags": flags]
+        if let text, !text.isEmpty { obj["text"] = text }
+        send(obj)
+    }
+
+    /// 测试钩子：把一次鼠标按下/抬起走真实路径发出去（0=左键 1=右键）
+    func simulateButton(btn: Int, down: Bool) {
+        guard capturing else { return }
+        send(["t": "b", "btn": btn, "down": down])
+    }
+
     private func pinCursor(to screen: CGRect) {
         let p: CGPoint
         switch side {
@@ -773,6 +787,7 @@ final class KVMService: ObservableObject {
         case "b":
             let btn = obj["btn"] as? Int ?? 0
             let down = obj["down"] as? Bool ?? false
+            dbg("← b btn=\(btn) down=\(down)")
             postMouse(btn == 0 ? (down ? .leftMouseDown : .leftMouseUp) : (down ? .rightMouseDown : .rightMouseUp),
                       remotePos, button: btn == 0 ? .left : .right)
         case "s":
@@ -781,6 +796,7 @@ final class KVMService: ObservableObject {
             e?.setIntegerValueField(.eventSourceUserData, value: magic)
             e?.post(tap: .cghidEventTap)
         case "k":
+            dbg("← k code=\(obj["code"] ?? 0) down=\(obj["down"] ?? false) text=\(obj["text"] ?? "")")
             postKey(obj)
         case "f":
             // 修饰键状态：跟随后续按键的 flags 一起用，这里不单独注入

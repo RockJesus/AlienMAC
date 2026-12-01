@@ -57,7 +57,17 @@ cd AlienMAC
 ./create_dmg.sh   # 编译并打包 DMG
 ```
 
-产物在 `build/Build/Products/Release/AlienMAC.app`；开发时 `open AlienMAC.xcodeproj` 后 Cmd+R。签名用 Ad-hoc，无需开发者账号。**请把 app 放进 `/Applications`**：`SMAppService` 只在已签名且位于应用程序目录时才能登记登录项。
+产物在 `build/Build/Products/Release/AlienMAC.app`；开发时 `open AlienMAC.xcodeproj` 后 Cmd+R。签名用本机自签证书，无需开发者账号。
+
+**签名身份**：第一次在本机开发先跑一次
+
+```bash
+scripts/make-signing-cert.sh
+```
+
+它会在登录钥匙串里放一张叫 `AlienMAC Dev` 的自签证书（10 年有效），之后所有编译产物都用它签名。不这样做的话，每次重编译都会生成一个新的 ad-hoc 身份，macOS 会把 app 当成另一个程序，之前给的「辅助功能」「输入监控」授权就失效，跨机键鼠共享会直接变成 `trusted:false`。没有证书的机器也可以把 `project.yml` 里的 `CODE_SIGN_IDENTITY` 改回 `"-"` 走 ad-hoc。
+
+**命令行构建**用 `scripts/build-clt.sh`，它自动优先用这张证书，找不到才退回 ad-hoc。**请把 app 放进 `/Applications`**：`SMAppService` 只在已签名且位于应用程序目录时才能登记登录项。
 
 **改了文件要重新生成工程**：新增、删除、改名源文件，或动 `Resources`、`project.yml` 里的 target 之后，先在 Xcode 里编译前跑一次
 
