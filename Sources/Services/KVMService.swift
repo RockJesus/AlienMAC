@@ -70,6 +70,10 @@ final class KVMService: ObservableObject {
     private var recvScale = CGSize(width: 1, height: 1)
     private var pendingEnterAt: TimeInterval = 0
     private var lastLocalPos = CGPoint.zero
+    private var frozenPoint = CGPoint.zero   // 抓取期间本机指针应保持不动的落点
+    // 垂直方向系数：硬件事件 deltaY 的正方向在不同设备/系统上不一致，
+    // 这里在「未抓取」阶段用真实的「硬件增量 vs 光标位移」自动标定，默认 +1
+    private var dyFactor: Double = (UserDefaults.standard.object(forKey: "kvm.dyFactor") as? Double) ?? 1
     private var prevTapLoc = CGPoint.zero
     private var suppressUntil: TimeInterval = 0
     private var captureHost: String?
@@ -441,7 +445,18 @@ final class KVMService: ObservableObject {
                 let hdx = event.getDoubleValueField(.mouseEventDeltaX)
                 let hdy = event.getDoubleValueField(.mouseEventDeltaY)
                 lastLocalPos = loc
-                if abs(hdx) < 400, abs(hdy) < 400 { forwardMove(dx: hdx, dy: -hdy) }
+                // CG 事件增量的 y 已经是「屏幕坐标向下为正」，必须原样转发；
+                // 之前取反导致对端垂直方向颠倒（上推变下移）
+                if abs(hdx) < 400, abs(hdy) < 400 {
+                    if frozenPoint != .zero {
+                        let cur = NSEvent.mouseLocation
+                        if abs(cur.x - frozenPoint.x) > 3 || abs(cur.y - frozenPoint.y) > 3 {
+                            // 解耦失效（极少数路径下系统仍会挪光标）：拉回原位，本机指针不跟着跑
+                            CGWarpMouseCursorPosition(cgPoint(fromNS: frozenPoint))
+                        }
+                    }
+                    forwardMove(dx: hdx, dy: hdy * dyFactor)
+                }
                 // 抓取期间光标已与硬件解耦（见 decoupleCursor），它不会再跑出去，
                 // 这里绝不能再 warp：warp 产生的合成移动会被自己吃回去，表现为对端指针「闪、乱跳」
                 return nil
@@ -475,6 +490,19 @@ final class KVMService: ObservableObject {
             // 这是之前「来回闪、指针冻住」的直接来源
             let dx = loc.x - prevTapLoc.x, dy = loc.y - prevTapLoc.y
             prevTapLoc = loc
+            // 用这次真实位移标定垂直方向：NSEvent 坐标 y 向上，转发到对端要换成 y 向下
+            let hdx0 = event.getDoubleValueField(.mouseEventDeltaX)
+            let hdy0 = event.getDoubleValueField(.mouseEventDeltaY)
+            if abs(hdy0) >= 2, abs(dy) >= 2 {
+                let want: Double = dy > 0 ? -1 : 1          // 光标往上走 => 对端 y 减
+                let learned: Double = (hdy0 > 0) == (dy > 0) ? 1 : -1
+                let f = want * learned
+                if abs(f - dyFactor) > 1e-6 {
+                    dyFactor = f
+                    UserDefaults.standard.set(f, forKey: "kvm.dyFactor")
+                    dbg("dyFactor learned \(f) (hdy=\(Int(hdy0)) dyLoc=\(Int(dy)))")
+                }
+            }
             let movingIn: Bool
             switch side {
             case .right: movingIn = dx > 0
@@ -566,11 +594,18 @@ final class KVMService: ObservableObject {
         dbg("cursor decoupled")
     }
 
+    /// NSEvent / NSScreen 用左下原点（y 向上），CGWarpMouseCursorPosition 用左上原点（y 向下）。
+    /// 混用会让指针垂直方向镜像，交还时落到屏幕另一头。
+    private func cgPoint(fromNS p: CGPoint) -> CGPoint {
+        let h = NSScreen.screens.first?.frame.height ?? NSScreen.main?.frame.height ?? 0
+        return CGPoint(x: p.x, y: h - p.y)
+    }
+
     private func recoupleCursor(at p: CGPoint?) {
         guard cursorDecoupled else { return }
         CGAssociateMouseAndMouseCursorPosition(1)
         cursorDecoupled = false
-        if let p { CGWarpMouseCursorPosition(p) }
+        if let p { CGWarpMouseCursorPosition(cgPoint(fromNS: p)) }
         dbg("cursor recoupled")
     }
 
@@ -610,6 +645,7 @@ final class KVMService: ObservableObject {
         captureSid = sid
         awaitingAck = true
         lastLocalPos = NSEvent.mouseLocation
+        frozenPoint = lastLocalPos
         prevTapLoc = lastLocalPos
         connectOutbound(to: host)
         startCaptureWatchdog()
@@ -664,6 +700,7 @@ final class KVMService: ObservableObject {
         pendingEnterAt = 0
         sendFlagsToPeer()
         recoupleCursor(at: innerPoint(defaultsTo: NSEvent.mouseLocation))
+        frozenPoint = .zero
         suppressUntil = Date().timeIntervalSince1970 + 1.2
         status = message
         // 把指针从边缘收回屏内，避免卡在边缘反复触发
@@ -675,7 +712,7 @@ final class KVMService: ObservableObject {
             case .up: p = CGPoint(x: NSEvent.mouseLocation.x, y: screen.maxY - 40)
             case .down: p = CGPoint(x: NSEvent.mouseLocation.x, y: screen.minY + 40)
             }
-            CGWarpMouseCursorPosition(p)
+            CGWarpMouseCursorPosition(cgPoint(fromNS: p))
         }
     }
 
@@ -696,6 +733,7 @@ final class KVMService: ObservableObject {
         captureHost = nil
         sendFlagsToPeer()
         recoupleCursor(at: innerPoint(defaultsTo: NSEvent.mouseLocation))
+        frozenPoint = .zero
         suppressUntil = Date().timeIntervalSince1970 + 1.2
         status = axTrusted ? "已就绪" : "未授权"
     }
@@ -826,6 +864,7 @@ final class KVMService: ObservableObject {
                 pendingEnterAt = 0
                 edgeArmed = false
                 recoupleCursor(at: innerPoint(defaultsTo: NSEvent.mouseLocation))
+                frozenPoint = .zero
                 suppressUntil = Date().timeIntervalSince1970 + 1.2
             }
             receiving = false
