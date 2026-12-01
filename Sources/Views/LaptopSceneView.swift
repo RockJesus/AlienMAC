@@ -298,6 +298,8 @@ final class LaptopSceneNSView: SCNView {
     var needsFastTick: Bool {
         // 描边淡入淡出期间需要 30fps，否则会一格一格跳
         if outlineFadeActive { return true }
+        // 镜头飞行期间也要 30fps，否则特写推进是一格一格蹦过去的
+        if cameraFlight != nil { return true }
         guard let vm = viewModel else { return false }
         if vm.isSoftwareEffect { return true }
         for zone in LightZone.allIndividual {
@@ -648,6 +650,14 @@ final class LaptopSceneNSView: SCNView {
     private let mouseBaseX: CGFloat = 33.2
     private let mouseExplodeX: CGFloat = 34.6
     private var cameraLookX: CGFloat = 0
+    /// 镜头注视点的 Z（整机取景时为 0，触控板特写时压到触控板上）
+    private var cameraLookZ: CGFloat = 0
+    /// 是否处于「触控板特写」机位
+    private var isTouchpadFocus = false
+    /// 进入触控板特写前的机位，退出时原样飞回
+    private var touchpadFocusSaved: CameraState?
+    /// 镜头飞行动画（触控板特写进出都用它做平滑过渡）
+    private var cameraFlight: (from: CameraState, to: CameraState, start: TimeInterval, duration: TimeInterval)?
     /// 鼠标灯条缓存：颜色 / 副色 / 亮度 / 光效 / 节奏，0.1s 轮询保持实时
     private var mouseColorCache = NSColor(calibratedRed: 0.15, green: 0.9, blue: 1.0, alpha: 1)
     private var mouseColor2Cache = NSColor(calibratedRed: 0.94, green: 0.13, blue: 0.94, alpha: 1)
@@ -2201,7 +2211,14 @@ final class LaptopSceneNSView: SCNView {
     }
 
     /// 视图被 SwiftUI 重建时用于恢复用户拖出来的机位
-    struct CameraState { let theta: CGFloat; let phi: CGFloat; let targetY: CGFloat; let zoom: CGFloat }
+    struct CameraState {
+        let theta: CGFloat
+        let phi: CGFloat
+        let targetY: CGFloat
+        let zoom: CGFloat
+        var lookX: CGFloat = 0
+        var lookZ: CGFloat = 0
+    }
     static var lastCamera: CameraState?
 
     func restoreCamera(_ state: CameraState) {
@@ -2209,20 +2226,23 @@ final class LaptopSceneNSView: SCNView {
         phi = state.phi
         targetY = state.targetY
         zoomScale = state.zoom
+        cameraLookX = state.lookX
+        cameraLookZ = state.lookZ
         updateCamera()
     }
 
     private func updateCamera() {
-        Self.lastCamera = CameraState(theta: theta, phi: phi, targetY: targetY, zoom: zoomScale)
+        Self.lastCamera = CameraState(theta: theta, phi: phi, targetY: targetY, zoom: zoomScale,
+                                      lookX: cameraLookX, lookZ: cameraLookZ)
         let r = baseRadius * zoomScale
         let cosPhi = cos(phi)
         let position = SCNVector3(
             cameraLookX + r * cosPhi * sin(theta),
             targetY + r * sin(phi),
-            r * cosPhi * cos(theta)
+            cameraLookZ + r * cosPhi * cos(theta)
         )
         cameraNode.position = position
-        cameraNode.look(at: SCNVector3(cameraLookX, targetY, 0), up: SCNVector3(0, 1, 0),
+        cameraNode.look(at: SCNVector3(cameraLookX, targetY, cameraLookZ), up: SCNVector3(0, 1, 0),
                         localFront: SCNVector3(0, 0, -1))
         reportModelFrame()
     }
@@ -2233,7 +2253,11 @@ final class LaptopSceneNSView: SCNView {
         let fov = CGFloat((cameraNode.camera?.fieldOfView ?? 30) * .pi / 180)
         let aspect = bounds.width / bounds.height
         // 鼠标常显（拆解时也保留），取景左右各留出模型与鼠标的位置
-        cameraLookX = isExploded ? 5.6 : 8.2
+        // 触控板特写时机位由 focusTouchpad 独占，窗口缩放不能把它拽回整机取景
+        if !isTouchpadFocus {
+            cameraLookX = isExploded ? 5.6 : 8.2
+            cameraLookZ = 0
+        }
         let needH: CGFloat = 40
         let needW: CGFloat = isExploded ? 70 : 62
         let rH = (needW / 2) / tan(fov / 2)
@@ -2295,6 +2319,11 @@ final class LaptopSceneNSView: SCNView {
 
     func setPose(_ pose: ScenePose, animated: Bool) {
         if animated { noteInteraction() }
+        // 用户主动选整体视角（正面/俯视/后视）就退出触控板特写
+        isTouchpadFocus = false
+        touchpadFocusSaved = nil
+        cameraLookZ = 0
+        cameraLookX = isExploded ? 5.6 : 8.2
         currentPose = pose
         let target = pose.orbit
         theta = target.theta
@@ -2330,6 +2359,75 @@ final class LaptopSceneNSView: SCNView {
             targetY = target.targetY
         }
         updateCamera()
+    }
+
+    // MARK: 触控板特写机位
+
+    /// 当前机位快照
+    private var currentCameraState: CameraState {
+        CameraState(theta: theta, phi: phi, targetY: targetY, zoom: zoomScale,
+                    lookX: cameraLookX, lookZ: cameraLookZ)
+    }
+
+    /// 平滑飞到指定机位（theta/phi/targetY/zoom/注视点一起插值，相机朝向与位移同步过渡）
+    private func flyCamera(to target: CameraState, duration: TimeInterval) {
+        cameraFlight = (from: currentCameraState, to: target, start: CACurrentMediaTime(), duration: duration)
+        noteInteraction()
+        advanceCameraFlight()
+    }
+
+    private func advanceCameraFlight() {
+        guard let flight = cameraFlight else { return }
+        let now = CACurrentMediaTime()
+        let raw = flight.duration <= 0.001 ? 1.0 : (now - flight.start) / flight.duration
+        let p = CGFloat(min(1, max(0, raw)))
+        // ease-in-out，起落都不生硬
+        let e = p * p * (3 - 2 * p)
+        let f = flight.from, t = flight.to
+        theta = f.theta + (t.theta - f.theta) * e
+        phi = f.phi + (t.phi - f.phi) * e
+        targetY = f.targetY + (t.targetY - f.targetY) * e
+        zoomScale = f.zoom + (t.zoom - f.zoom) * e
+        cameraLookX = f.lookX + (t.lookX - f.lookX) * e
+        cameraLookZ = f.lookZ + (t.lookZ - f.lookZ) * e
+        updateCamera()
+        if p >= 1 { cameraFlight = nil }
+    }
+
+    /// 镜头飞到触控板特写：注视点取触控板玻璃面的世界坐标，拆解抬高时也跟得上
+    func focusTouchpad(animated: Bool = true) {
+        if !isTouchpadFocus {
+            touchpadFocusSaved = cameraFlight.map { _ in currentCameraState } ?? currentCameraState
+        }
+        isTouchpadFocus = true
+        let padWorld = scene?.rootNode
+            .childNode(withName: "zone-\(LightZone.touchpad.rawValue)", recursively: true)
+            .map { $0.convertPosition(SCNVector3Zero, to: nil) }
+            ?? SCNVector3(touchpadCenterX, deckTop, touchpadCenterZ)
+        // 触控板 10 × 5.6 cm，取景带上掌托与下排键帽边，构图才看得出是「笔记本 C 面局部」；
+        // 机位偏正俯视（phi 接近 90°），透视收敛一点，触控板不会被拉成梯形。
+        let target = CameraState(theta: 0.12,
+                                 phi: 1.08,
+                                 targetY: CGFloat(padWorld.y) + 0.10,
+                                 // 拆解状态下触控板整层抬到空中，镜头多退一点才不会被邻层零件顶满
+                                 zoom: isExploded ? 0.36 : 0.265,
+                                 lookX: CGFloat(padWorld.x) + 0.8,
+                                 lookZ: CGFloat(padWorld.z) - 4.2)
+        flyCamera(to: target, duration: animated ? 0.65 : 0)
+    }
+
+    /// 退出触控板特写，飞回进入前的整机机位
+    func clearTouchpadFocus(animated: Bool = true) {
+        guard isTouchpadFocus else { return }
+        isTouchpadFocus = false
+        let back = touchpadFocusSaved
+            ?? CameraState(theta: currentPose.orbit.theta, phi: currentPose.orbit.phi,
+                           targetY: isExploded ? 19.0 : currentPose.orbit.targetY,
+                           zoom: 1.0, lookX: isExploded ? 5.6 : 8.2, lookZ: 0)
+        touchpadFocusSaved = nil
+        flyCamera(to: CameraState(theta: back.theta, phi: back.phi, targetY: back.targetY,
+                                  zoom: max(0.75, back.zoom), lookX: back.lookX, lookZ: back.lookZ),
+                  duration: animated ? 0.55 : 0)
     }
 
     /// 按当前视角的抬升倍率重排拆解层：顶盖高度 + 各灯区零件的世界偏移
@@ -2527,6 +2625,10 @@ final class LaptopSceneNSView: SCNView {
 
         SCNTransaction.commit()
         mouseNode?.isHidden = false
+        // 拆解会重排触控板位置，特写机位跟着失效，直接退回整机取景
+        isTouchpadFocus = false
+        touchpadFocusSaved = nil
+        cameraLookZ = 0
         cameraLookX = value ? 5.6 : 8.2
         updateCamera()
 
@@ -2539,6 +2641,7 @@ final class LaptopSceneNSView: SCNView {
 
     func tick() {
         if window != nil && shouldSuspendRendering { return }
+        advanceCameraFlight()
         refreshLighting()
     }
 

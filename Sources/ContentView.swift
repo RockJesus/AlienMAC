@@ -734,8 +734,14 @@ struct ContentView: View {
 
     /// 竖排一级入口的点击分发：点「灯效」时顺带切换拆解——
     /// 从别的页面点进来，直接进灯效页并炸开模型；已经在灯效页再点一下，就收／开拆解。
+    /// 点「触摸板」时顺带把镜头飞到触控板特写，离开这一页再飞回整机机位。
     private func handleSidebarTap(_ item: SidebarPage) {
-        if item == .touchpad { viewModel.selectTouchpadOnly() }
+        if item == .touchpad {
+            viewModel.selectTouchpadOnly()
+            LaptopSceneNSView.shared?.focusTouchpad()
+        } else {
+            LaptopSceneNSView.shared?.clearTouchpadFocus()
+        }
         if item == .light {
             if page == .light {
                 setExploded(!exploded)
