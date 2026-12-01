@@ -2,8 +2,9 @@
 //  AWCCModelLibraryView.swift
 //  AlienMAC
 //
-//  AWCC 机型库：把 Windows 版 AWCC 自带的 31 个机型资源（灯区表、能力开关、官方调色板、
-//  自带默认主题）在 App 里列出来，方便对照与后续逐机型上机验证。
+//  机型总库：AWCC 历代支持过的笔记本 / 台式机一本清账。
+//  每一行挂两套来源——4.8 资源表（灯区掩码、能力、调色板、默认主题）与
+//  6.x 实测整机码表（整机码 / VID:PID / 灯区 / 逐键 LED）；两套都没有就明写「灯表待补」。
 //
 
 import SwiftUI
@@ -11,55 +12,47 @@ import SwiftUI
 struct AWCCModelLibraryView: View {
 
     @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var library = AWCCGenerationLibrary.shared
+    @ObservedObject private var monitor = PeripheralMonitor.shared
+
     @State private var selectedID: String?
     @State private var showProtocols = false
     @State private var protocolNoteOpen = false
+    @State private var keyword = ""
+    @State private var kindFilter = "全部"
+    @State private var generationFilter = "全部"
 
-    private var models: [AWCCModelInfo] { AWCCCatalogStore.shared.models }
+    private var models: [ModelLibraryItem] { library.items }
+    private var rows: [ModelLibraryItem] { library.filtered(kind: kindFilter, generation: generationFilter, keyword: keyword) }
+    private var groups: [(String, [ModelLibraryItem])] { library.grouped(rows) }
 
-    /// 顶部一行极简统计：31 个机型里到底几个能点
-    private var supportSummary: String {
-        let counts = AWCCControlSupport.allCases.map { support in
-            (support, models.filter { $0.controlSupport == support }.count)
-        }
-        let parts = counts.filter { $0.1 > 0 }.map { "\($0.0.shortTitle) \($0.1)" }
-        return "· " + parts.joined(separator: " / ")
-    }
-
-    private func supportColor(_ support: AWCCControlSupport) -> Color {
-        switch support {
-        case .verifiedControl:        return .green
-        case .sameProtocolUnverified: return .cyan
-        case .needsOtherProtocol:     return .orange
-        case .noUserChannel:          return .gray
-        case .unknown:                return .pink
-        }
-    }
-
-    private var selected: AWCCModelInfo? {
+    private var selected: ModelLibraryItem? {
         guard let selectedID else { return nil }
-        return AWCCCatalogStore.shared.model(id: selectedID)
+        return library.item(id: selectedID)
     }
+
+    private var localDevice: PeripheralDevice? {
+        monitor.devices.first { $0.vendorID == 0x187C || $0.vendorID == 0x0D62 }
+    }
+
+    private var localChassisNames: Set<String> {
+        guard let d = localDevice else { return [] }
+        return Set(ModelCatalog.shared.models(vid: UInt32(d.vendorID), pid: UInt32(d.productID)).map(\.name))
+    }
+
+    private let kinds = ["全部", "笔记本", "台式机", "配件"]
+    private let generations = ["全部", "AWCC 4", "AWCC 5", "AWCC 6"]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("机型库").font(.system(size: 17.5 * AppTheme.fontScale, weight: .semibold))
-                Text("\(models.count) 个")
-                    .font(.system(size: 12.5 * AppTheme.fontScale))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Button("协议族") { showProtocols.toggle() }
-                Button("关闭") { NotificationCenter.default.post(name: .alienClosePanelPage, object: nil); dismiss() }
-                    .keyboardShortcut(.cancelAction)
-            }
+            header
 
             if showProtocols {
                 VStack(alignment: .leading, spacing: 8) {
                     Button {
                         showProtocols = false
                     } label: {
-                        Label("返回机型库", systemImage: "chevron.left")
+                        Label("返回机型总库", systemImage: "chevron.left")
                             .font(.system(size: 11.5 * AppTheme.fontScale))
                     }
                     .buttonStyle(.plain)
@@ -79,14 +72,17 @@ struct AWCCModelLibraryView: View {
                     Text("· \(model.name)")
                         .font(.system(size: 12 * AppTheme.fontScale))
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
                     Spacer()
                 }
                 detail(model)
+                protocolNote
             } else {
-                Text(supportSummary)
+                Text(summaryLine)
                     .font(.system(size: 11.5 * AppTheme.fontScale))
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
+                filterBar
                 modelList
                 protocolNote
             }
@@ -95,51 +91,207 @@ struct AWCCModelLibraryView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    // MARK: - 机型列表
+    // MARK: - 头部
 
-    private var modelList: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 4) {
-                ForEach(models) { model in
-                    Button {
-                        selectedID = model.id
-                    } label: {
-                        HStack(spacing: 8) {
-                            Circle()
-                                .fill(supportColor(model.controlSupport))
-                                .frame(width: 6, height: 6)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(model.name)
-                                    .font(.system(size: 13 * AppTheme.fontScale, weight: .medium))
-                                Text("\(model.addressableZoneCount) 灯 · \(model.protocolVersion.title) · \(model.controlSupport.shortTitle)")
-                                    .font(.system(size: 11 * AppTheme.fontScale))
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(
-                            RoundedRectangle(cornerRadius: 8)
-                                .fill(selected?.id == model.id ? Color.cyan.opacity(0.18) : Color.white.opacity(0.04))
-                        )
-                        .contentShape(Rectangle())
+    private var header: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text("机型总库").font(.system(size: 17.5 * AppTheme.fontScale, weight: .semibold))
+            Text(verbatim: "\(models.count) 款")
+                .font(.system(size: 12.5 * AppTheme.fontScale, design: .monospaced))
+                .foregroundStyle(.cyan)
+            Text(verbatim: "笔记 \(library.notebookCount) · 台机 \(library.desktopCount)"
+                 + (library.accessoryCount > 0 ? " · 配件 \(library.accessoryCount)" : ""))
+                .font(.system(size: 11 * AppTheme.fontScale, design: .monospaced))
+                .foregroundStyle(.secondary)
+            Spacer()
+            Button("协议族") { showProtocols.toggle() }
+            Button("关闭") { NotificationCenter.default.post(name: .alienClosePanelPage, object: nil); dismiss() }
+                .keyboardShortcut(.cancelAction)
+        }
+    }
+
+    private var summaryLine: String {
+        "灯表 \(library.withTableCount)/\(models.count) · 4.8 资源 \(library.legacyCount) · 6.x 整机 \(library.chassisCount) · 逐键 \(library.perKeyCount)"
+    }
+
+    // MARK: - 过滤条
+
+    private var filterBar: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 11 * AppTheme.fontScale))
+                    .foregroundStyle(.secondary)
+                TextField("搜机型 / 资源 id / 整机码 / VID:PID", text: $keyword)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 12 * AppTheme.fontScale))
+                    .contentShape(Rectangle())
+                if !keyword.isEmpty {
+                    Button { keyword = "" } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 10 * AppTheme.fontScale))
+                            .foregroundStyle(.secondary)
                     }
                     .buttonStyle(.plain)
                 }
             }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .background(RoundedRectangle(cornerRadius: 7).fill(Color.white.opacity(0.06)))
+
+            HStack(spacing: 6) {
+                ForEach(kinds, id: \.self) { kind in
+                    chipButton(kind, active: kindFilter == kind) { kindFilter = kind }
+                }
+                Divider().frame(height: 14).opacity(0.3)
+                ForEach(generations, id: \.self) { gen in
+                    chipButton(gen, active: generationFilter == gen) { generationFilter = gen }
+                }
+                Spacer()
+                Text(verbatim: "\(rows.count)")
+                    .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
+                    .foregroundStyle(.secondary)
+            }
         }
-        .frame(maxWidth: .infinity)
+    }
+
+    private func chipButton(_ title: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 11 * AppTheme.fontScale, weight: active ? .semibold : .regular))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(Capsule().fill(active ? Color.cyan.opacity(0.22) : Color.white.opacity(0.05)))
+                .overlay(Capsule().strokeBorder(active ? Color.cyan.opacity(0.55) : .clear, lineWidth: 1))
+                .foregroundStyle(active ? Color.cyan : Color.secondary)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - 列表
+
+    private var modelList: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 6) {
+                ForEach(groups, id: \.0) { group in
+                    HStack(spacing: 6) {
+                        Text(group.0)
+                            .font(.system(size: 12 * AppTheme.fontScale, weight: .semibold))
+                            .foregroundStyle(.cyan.opacity(0.9))
+                        Text(verbatim: "\(group.1.count)")
+                            .font(.system(size: 10 * AppTheme.fontScale, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                        Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
+                    }
+                    .padding(.top, 8)
+
+                    ForEach(group.1) { item in
+                        rowView(item)
+                    }
+                }
+                if rows.isEmpty {
+                    Text("没有匹配的机型")
+                        .font(.system(size: 11 * AppTheme.fontScale))
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 8)
+                }
+            }
+            .padding(.bottom, 12)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .mask(
             LinearGradient(stops: [
                 .init(color: .black, location: 0),
-                .init(color: .black, location: 0.92),
+                .init(color: .black, location: 0.94),
                 .init(color: .clear, location: 1)
             ], startPoint: .top, endPoint: .bottom)
         )
     }
 
-    /// 协议与链号说明：默认收起成一行，点开才展开，给列表多留高度
+    private func rowView(_ item: ModelLibraryItem) -> some View {
+        let isLocal = item.chassis.map { localChassisNames.contains($0.name) } ?? false
+        return Button {
+            selectedID = item.id
+        } label: {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(supportColor(item.support))
+                    .frame(width: 6, height: 6)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(item.name)
+                            .font(.system(size: 12.5 * AppTheme.fontScale, weight: .medium))
+                            .lineLimit(1)
+                        if isLocal {
+                            Text("本机")
+                                .font(.system(size: 9 * AppTheme.fontScale))
+                                .padding(.horizontal, 5).padding(.vertical, 1)
+                                .background(Capsule().fill(Color.green.opacity(0.18)))
+                                .foregroundStyle(Color.green)
+                        }
+                        if item.kind != "笔记本" {
+                            Text(item.kind)
+                                .font(.system(size: 9 * AppTheme.fontScale))
+                                .padding(.horizontal, 5).padding(.vertical, 1)
+                                .background(Capsule().fill(Color.purple.opacity(0.16)))
+                                .foregroundStyle(Color.purple.opacity(0.9))
+                        }
+                    }
+                    Text(verbatim: subtitle(item))
+                        .font(.system(size: 10.5 * AppTheme.fontScale))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                if item.perKeyCount > 0 {
+                    Text(verbatim: "逐键 \(item.perKeyCount)")
+                        .font(.system(size: 10 * AppTheme.fontScale, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                }
+                if item.hasLightingTable {
+                    Text(verbatim: "\(item.zoneCount) 区")
+                        .font(.system(size: 10 * AppTheme.fontScale, design: .monospaced))
+                        .foregroundStyle(.cyan.opacity(0.8))
+                } else {
+                    Text("待补")
+                        .font(.system(size: 10 * AppTheme.fontScale))
+                        .foregroundStyle(.orange.opacity(0.8))
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(selectedID == item.id ? Color.cyan.opacity(0.18) : Color.white.opacity(0.04))
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func subtitle(_ item: ModelLibraryItem) -> String {
+        var parts: [String] = []
+        if item.year > 0 { parts.append("\(item.year)") }
+        parts.append(item.generationText)
+        if let res = item.record.resource { parts.append("资源 \(res)") }
+        if let code = item.chassisCode { parts.append(code) }
+        return parts.joined(separator: " · ")
+    }
+
+    private func supportColor(_ support: AWCCControlSupport) -> Color {
+        switch support {
+        case .verifiedControl:        return .green
+        case .sameProtocolUnverified: return .cyan
+        case .needsOtherProtocol:     return .orange
+        case .noUserChannel:          return .gray
+        case .unknown:                return .pink
+        }
+    }
+
+    // MARK: - 协议说明
+
     private var protocolNote: some View {
         VStack(alignment: .leading, spacing: 6) {
             Button {
@@ -149,7 +301,7 @@ struct AWCCModelLibraryView: View {
                     Image(systemName: "info.circle")
                         .font(.system(size: 11))
                         .foregroundColor(.cyan.opacity(0.85))
-                    Text("下发协议与链号")
+                    Text("表里的几列是什么意思")
                         .font(.system(size: 11.5 * AppTheme.fontScale, weight: .medium))
                     Spacer()
                     Image(systemName: protocolNoteOpen ? "chevron.up" : "chevron.down")
@@ -161,12 +313,11 @@ struct AWCCModelLibraryView: View {
             .buttonStyle(.plain)
 
             if protocolNoteOpen {
-                Text(AWCCDeviceInit.shared.isEmpty
-                     ? "02 08 01 → 颜色帧 → 02 08 01 → 02 04 00 → 02 09 00 → 02 05 00 · 就绪序列未附带"
-                     : "02 08 01 → 颜色帧 → 02 08 01 → 02 04 00 → 02 09 00 → 02 05 00 · 就绪序列 \(AWCCDeviceInit.shared.count) 帧")
+                Text(library.source)
                     .font(.system(size: 11 * AppTheme.fontScale))
                     .foregroundStyle(.secondary)
-                Text("链号即 AWCC 的 ZoneID、掩码即 1 << LedID；17 R4 的 11 条与实抓报文逐条一致，其余机型按同一规则从官方资源推导，按「同协议 / 他协议 / 无通道」分级标注，不冒充可控制。")
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("「资源」= AWCC 4.8 AlienFX.ModelResources 里的机型 id；「整机码」= AWCC 6.x 的 chassis code。灯区数与逐键数来自对应资源的实测表，没有就写「待补」，不按同族推数。台式机的灯走 ACPI/WMI，macOS 用户态没有下发通道，所以标「无通道」，列表只作对照。")
                     .font(.system(size: 11 * AppTheme.fontScale))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -177,101 +328,100 @@ struct AWCCModelLibraryView: View {
         .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.white.opacity(0.04)))
     }
 
-    // MARK: - 机型详情
+    // MARK: - 详情
 
-    private func detail(_ model: AWCCModelInfo) -> some View {
+    private func detail(_ item: ModelLibraryItem) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(model.name).font(.system(size: 16 * AppTheme.fontScale, weight: .semibold))
-                    Text(model.controlSupport.shortTitle)
-                        .font(.system(size: 11.5 * AppTheme.fontScale, weight: .medium))
-                        .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(Capsule().fill(supportColor(model.controlSupport).opacity(0.18)))
-                        .foregroundStyle(supportColor(model.controlSupport))
-                    if model.verified {
-                        Text("灯表逐盏核对")
-                            .font(.system(size: 11.5 * AppTheme.fontScale, weight: .medium))
-                            .padding(.horizontal, 8).padding(.vertical, 3)
-                            .background(Capsule().fill(Color.green.opacity(0.14)))
-                            .foregroundStyle(Color.green)
+                    Text(item.name).font(.system(size: 16 * AppTheme.fontScale, weight: .semibold))
+                    tag(item.support.shortTitle, color: supportColor(item.support))
+                    if let legacy = item.legacy, legacy.verified {
+                        tag("灯表逐盏核对", color: .green)
                     }
-                    Text(model.protocolVersion.title)
-                        .font(.system(size: 11.5 * AppTheme.fontScale, weight: .medium))
-                        .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(Capsule().fill(Color.cyan.opacity(0.14)))
-                        .foregroundStyle(Color.cyan)
+                    if item.kind != "笔记本" {
+                        tag(item.kind, color: .purple.opacity(0.9))
+                    }
+                    Spacer()
                 }
 
-                Text(model.controlReason)
-                    .font(.system(size: 12.5 * AppTheme.fontScale))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                if let note = item.record.note, !note.isEmpty {
+                    Text(note)
+                        .font(.system(size: 12.5 * AppTheme.fontScale))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
 
                 FlowLayout(spacing: 6) {
-                    chip("灯区 \(model.addressableZoneCount)")
-                    chip("组合 \(model.zones.count)")
-                    chip("LED \(model.leds.count)")
-                    chip("仅亮度 \(model.brightnessOnlyCount)")
-                    chip("掩码 \(String(format: "0x%05X", model.combinedLedMask))")
-                    if let tempo = model.capabilities.tempo.max {
-                        chip("节奏 \(model.capabilities.tempo.min ?? 0)–\(tempo) ms")
+                    if item.year > 0 { chip("\(item.year) 年") }
+                    chip(item.generationText)
+                    chip("家族 \(item.record.family)")
+                    if let res = item.record.resource { chip("资源 \(res)") }
+                    if let code = item.chassisCode { chip("整机码 \(code)") }
+                    ForEach(item.extraChassisCodes, id: \.self) { chip($0) }
+                    if item.hasLightingTable {
+                        chip("灯区 \(item.zoneCount)")
+                        chip("LED \(item.ledTotal)")
+                    } else {
+                        chip("灯表待补")
                     }
-                    if let minB = model.capabilities.brightness.min, let maxB = model.capabilities.brightness.max {
-                        chip("亮度 \(minB)–\(maxB)")
-                    }
-                    if model.capabilities.goDark == true {
-                        // AWCC 4.x 里只有笔记本/部分机型带快捷键；没有就直说，别显示成「GoDark 」
-                        if let shortcut = model.capabilities.goDarkShortcut, !shortcut.isEmpty {
-                            chip("GoDark \(shortcut)")
-                        } else {
-                            chip("GoDark 无快捷键")
-                        }
-                    }
-                    if model.capabilities.keypad == true { chip("数字键盘") }
-                    if !model.firmwareCodes.isEmpty {
-                        chip("型号码 \(model.firmwareCodes.joined(separator: "/"))")
-                    }
+                    if item.perKeyCount > 0 { chip("逐键 \(item.perKeyCount)") }
+                    ForEach(item.controllerLabels, id: \.self) { chip($0) }
                 }
 
-                zoneTable(model)
+                Text("来源：\(item.zoneSource)")
+                    .font(.system(size: 11.5 * AppTheme.fontScale))
+                    .foregroundStyle(.secondary)
 
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("官方调色板（\(model.palette.count) 色）")
-                        .font(.system(size: 13.5 * AppTheme.fontScale, weight: .semibold))
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 22), spacing: 6)], spacing: 6) {
-                        ForEach(model.palette) { entry in
-                            RoundedRectangle(cornerRadius: 4)
-                                .fill(ATHThemeImporter.color(from: entry.argb).swiftUIColor)
-                                .frame(height: 18)
-                                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.white.opacity(0.12)))
-                                .help(entry.name.isEmpty ? entry.argb : "\(entry.name) · \(entry.argb)")
-                        }
-                    }
-                }
-
-                if !model.defaultTheme.actions.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("自带默认主题「\(model.defaultTheme.name ?? "—")」 · \(model.defaultTheme.actions.count) 条动作")
-                            .font(.system(size: 13.5 * AppTheme.fontScale, weight: .semibold))
-                        Text("在 17 R4 上应用这一套可以走预设面板里的“AWCC 自带主题”那一栏。")
-                            .font(.system(size: 12 * AppTheme.fontScale))
+                if let legacy = item.legacy {
+                    zoneTable(legacy)
+                    if !legacy.palette.isEmpty {
+                        Text("官方调色板 \(legacy.palette.count) 色 · 默认主题「\(legacy.defaultTheme.name ?? "—")」")
+                            .font(.system(size: 11.5 * AppTheme.fontScale))
                             .foregroundStyle(.secondary)
                     }
+                } else if let chassis = item.chassis {
+                    catalogZoneTable(chassis)
+                } else if let keyboard = item.keyboard {
+                    Text("只有键盘控制器条目，整机灯表未在官方资源里找到：")
+                        .font(.system(size: 11.5 * AppTheme.fontScale))
+                        .foregroundStyle(.secondary)
+                    catalogZoneTable(keyboard)
+                } else {
+                    Text("这款机型在官方资源表和社区实测表里都没有独立灯区条目。先把型号记在案，等拿到实机再补灯表。")
+                        .font(.system(size: 12 * AppTheme.fontScale))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .padding(.trailing, 4)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func tag(_ text: String, color: Color) -> some View {
+        Text(text)
+            .font(.system(size: 11 * AppTheme.fontScale, weight: .medium))
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .background(Capsule().fill(color.opacity(0.16)))
+            .foregroundStyle(color)
+    }
+
+    private func chip(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 11 * AppTheme.fontScale))
+            .padding(.horizontal, 7).padding(.vertical, 3)
+            .fixedSize(horizontal: true, vertical: false)
+            .background(Capsule().fill(Color.white.opacity(0.08)))
     }
 
     private func zoneTable(_ model: AWCCModelInfo) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 0) {
                 cell("区域", width: 30, header: true)
-                cell("灯区", width: 88, header: true)
-                cell("chain", width: 40, header: true)
-                cell("掩码", width: 78, header: true)
-                cell("官方组名", width: 140, header: true)
+                cell("灯区", width: 100, header: true)
+                cell("chain", width: 42, header: true)
+                cell("掩码", width: 80, header: true)
                 Spacer()
             }
             .padding(.vertical, 5)
@@ -279,17 +429,13 @@ struct AWCCModelLibraryView: View {
             ForEach(model.zoneRows) { row in
                 HStack(spacing: 0) {
                     cell("\(row.zoneID)", width: 30)
-                    cell(row.name, width: 88)
-                    cell(row.groupHex, width: 40, mono: true)
-                    cell(row.maskHex, width: 78, mono: true)
-                    cell(row.officialName, width: 140)
+                    cell(row.name, width: 100)
+                    cell(row.groupHex, width: 42, mono: true)
+                    cell(row.maskHex, width: 80, mono: true)
                     if row.zoneID == 1 {
                         Text("电源壳 · 只看电源状态")
-                            .font(.system(size: 11 * AppTheme.fontScale))
+                            .font(.system(size: 10.5 * AppTheme.fontScale))
                             .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     Spacer()
                 }
@@ -301,21 +447,59 @@ struct AWCCModelLibraryView: View {
         .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.04)))
     }
 
+    /// 6.x 实测表：给的是灯区名 + 该区灯珠数 + 控制器，没有 chain/掩码
+    private func catalogZoneTable(_ model: ModelEntry) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 0) {
+                cell("#", width: 34, header: true)
+                cell("灯区", width: 190, header: true)
+                cell("灯珠", width: 46, header: true)
+                cell("控制器", width: 90, header: true)
+                Spacer()
+            }
+            .padding(.vertical, 5)
+            ForEach(model.zones, id: \.index) { zone in
+                HStack(spacing: 0) {
+                    cell("\(zone.index)", width: 34, mono: true)
+                    cell(zone.name, width: 190)
+                    cell("\(zone.leds)", width: 46, mono: true)
+                    cell(zone.controller, width: 90)
+                    Spacer()
+                }
+                .padding(.vertical, 3)
+                Divider().opacity(0.15)
+            }
+            if model.zones.isEmpty {
+                Text("这一条只有整机身份，没有灯区明细")
+                    .font(.system(size: 11 * AppTheme.fontScale))
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 6)
+            }
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.04)))
+    }
+
     private func cell(_ text: String, width: CGFloat, header: Bool = false, mono: Bool = false) -> some View {
         Text(text)
-            .font(.system(size: (header ? 11.5 : 12) * AppTheme.fontScale,
+            .font(.system(size: (header ? 11 : 11.5) * AppTheme.fontScale,
                           weight: header ? .semibold : .regular,
                           design: mono ? .monospaced : .default))
             .foregroundStyle(header ? Color.secondary : Color.primary)
+            .lineLimit(1)
             .frame(width: width, alignment: .leading)
     }
+}
 
-    private func chip(_ text: String) -> some View {
-        Text(text)
-            .font(.system(size: 11.5 * AppTheme.fontScale))
-            .padding(.horizontal, 8).padding(.vertical, 4)
-            .fixedSize(horizontal: true, vertical: false)
-            .background(Capsule().fill(Color.white.opacity(0.08)))
+private extension ModelLibraryItem {
+    /// 详情里多列两个非 _Upsell 变体即可，刷满一行没意义
+    var extraChassisCodes: [String] {
+        let variants = chassisCodes.filter { !$0.contains("Upsell") }
+        return variants.filter { $0 != chassisCode }
+    }
+
+    var controllerLabels: [String] {
+        controllers.prefix(3).map { "\($0.vid):\($0.pid)" }
     }
 }
 

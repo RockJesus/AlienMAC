@@ -1,0 +1,2081 @@
+{
+ "schema": 1,
+ "source": "AWCC 4.8.23 AlienFX.ModelResources + Dell AWCC 5.x 支持矩阵 + Dell AWCC 6.x 支持机型列表 + 社区实测整机码表",
+ "note": "只录官方列表或官方资源表出现过的机型；归属未证实的代号单列，不硬归类。",
+ "models": [
+  {
+   "id": "M11xR1",
+   "name": "Alienware M11x",
+   "kind": "笔记本",
+   "family": "M11x",
+   "line": "M 系列",
+   "year": 2010,
+   "generations": [
+    "AWCC 4",
+    "AWCC 5"
+   ],
+   "resource": "M11x",
+   "aliases": [
+    "M11x",
+    "M11x R1"
+   ],
+   "note": "11 寸轻薄，R1/R2 共用 M11x 资源"
+  },
+  {
+   "id": "M11xR2",
+   "name": "Alienware M11x R2",
+   "kind": "笔记本",
+   "family": "M11x",
+   "line": "M 系列",
+   "year": 2010,
+   "generations": [
+    "AWCC 4",
+    "AWCC 5"
+   ],
+   "resource": "M11x",
+   "aliases": [
+    "M11xR2",
+    "M11x R2"
+   ],
+   "note": "与 R1 同资源，掩码按同族推导"
+  },
+  {
+   "id": "M11xR3",
+   "name": "Alienware M11x R3",
+   "kind": "笔记本",
+   "family": "M11x",
+   "line": "M 系列",
+   "year": 2011,
+   "generations": [
+    "AWCC 4",
+    "AWCC 5"
+   ],
+   "resource": "M11xR3",
+   "aliases": [
+    "M11xR3",
+    "M11x R3"
+   ],
+   "note": "官方单独一份 M11xR3 资源"
+  },
+  {
+   "id": "M14xR1",
+   "name": "Alienware M14x",
+   "kind": "笔记本",
+   "family": "M14x",
+   "line": "M 系列",
+   "year": 2011,
+   "generations": [
+    "AWCC 4",
+    "AWCC 5"
+   ],
+   "resource": "M14x",
+   "aliases": [
+    "M14x",
+    "M14x R1"
+   ],
+   "note": "R1/R2 共用 M14x 资源"
+  },
+  {
+   "id": "M14xR2",
+   "name": "Alienware M14x R2",
+   "kind": "笔记本",
+   "family": "M14x",
+   "line": "M 系列",
+   "year": 2012,
+   "generations": [
+    "AWCC 4",
+    "AWCC 5"
+   ],
+   "resource": "M14x",
+   "aliases": [
+    "M14xR2",
+    "M14x R2"
+   ],
+   "note": "与 R1 同资源"
+  },
+  {
+   "id": "M15x",
+   "name": "Alienware M15x",
+   "kind": "笔记本",
+   "family": "M15x",
+   "line": "M 系列",
+   "year": 2009,
+   "generations": [
+    "AWCC 4",
+    "AWCC 5"
+   ],
+   "resource": "M15x",
+   "aliases": [
+    "M15x"
+   ],
+   "note": "15 寸厚机，单份 M15x 资源"
+  },
+  {
+   "id": "M17xR1",
+   "name": "Alienware M17x",
+   "kind": "笔记本",
+   "family": "M17x",
+   "line": "M 系列",
+   "year": 2009,
+   "generations": [
+    "AWCC 4",
+    "AWCC 5"
+   ],
+   "resource": "M17x",
+   "aliases": [
+    "M17x",
+    "M17x R1"
+   ],
+   "note": "R1/R2 共用 M17x 资源"
+  },
+  {
+   "id": "M17xR2",
+   "name": "Alienware M17x R2",
+   "kind": "笔记本",
+   "family": "M17x",
+   "line": "M 系列",
+   "year": 2010,
+   "generations": [
+    "AWCC 4",
+    "AWCC 5"
+   ],
+   "resource": "M17x",
+   "aliases": [
+    "M17xR2",
+    "M17x R2"
+   ],
+   "note": "与 R1 同资源"
+  },
+  {
+   "id": "M17xR3",
+   "name": "Alienware M17x R3",
+   "kind": "笔记本",
+   "family": "M17x",
+   "line": "M 系列",
+   "year": 2011,
+   "generations": [
+    "AWCC 4",
+    "AWCC 5"
+   ],
+   "resource": "M17xR3",
+   "aliases": [
+    "M17xR3",
+    "M17x R3"
+   ],
+   "note": "官方单独一份 M17xR3 资源"
+  },
+  {
+   "id": "M17xR4",
+   "name": "Alienware M17x R4",
+   "kind": "笔记本",
+   "family": "M17x",
+   "line": "M 系列",
+   "year": 2012,
+   "generations": [
+    "AWCC 4",
+    "AWCC 5"
+   ],
+   "resource": "M17xR3",
+   "aliases": [
+    "M17xR4",
+    "M17x R4"
+   ],
+   "note": "官方资源表无 R4 独立条目，按 M17xR3 同族映射"
+  },
+  {
+   "id": "M18xR1",
+   "name": "Alienware M18x",
+   "kind": "笔记本",
+   "family": "M18x",
+   "line": "M 系列",
+   "year": 2011,
+   "generations": [
+    "AWCC 4",
+    "AWCC 5"
+   ],
+   "resource": "M18x",
+   "aliases": [
+    "M18x",
+    "M18x R1"
+   ],
+   "note": "R1/R2 共用 M18x 资源"
+  },
+  {
+   "id": "M18xR2",
+   "name": "Alienware M18x R2",
+   "kind": "笔记本",
+   "family": "M18x",
+   "line": "M 系列",
+   "year": 2012,
+   "generations": [
+    "AWCC 4",
+    "AWCC 5"
+   ],
+   "resource": "M18x",
+   "aliases": [
+    "M18xR2",
+    "M18x R2"
+   ],
+   "note": "与 R1 同资源"
+  },
+  {
+   "id": "AW13R1",
+   "name": "Alienware 13",
+   "kind": "笔记本",
+   "family": "Alienware 13",
+   "line": "数字系列",
+   "year": 2014,
+   "generations": [
+    "AWCC 4",
+    "AWCC 5"
+   ],
+   "resource": "Alienware13",
+   "aliases": [
+    "Alienware 13",
+    "13 R1"
+   ],
+   "note": "13 寸首代，独立 Alienware13 资源"
+  },
+  {
+   "id": "AW13R2",
+   "name": "Alienware 13 R2",
+   "kind": "笔记本",
+   "family": "Alienware 13",
+   "line": "数字系列",
+   "year": 2015,
+   "generations": [
+    "AWCC 4",
+    "AWCC 5"
+   ],
+   "resource": "Alienware13",
+   "aliases": [
+    "Alienware 13 R2",
+    "13 R2"
+   ],
+   "note": "资源表无 R2 独立条目，按 Alienware13 同族映射"
+  },
+  {
+   "id": "AW13R3",
+   "name": "Alienware 13 R3",
+   "kind": "笔记本",
+   "family": "Alienware 13",
+   "line": "数字系列",
+   "year": 2016,
+   "generations": [
+    "AWCC 4",
+    "AWCC 5"
+   ],
+   "resource": "Alienware13R3",
+   "aliases": [
+    "Alienware 13 R3",
+    "13 R3"
+   ],
+   "note": "官方单独一份 Alienware13R3 资源"
+  },
+  {
+   "id": "AW14",
+   "name": "Alienware 14",
+   "kind": "笔记本",
+   "family": "Alienware 14",
+   "line": "数字系列",
+   "year": 2013,
+   "generations": [
+    "AWCC 4",
+    "AWCC 5"
+   ],
+   "resource": "Alienware14",
+   "aliases": [
+    "Alienware 14"
+   ],
+   "note": "14 寸，独立 Alienware14 资源"
+  },
+  {
+   "id": "AW15R1",
+   "name": "Alienware 15 R1",
+   "kind": "笔记本",
+   "family": "Alienware 15",
+   "line": "数字系列",
+   "year": 2015,
+   "generations": [
+    "AWCC 4",
+    "AWCC 5"
+   ],
+   "resource": null,
+   "aliases": [
+    "Alienware 15 R1",
+    "15 R1"
+   ],
+   "note": "官方 4.8 资源表无 15 R1 独立资源，灯表待补"
+  },
+  {
+   "id": "AW15R2",
+   "name": "Alienware 15 R2",
+   "kind": "笔记本",
+   "family": "Alienware 15",
+   "line": "数字系列",
+   "year": 2015,
+   "generations": [
+    "AWCC 4",
+    "AWCC 5"
+   ],
+   "resource": null,
+   "aliases": [
+    "Alienware 15 R2",
+    "15 R2"
+   ],
+   "note": "资源表无 R2 独立条目，灯表待补"
+  },
+  {
+   "id": "AW15R3",
+   "name": "Alienware 15 R3",
+   "kind": "笔记本",
+   "family": "Alienware 15",
+   "line": "数字系列",
+   "year": 2016,
+   "generations": [
+    "AWCC 4",
+    "AWCC 5"
+   ],
+   "resource": "Alienware15R3",
+   "aliases": [
+    "Alienware 15 R3",
+    "15 R3"
+   ],
+   "note": "官方单独一份 Alienware15R3 资源"
+  },
+  {
+   "id": "AW15R4",
+   "name": "Alienware 15 R4",
+   "kind": "笔记本",
+   "family": "Alienware 15",
+   "line": "数字系列",
+   "year": 2018,
+   "generations": [
+    "AWCC 5",
+    "AWCC 6"
+   ],
+   "resource": "Alienware15R3",
+   "aliases": [
+    "Alienware 15 R4",
+    "15 R4"
+   ],
+   "note": "AWCC 5.x 支持矩阵列出；资源按 15 R3 同族映射"
+  },
+  {
+   "id": "AW17R1",
+   "name": "Alienware 17 R1",
+   "kind": "笔记本",
+   "family": "Alienware 17",
+   "line": "数字系列",
+   "year": 2013,
+   "generations": [
+    "AWCC 4",
+    "AWCC 5"
+   ],
+   "resource": "Alienware17",
+   "aliases": [
+    "Alienware 17",
+    "17 R1"
+   ],
+   "note": "R1/R2/R3 共用 Alienware17 资源"
+  },
+  {
+   "id": "AW17R2",
+   "name": "Alienware 17 R2",
+   "kind": "笔记本",
+   "family": "Alienware 17",
+   "line": "数字系列",
+   "year": 2015,
+   "generations": [
+    "AWCC 4",
+    "AWCC 5"
+   ],
+   "resource": "Alienware17",
+   "aliases": [
+    "Alienware 17 R2",
+    "17 R2"
+   ],
+   "note": "与 R1 同资源"
+  },
+  {
+   "id": "AW17R3",
+   "name": "Alienware 17 R3",
+   "kind": "笔记本",
+   "family": "Alienware 17",
+   "line": "数字系列",
+   "year": 2016,
+   "generations": [
+    "AWCC 4",
+    "AWCC 5"
+   ],
+   "resource": "Alienware17",
+   "aliases": [
+    "Alienware 17 R3",
+    "17 R3",
+    "Alienware 17R3"
+   ],
+   "note": "社区实测表有 27 灯区独立条目"
+  },
+  {
+   "id": "AW17R4",
+   "name": "Alienware 17 R4",
+   "kind": "笔记本",
+   "family": "Alienware 17",
+   "line": "数字系列",
+   "year": 2017,
+   "generations": [
+    "AWCC 5",
+    "AWCC 6"
+   ],
+   "resource": "Alienware17R4",
+   "aliases": [
+    "Alienware 17 R4",
+    "17 R4",
+    "Alienware17R4"
+   ],
+   "note": "本机机型，灯表逐盏实抓核对（唯一 verified）"
+  },
+  {
+   "id": "AW17R5",
+   "name": "Alienware 17 R5",
+   "kind": "笔记本",
+   "family": "Alienware 17",
+   "line": "数字系列",
+   "year": 2018,
+   "generations": [
+    "AWCC 5",
+    "AWCC 6"
+   ],
+   "resource": "Alienware17R4",
+   "aliases": [
+    "Alienware 17 R5",
+    "17 R5"
+   ],
+   "note": "AWCC 5.x 支持；资源按 17 R4 同族映射"
+  },
+  {
+   "id": "AW18",
+   "name": "Alienware 18",
+   "kind": "笔记本",
+   "family": "Alienware 18",
+   "line": "数字系列",
+   "year": 2013,
+   "generations": [
+    "AWCC 4",
+    "AWCC 5"
+   ],
+   "resource": "Alienware18",
+   "aliases": [
+    "Alienware 18",
+    "18"
+   ],
+   "note": "18 寸，独立 Alienware18 资源"
+  },
+  {
+   "id": "M15R1",
+   "name": "Alienware m15 R1",
+   "kind": "笔记本",
+   "family": "m15",
+   "line": "m 系列",
+   "year": 2018,
+   "generations": [
+    "AWCC 5"
+   ],
+   "resource": null,
+   "aliases": [
+    "Alienware m15",
+    "M15",
+    "m15 R1",
+    "Alienware m15R1"
+   ],
+   "note": "AWCC 5.x 支持；6.x 社区表有 535 灯条目"
+  },
+  {
+   "id": "M15R2",
+   "name": "Alienware m15 R2",
+   "kind": "笔记本",
+   "family": "m15",
+   "line": "m 系列",
+   "year": 2019,
+   "generations": [
+    "AWCC 5"
+   ],
+   "resource": null,
+   "aliases": [
+    "Alienware M15 R2",
+    "m15 R2"
+   ],
+   "note": "AWCC 5.x 支持；灯表待补"
+  },
+  {
+   "id": "M15R3",
+   "name": "Alienware m15 R3",
+   "kind": "笔记本",
+   "family": "m15",
+   "line": "m 系列",
+   "year": 2020,
+   "generations": [
+    "AWCC 5"
+   ],
+   "resource": null,
+   "aliases": [
+    "Alienware M15 R3",
+    "m15 R3",
+    "Alienware m15R3/R4"
+   ],
+   "note": "社区表与 R4 合并为一条 87 灯区"
+  },
+  {
+   "id": "M15R4",
+   "name": "Alienware m15 R4",
+   "kind": "笔记本",
+   "family": "m15",
+   "line": "m 系列",
+   "year": 2020,
+   "generations": [
+    "AWCC 5",
+    "AWCC 6"
+   ],
+   "resource": null,
+   "aliases": [
+    "Alienware m15 R4",
+    "m15 R4",
+    "Alienware m15R4",
+    "Alienware m15R3/R4"
+   ],
+   "note": "6.x 整机码 0x0304；灯表与 R3 合并"
+  },
+  {
+   "id": "M15R5",
+   "name": "Alienware m15 Ryzen Edition R5",
+   "kind": "笔记本",
+   "family": "m15",
+   "line": "m 系列",
+   "year": 2021,
+   "generations": [
+    "AWCC 5",
+    "AWCC 6"
+   ],
+   "resource": null,
+   "aliases": [
+    "Alienware m15 Ryzen Ed. R5",
+    "m15 R5 Ryzen",
+    "M15 R5 Ryzen Edition"
+   ],
+   "note": "6.x 整机码 0x0F02"
+  },
+  {
+   "id": "M15R6",
+   "name": "Alienware m15 R6",
+   "kind": "笔记本",
+   "family": "m15",
+   "line": "m 系列",
+   "year": 2021,
+   "generations": [
+    "AWCC 5",
+    "AWCC 6"
+   ],
+   "resource": null,
+   "aliases": [
+    "Alienware m15 R6",
+    "m15 R6",
+    "Alienware m15R6 4-zone"
+   ],
+   "note": "6.x 整机码 0x0F01；社区表另有 4 区条目"
+  },
+  {
+   "id": "M15R7",
+   "name": "Alienware m15 R7",
+   "kind": "笔记本",
+   "family": "m15",
+   "line": "m 系列",
+   "year": 2022,
+   "generations": [
+    "AWCC 5",
+    "AWCC 6"
+   ],
+   "resource": null,
+   "aliases": [
+    "Alienware m15 R7",
+    "m15 R7"
+   ],
+   "note": "6.x 整机码 0x0F05"
+  },
+  {
+   "id": "M17R1",
+   "name": "Alienware m17 R1",
+   "kind": "笔记本",
+   "family": "m17",
+   "line": "m 系列",
+   "year": 2018,
+   "generations": [
+    "AWCC 5"
+   ],
+   "resource": null,
+   "aliases": [
+    "Alienware M17",
+    "M17",
+    "m17 R1"
+   ],
+   "note": "AWCC 5.x 支持；灯表待补"
+  },
+  {
+   "id": "M17R2",
+   "name": "Alienware m17 R2",
+   "kind": "笔记本",
+   "family": "m17",
+   "line": "m 系列",
+   "year": 2019,
+   "generations": [
+    "AWCC 5"
+   ],
+   "resource": null,
+   "aliases": [
+    "Alienware M17 R2",
+    "m17 R2"
+   ],
+   "note": "AWCC 5.x 支持；灯表待补"
+  },
+  {
+   "id": "M17R3",
+   "name": "Alienware m17 R3",
+   "kind": "笔记本",
+   "family": "m17",
+   "line": "m 系列",
+   "year": 2020,
+   "generations": [
+    "AWCC 5"
+   ],
+   "resource": null,
+   "aliases": [
+    "Alienware m17 R3",
+    "m17 R3",
+    "Alienware Area-51m R2/m17R3/R4"
+   ],
+   "note": "社区表与 Area-51m R2 合并为一条 110 灯区"
+  },
+  {
+   "id": "M17R4",
+   "name": "Alienware m17 R4",
+   "kind": "笔记本",
+   "family": "m17",
+   "line": "m 系列",
+   "year": 2020,
+   "generations": [
+    "AWCC 5",
+    "AWCC 6"
+   ],
+   "resource": null,
+   "aliases": [
+    "Alienware m17 R4",
+    "m17 R4",
+    "Alienware Area-51m R2/m17R3/R4"
+   ],
+   "note": "6.x 整机码 0x0404；灯表与 m17R3 合并"
+  },
+  {
+   "id": "M17R5",
+   "name": "Alienware m17 R5",
+   "kind": "笔记本",
+   "family": "m17",
+   "line": "m 系列",
+   "year": 2021,
+   "generations": [
+    "AWCC 5",
+    "AWCC 6"
+   ],
+   "resource": null,
+   "aliases": [
+    "Alienware m17R5",
+    "m17 R5"
+   ],
+   "note": "6.x 整机码 0x0F04"
+  },
+  {
+   "id": "M17R5AMD",
+   "name": "Alienware m17 R5 AMD",
+   "kind": "笔记本",
+   "family": "m17",
+   "line": "m 系列",
+   "year": 2022,
+   "generations": [
+    "AWCC 5",
+    "AWCC 6"
+   ],
+   "resource": null,
+   "aliases": [
+    "Alienware m17 R5 AMD",
+    "m17 R5 AMD",
+    "Alienware m17 Ryzen Edition R5"
+   ],
+   "note": "AMD 版，官方支持矩阵单列"
+  },
+  {
+   "id": "A51MR1",
+   "name": "Alienware Area-51m R1",
+   "kind": "笔记本",
+   "family": "Area-51m",
+   "line": "m 系列",
+   "year": 2019,
+   "generations": [
+    "AWCC 5"
+   ],
+   "resource": null,
+   "aliases": [
+    "Area 51m R1",
+    "Alienware Area-51m"
+   ],
+   "note": "桌面替代本；社区表 114 灯区 / 107 逐键"
+  },
+  {
+   "id": "A51MR2",
+   "name": "Alienware Area-51m R2",
+   "kind": "笔记本",
+   "family": "Area-51m",
+   "line": "m 系列",
+   "year": 2020,
+   "generations": [
+    "AWCC 5"
+   ],
+   "resource": null,
+   "aliases": [
+    "Area-51m R2",
+    "Alienware Area-51m R2",
+    "Alienware Area-51m R2/m17R3/R4"
+   ],
+   "note": "与 m17R3/R4 合并一条 110 灯区"
+  },
+  {
+   "id": "X14R1",
+   "name": "Alienware x14",
+   "kind": "笔记本",
+   "family": "x14",
+   "line": "x 系列",
+   "year": 2022,
+   "generations": [
+    "AWCC 5",
+    "AWCC 6"
+   ],
+   "resource": null,
+   "aliases": [
+    "Alienware x14"
+   ],
+   "note": "6.x 整机码 0x1001"
+  },
+  {
+   "id": "X14R2",
+   "name": "Alienware x14 R2",
+   "kind": "笔记本",
+   "family": "x14",
+   "line": "x 系列",
+   "year": 2023,
+   "generations": [
+    "AWCC 6"
+   ],
+   "resource": null,
+   "aliases": [
+    "Alienware x14 R2"
+   ],
+   "note": "6.x 整机码 0x1002"
+  },
+  {
+   "id": "X15R1",
+   "name": "Alienware x15 R1",
+   "kind": "笔记本",
+   "family": "x15",
+   "line": "x 系列",
+   "year": 2021,
+   "generations": [
+    "AWCC 5",
+    "AWCC 6"
+   ],
+   "resource": null,
+   "aliases": [
+    "Alienware x15 R1"
+   ],
+   "note": "6.x 整机码 0x0305"
+  },
+  {
+   "id": "X15R2",
+   "name": "Alienware x15 R2",
+   "kind": "笔记本",
+   "family": "x15",
+   "line": "x 系列",
+   "year": 2022,
+   "generations": [
+    "AWCC 5",
+    "AWCC 6"
+   ],
+   "resource": null,
+   "aliases": [
+    "Alienware x15 R2",
+    "Alienware x15/17R2"
+   ],
+   "note": "6.x 整机码 0x0306"
+  },
+  {
+   "id": "X16R1",
+   "name": "Alienware x16",
+   "kind": "笔记本",
+   "family": "x16",
+   "line": "x 系列",
+   "year": 2023,
+   "generations": [
+    "AWCC 6"
+   ],
+   "resource": null,
+   "aliases": [
+    "Alienware x16 R1",
+    "Alienware x16"
+   ],
+   "note": "6.x 整机码 0x1301"
+  },
+  {
+   "id": "X16R2",
+   "name": "Alienware x16 R2",
+   "kind": "笔记本",
+   "family": "x16",
+   "line": "x 系列",
+   "year": 2024,
+   "generations": [
+    "AWCC 6"
+   ],
+   "resource": null,
+   "aliases": [
+    "Alienware x16 R2"
+   ],
+   "note": "6.x 整机码 0x1302"
+  },
+  {
+   "id": "X17R1",
+   "name": "Alienware x17 R1",
+   "kind": "笔记本",
+   "family": "x17",
+   "line": "x 系列",
+   "year": 2021,
+   "generations": [
+    "AWCC 5",
+    "AWCC 6"
+   ],
+   "resource": null,
+   "aliases": [
+    "Alienware x17 R1",
+    "Alienware x17 R1 · 0550"
+   ],
+   "note": "6.x 整机码 0x0405"
+  },
+  {
+   "id": "X17R2",
+   "name": "Alienware x17 R2",
+   "kind": "笔记本",
+   "family": "x17",
+   "line": "x 系列",
+   "year": 2022,
+   "generations": [
+    "AWCC 5",
+    "AWCC 6"
+   ],
+   "resource": null,
+   "aliases": [
+    "Alienware x17 R2",
+    "Alienware x15/17R2"
+   ],
+   "note": "6.x 整机码 0x0406"
+  },
+  {
+   "id": "M16R1",
+   "name": "Alienware m16 R1",
+   "kind": "笔记本",
+   "family": "m16",
+   "line": "m16 / m18",
+   "year": 2023,
+   "generations": [
+    "AWCC 6"
+   ],
+   "resource": null,
+   "aliases": [
+    "Alienware m16R1",
+    "Alienware M16 R1"
+   ],
+   "note": "6.x 整机码 0x1101；Advanced / Cherry / Standard 三种键盘"
+  },
+  {
+   "id": "M16R2",
+   "name": "Alienware m16 R2",
+   "kind": "笔记本",
+   "family": "m16",
+   "line": "m16 / m18",
+   "year": 2024,
+   "generations": [
+    "AWCC 6"
+   ],
+   "resource": null,
+   "aliases": [
+    "Alienware m16R2 (US)",
+    "Alienware M16 R2"
+   ],
+   "note": "6.x 整机码 0x1102"
+  },
+  {
+   "id": "M18R1",
+   "name": "Alienware m18 R1",
+   "kind": "笔记本",
+   "family": "m18",
+   "line": "m16 / m18",
+   "year": 2023,
+   "generations": [
+    "AWCC 6"
+   ],
+   "resource": null,
+   "aliases": [
+    "Alienware m18R1",
+    "Alienware M18 R1",
+    "Alienware m18"
+   ],
+   "note": "6.x 整机码 0x1201"
+  },
+  {
+   "id": "M18R2",
+   "name": "Alienware m18 R2",
+   "kind": "笔记本",
+   "family": "m18",
+   "line": "m16 / m18",
+   "year": 2024,
+   "generations": [
+    "AWCC 6"
+   ],
+   "resource": null,
+   "aliases": [
+    "Alienware m18R2",
+    "Alienware M18 R2"
+   ],
+   "note": "6.x 整机码 0x1202"
+  },
+  {
+   "id": "AA16250",
+   "name": "Alienware 16 Area-51 AA16250",
+   "kind": "笔记本",
+   "family": "16 Area-51",
+   "line": "2025 新命名",
+   "year": 2025,
+   "generations": [
+    "AWCC 6.12"
+   ],
+   "resource": null,
+   "aliases": [
+    "Alienware 16 Area-51 AA16250"
+   ],
+   "note": "6.x 整机码 0x1303；Advanced / Cherry 两种键盘"
+  },
+  {
+   "id": "AA18250",
+   "name": "Alienware 18 Area-51 AA18250",
+   "kind": "笔记本",
+   "family": "18 Area-51",
+   "line": "2025 新命名",
+   "year": 2025,
+   "generations": [
+    "AWCC 6.12"
+   ],
+   "resource": null,
+   "aliases": [
+    "Alienware 18 Area-51 AA18250"
+   ],
+   "note": "6.x 整机码 0x1304"
+  },
+  {
+   "id": "AC16250",
+   "name": "Alienware 16 Aurora AC16250",
+   "kind": "笔记本",
+   "family": "16 Aurora",
+   "line": "2025 新命名",
+   "year": 2025,
+   "generations": [
+    "AWCC 6.12"
+   ],
+   "resource": null,
+   "aliases": [
+    "Alienware 16 Aurora AC16250"
+   ],
+   "note": "6.x 列表在册；社区表只有键盘条目"
+  },
+  {
+   "id": "AC16251",
+   "name": "Alienware 16X Aurora AC16251",
+   "kind": "笔记本",
+   "family": "16X Aurora",
+   "line": "2025 新命名",
+   "year": 2025,
+   "generations": [
+    "AWCC 6.12"
+   ],
+   "resource": null,
+   "aliases": [
+    "Alienware 16X Aurora AC16251"
+   ],
+   "note": "6.x 列表在册；社区表只有键盘条目"
+  },
+  {
+   "id": "DAS14260",
+   "name": "Alienware 14S DAS14260",
+   "kind": "笔记本",
+   "family": "14S",
+   "line": "2025 新命名",
+   "year": 2025,
+   "generations": [
+    "AWCC 6.12"
+   ],
+   "resource": null,
+   "aliases": [
+    "Alienware 14S DAS14260"
+   ],
+   "note": "6.x 整机码 0x1403"
+  },
+  {
+   "id": "DA15260",
+   "name": "Alienware 15 DA15260",
+   "kind": "笔记本",
+   "family": "15",
+   "line": "2025 新命名",
+   "year": 2025,
+   "generations": [
+    "AWCC 6.12"
+   ],
+   "resource": null,
+   "aliases": [
+    "Alienware 15 DA15265"
+   ],
+   "note": "6.x 支持的 15 寸新机；灯表待补"
+  },
+  {
+   "id": "DAS16260",
+   "name": "Alienware 16S Aurora DAS16260",
+   "kind": "笔记本",
+   "family": "16S Aurora",
+   "line": "2025 新命名",
+   "year": 2025,
+   "generations": [
+    "AWCC 6.12"
+   ],
+   "resource": null,
+   "aliases": [
+    "Alienware 16S DAS16260"
+   ],
+   "note": "6.x 整机码 0x1402"
+  },
+  {
+   "id": "DAS16263",
+   "name": "Alienware 16S Aurora DAS16263",
+   "kind": "笔记本",
+   "family": "16S Aurora",
+   "line": "2025 新命名",
+   "year": 2025,
+   "generations": [
+    "AWCC 6.12"
+   ],
+   "resource": null,
+   "aliases": [
+    "Alienware 16S Aurora DAS16263"
+   ],
+   "note": "6.x 整机码 0x1401"
+  },
+  {
+   "id": "A51",
+   "name": "Alienware Area-51",
+   "kind": "台式机",
+   "family": "Area-51",
+   "line": "Area-51",
+   "year": 2009,
+   "generations": [
+    "AWCC 4",
+    "AWCC 5"
+   ],
+   "resource": "Area51",
+   "aliases": [
+    "Area-51"
+   ],
+   "note": "第一代 Area-51 塔式，独立 Area51 资源"
+  },
+  {
+   "id": "A51ALX",
+   "name": "Alienware Area-51 ALX",
+   "kind": "台式机",
+   "family": "Area-51",
+   "line": "Area-51",
+   "year": 2009,
+   "generations": [
+    "AWCC 4",
+    "AWCC 5"
+   ],
+   "resource": "Area51ALX",
+   "aliases": [
+    "Area-51 ALX"
+   ],
+   "note": "ALX 高配版，独立资源"
+  },
+  {
+   "id": "A51R2",
+   "name": "Alienware Area-51 R2",
+   "kind": "台式机",
+   "family": "Area-51",
+   "line": "Area-51",
+   "year": 2014,
+   "generations": [
+    "AWCC 4",
+    "AWCC 5"
+   ],
+   "resource": "Area51R2",
+   "aliases": [
+    "Area-51 R2"
+   ],
+   "note": "三角形塔式；AWCC 4.8 支持"
+  },
+  {
+   "id": "A51R3",
+   "name": "Alienware Area-51 R3",
+   "kind": "台式机",
+   "family": "Area-51",
+   "line": "Area-51",
+   "year": 2017,
+   "generations": [
+    "AWCC 5"
+   ],
+   "resource": "Area51R3",
+   "aliases": [
+    "Area-51 R3"
+   ],
+   "note": "独立 Area51R3 资源"
+  },
+  {
+   "id": "A51R4",
+   "name": "Alienware Area-51 R4",
+   "kind": "台式机",
+   "family": "Area-51",
+   "line": "Area-51",
+   "year": 2018,
+   "generations": [
+    "AWCC 5"
+   ],
+   "resource": "Area51R4",
+   "aliases": [
+    "Area 51 R4",
+    "Area-51 R4"
+   ],
+   "note": "独立 Area51R4 资源；社区表 10 灯区"
+  },
+  {
+   "id": "A51R5",
+   "name": "Alienware Area-51 R5",
+   "kind": "台式机",
+   "family": "Area-51",
+   "line": "Area-51",
+   "year": 2019,
+   "generations": [
+    "AWCC 5"
+   ],
+   "resource": null,
+   "aliases": [
+    "Area-51 R5"
+   ],
+   "note": "AWCC 5.x 支持矩阵在册；独立资源未见，灯表待补"
+  },
+  {
+   "id": "A51TR3",
+   "name": "Alienware Area-51 Threadripper Edition R3",
+   "kind": "台式机",
+   "family": "Area-51",
+   "line": "Area-51",
+   "year": 2017,
+   "generations": [
+    "AWCC 5"
+   ],
+   "resource": null,
+   "aliases": [
+    "Area-51 Threadripper Edition R3"
+   ],
+   "note": "线程撕裂者版；AWCC 5.x 支持"
+  },
+  {
+   "id": "A51TR6",
+   "name": "Alienware Area-51 Threadripper Edition R6",
+   "kind": "台式机",
+   "family": "Area-51",
+   "line": "Area-51",
+   "year": 2019,
+   "generations": [
+    "AWCC 5"
+   ],
+   "resource": null,
+   "aliases": [
+    "Area-51 Threadripper Edition R6"
+   ],
+   "note": "线程撕裂者版；AWCC 5.x 支持"
+  },
+  {
+   "id": "A51TR7",
+   "name": "Alienware Area-51 Threadripper Edition R7",
+   "kind": "台式机",
+   "family": "Area-51",
+   "line": "Area-51",
+   "year": 2020,
+   "generations": [
+    "AWCC 5"
+   ],
+   "resource": null,
+   "aliases": [
+    "Area-51 Threadripper Edition R7"
+   ],
+   "note": "线程撕裂者版；AWCC 5.x 支持"
+  },
+  {
+   "id": "AAT2250",
+   "name": "Alienware Area-51 AAT2250",
+   "kind": "台式机",
+   "family": "Area-51",
+   "line": "Area-51",
+   "year": 2024,
+   "generations": [
+    "AWCC 6"
+   ],
+   "resource": null,
+   "aliases": [
+    "Alienware Area-51 AAT2250",
+    "Alienware Area-51 AAT2250 · Area51Chassis Area-51 Chassis"
+   ],
+   "note": "6.x 整机码 0x0812；社区表 99 灯区"
+  },
+  {
+   "id": "AAT2265",
+   "name": "Alienware Area-51 AAT2265",
+   "kind": "台式机",
+   "family": "Area-51",
+   "line": "Area-51",
+   "year": 2024,
+   "generations": [
+    "AWCC 6"
+   ],
+   "resource": null,
+   "aliases": [
+    "Alienware Area-51 AAT2265",
+    "Alienware Area-51 AAT2265 · Area51Chassis Area-51 Chassis"
+   ],
+   "note": "AMD 版，6.x 整机码 0x0812AMD"
+  },
+  {
+   "id": "DAAT6270",
+   "name": "Alienware Area-51 DAAT6270",
+   "kind": "台式机",
+   "family": "Area-51",
+   "line": "Area-51",
+   "year": 2025,
+   "generations": [
+    "AWCC 6.12"
+   ],
+   "resource": null,
+   "aliases": [
+    "Alienware Area-51 DAAT6270"
+   ],
+   "note": "6.x 整机码 0x0813；社区表 154 灯区"
+  },
+  {
+   "id": "AUR",
+   "name": "Alienware Aurora",
+   "kind": "台式机",
+   "family": "Aurora",
+   "line": "Aurora",
+   "year": 2009,
+   "generations": [
+    "AWCC 4",
+    "AWCC 5"
+   ],
+   "resource": "Aurora",
+   "aliases": [
+    "Aurora"
+   ],
+   "note": "第一代 Aurora，独立 Aurora 资源"
+  },
+  {
+   "id": "AURALX",
+   "name": "Alienware Aurora ALX",
+   "kind": "台式机",
+   "family": "Aurora",
+   "line": "Aurora",
+   "year": 2009,
+   "generations": [
+    "AWCC 4",
+    "AWCC 5"
+   ],
+   "resource": "AuroraALX",
+   "aliases": [
+    "Aurora ALX"
+   ],
+   "note": "ALX 高配版；AWCC 5.x 矩阵仍列"
+  },
+  {
+   "id": "AURR4",
+   "name": "Alienware Aurora R4",
+   "kind": "台式机",
+   "family": "Aurora",
+   "line": "Aurora",
+   "year": 2013,
+   "generations": [
+    "AWCC 4",
+    "AWCC 5"
+   ],
+   "resource": "Aurora",
+   "aliases": [
+    "Aurora R4"
+   ],
+   "note": "资源表无 R4 独立条目，按 Aurora 同族映射"
+  },
+  {
+   "id": "AURR5",
+   "name": "Alienware Aurora R5",
+   "kind": "台式机",
+   "family": "Aurora",
+   "line": "Aurora",
+   "year": 2016,
+   "generations": [
+    "AWCC 5"
+   ],
+   "resource": "AuroraR5",
+   "aliases": [
+    "Aurora R5"
+   ],
+   "note": "独立 AuroraR5 资源"
+  },
+  {
+   "id": "AURR6",
+   "name": "Alienware Aurora R6",
+   "kind": "台式机",
+   "family": "Aurora",
+   "line": "Aurora",
+   "year": 2017,
+   "generations": [
+    "AWCC 5"
+   ],
+   "resource": "AuroraR6",
+   "aliases": [
+    "Aurora R6"
+   ],
+   "note": "独立 AuroraR6 资源"
+  },
+  {
+   "id": "AURR7",
+   "name": "Alienware Aurora R7",
+   "kind": "台式机",
+   "family": "Aurora",
+   "line": "Aurora",
+   "year": 2018,
+   "generations": [
+    "AWCC 5"
+   ],
+   "resource": "AuroraR7",
+   "aliases": [
+    "Aurora R7"
+   ],
+   "note": "独立 AuroraR7 资源"
+  },
+  {
+   "id": "AURR8",
+   "name": "Alienware Aurora R8",
+   "kind": "台式机",
+   "family": "Aurora",
+   "line": "Aurora",
+   "year": 2019,
+   "generations": [
+    "AWCC 5"
+   ],
+   "resource": null,
+   "aliases": [
+    "Aurora R8"
+   ],
+   "note": "AWCC 5.x 支持；独立资源未见，灯表待补"
+  },
+  {
+   "id": "AURR9",
+   "name": "Alienware Aurora R9",
+   "kind": "台式机",
+   "family": "Aurora",
+   "line": "Aurora",
+   "year": 2019,
+   "generations": [
+    "AWCC 5"
+   ],
+   "resource": null,
+   "aliases": [
+    "Aurora R9"
+   ],
+   "note": "AWCC 5.x 支持；灯表待补"
+  },
+  {
+   "id": "AURR10",
+   "name": "Alienware Aurora Ryzen Edition R10",
+   "kind": "台式机",
+   "family": "Aurora",
+   "line": "Aurora",
+   "year": 2019,
+   "generations": [
+    "AWCC 5"
+   ],
+   "resource": null,
+   "aliases": [
+    "Aurora Ryzen Edition R10",
+    "Alienware Aurora Ryzen Edition"
+   ],
+   "note": "AMD 版；AWCC 5.x 支持"
+  },
+  {
+   "id": "AURR11",
+   "name": "Alienware Aurora R11",
+   "kind": "台式机",
+   "family": "Aurora",
+   "line": "Aurora",
+   "year": 2020,
+   "generations": [
+    "AWCC 5"
+   ],
+   "resource": null,
+   "aliases": [
+    "Aurora R11"
+   ],
+   "note": "AWCC 5.x 支持；灯表待补"
+  },
+  {
+   "id": "AURR12",
+   "name": "Alienware Aurora R12",
+   "kind": "台式机",
+   "family": "Aurora",
+   "line": "Aurora",
+   "year": 2021,
+   "generations": [
+    "AWCC 5",
+    "AWCC 6"
+   ],
+   "resource": null,
+   "aliases": [
+    "Alienware Aurora R12"
+   ],
+   "note": "6.x 整机码 0x080C；社区表仅 2 灯区"
+  },
+  {
+   "id": "AURR13",
+   "name": "Alienware Aurora R13",
+   "kind": "台式机",
+   "family": "Aurora",
+   "line": "Aurora",
+   "year": 2022,
+   "generations": [
+    "AWCC 5",
+    "AWCC 6"
+   ],
+   "resource": null,
+   "aliases": [
+    "Alienware Aurora R13 · 550",
+    "Alienware Aurora R13 · 551",
+    "Alienware Aurora R13"
+   ],
+   "note": "6.x 整机码 0x080E；550/551 两个 PID 变体"
+  },
+  {
+   "id": "AURR14",
+   "name": "Alienware Aurora Ryzen Edition R14",
+   "kind": "台式机",
+   "family": "Aurora",
+   "line": "Aurora",
+   "year": 2023,
+   "generations": [
+    "AWCC 5",
+    "AWCC 6"
+   ],
+   "resource": null,
+   "aliases": [
+    "Alienware Aurora Ryzen Edition R14"
+   ],
+   "note": "6.x 整机码 0x080F"
+  },
+  {
+   "id": "AURR15",
+   "name": "Alienware Aurora R15",
+   "kind": "台式机",
+   "family": "Aurora",
+   "line": "Aurora",
+   "year": 2023,
+   "generations": [
+    "AWCC 5",
+    "AWCC 6"
+   ],
+   "resource": null,
+   "aliases": [
+    "Alienware Aurora R15"
+   ],
+   "note": "6.x 整机码 0x0BBF"
+  },
+  {
+   "id": "AURR15A",
+   "name": "Alienware Aurora R15 AMD",
+   "kind": "台式机",
+   "family": "Aurora",
+   "line": "Aurora",
+   "year": 2023,
+   "generations": [
+    "AWCC 6"
+   ],
+   "resource": null,
+   "aliases": [
+    "Alienware Aurora R15 AMD"
+   ],
+   "note": "6.x 整机码 0x0BD9"
+  },
+  {
+   "id": "AURR16",
+   "name": "Alienware Aurora R16",
+   "kind": "台式机",
+   "family": "Aurora",
+   "line": "Aurora",
+   "year": 2024,
+   "generations": [
+    "AWCC 6"
+   ],
+   "resource": null,
+   "aliases": [
+    "Aurora R16",
+    "Alienware Aurora R16"
+   ],
+   "note": "6.x 整机码 0x0810；社区表 83 / 63 灯区两条"
+  },
+  {
+   "id": "ACT1250",
+   "name": "Alienware Aurora ACT1250",
+   "kind": "台式机",
+   "family": "Aurora",
+   "line": "Aurora",
+   "year": 2025,
+   "generations": [
+    "AWCC 6.12"
+   ],
+   "resource": null,
+   "aliases": [
+    "Alienware Aurora ACT1250"
+   ],
+   "note": "6.x 整机码 0x0811；可选 240 冷排"
+  },
+  {
+   "id": "DAT4275",
+   "name": "Alienware Aurora DAT4275",
+   "kind": "台式机",
+   "family": "Aurora",
+   "line": "Aurora",
+   "year": 2025,
+   "generations": [
+    "AWCC 6.12"
+   ],
+   "resource": null,
+   "aliases": [
+    "Alienware Aurora DAT4275"
+   ],
+   "note": "6.x 整机码 0x0814AMD"
+  },
+  {
+   "id": "X51",
+   "name": "Alienware X51",
+   "kind": "台式机",
+   "family": "X51",
+   "line": "X51",
+   "year": 2012,
+   "generations": [
+    "AWCC 4",
+    "AWCC 5"
+   ],
+   "resource": "X51R3",
+   "aliases": [
+    "Alienware X51",
+    "X51 R1"
+   ],
+   "note": "小体积塔式；R1/R2 无独立资源，按 X51R3 同族映射"
+  },
+  {
+   "id": "X51R2",
+   "name": "Alienware X51 R2",
+   "kind": "台式机",
+   "family": "X51",
+   "line": "X51",
+   "year": 2014,
+   "generations": [
+    "AWCC 4",
+    "AWCC 5"
+   ],
+   "resource": "X51R3",
+   "aliases": [
+    "X51 R2"
+   ],
+   "note": "按 X51R3 同族映射"
+  },
+  {
+   "id": "X51R3",
+   "name": "Alienware X51 R3",
+   "kind": "台式机",
+   "family": "X51",
+   "line": "X51",
+   "year": 2015,
+   "generations": [
+    "AWCC 4",
+    "AWCC 5"
+   ],
+   "resource": "X51R3",
+   "aliases": [
+    "X51 R3"
+   ],
+   "note": "独立 X51R3 资源"
+  },
+  {
+   "id": "ALPHA",
+   "name": "Alienware Alpha R1",
+   "kind": "台式机",
+   "family": "Alpha",
+   "line": "Alpha",
+   "year": 2014,
+   "generations": [
+    "AWCC 4",
+    "AWCC 5"
+   ],
+   "resource": "ASM100",
+   "aliases": [
+    "Alienware Alpha",
+    "Alpha R1"
+   ],
+   "note": "主机代号疑为 ASM100，待实物核对"
+  },
+  {
+   "id": "ALPHA2",
+   "name": "Alienware Alpha R2",
+   "kind": "台式机",
+   "family": "Alpha",
+   "line": "Alpha",
+   "year": 2016,
+   "generations": [
+    "AWCC 4",
+    "AWCC 5"
+   ],
+   "resource": "ASM200",
+   "aliases": [
+    "Alienware Alpha R2",
+    "Alpha R2"
+   ],
+   "note": "主机代号疑为 ASM200/ASM201，待实物核对"
+  },
+  {
+   "id": "AMP",
+   "name": "Alienware Graphics Amplifier",
+   "kind": "配件",
+   "family": "Graphics Amplifier",
+   "line": "配件",
+   "year": 2014,
+   "generations": [
+    "AWCC 4",
+    "AWCC 5"
+   ],
+   "resource": "GraphicsAmplifier",
+   "aliases": [
+    "Graphics Amplifier"
+   ],
+   "note": "外置显卡坞，独立资源"
+  },
+  {
+   "id": "ANDROMEDA",
+   "name": "Andromeda（资源代号）",
+   "kind": "台式机",
+   "family": "未归类代号",
+   "line": "资源代号",
+   "year": 0,
+   "generations": [
+    "AWCC 4",
+    "AWCC 5"
+   ],
+   "resource": "Andromeda",
+   "aliases": [
+    "Andromeda"
+   ],
+   "note": "官方资源代号，未证实对应哪款整机"
+  },
+  {
+   "id": "MERCILESS",
+   "name": "Merciless（资源代号）",
+   "kind": "台式机",
+   "family": "未归类代号",
+   "line": "资源代号",
+   "year": 0,
+   "generations": [
+    "AWCC 4",
+    "AWCC 5"
+   ],
+   "resource": "Merciless",
+   "aliases": [
+    "Merciless"
+   ],
+   "note": "官方资源代号，未证实对应哪款整机"
+  },
+  {
+   "id": "TANARIS",
+   "name": "Tanaris（资源代号）",
+   "kind": "台式机",
+   "family": "未归类代号",
+   "line": "资源代号",
+   "year": 0,
+   "generations": [
+    "AWCC 4",
+    "AWCC 5"
+   ],
+   "resource": "Tanaris",
+   "aliases": [
+    "Tanaris"
+   ],
+   "note": "官方资源代号，未证实对应哪款整机"
+  },
+  {
+   "id": "ASM201",
+   "name": "ASM201（资源代号）",
+   "kind": "台式机",
+   "family": "未归类代号",
+   "line": "资源代号",
+   "year": 0,
+   "generations": [
+    "AWCC 4",
+    "AWCC 5"
+   ],
+   "resource": "ASM201",
+   "aliases": [
+    "ASM201"
+   ],
+   "note": "官方资源代号，疑似 Alpha 衍生配置"
+  },
+  {
+   "id": "G3-3500",
+   "name": "Dell G3 15 3500",
+   "kind": "笔记本",
+   "family": "Dell G3",
+   "line": "Dell G 系列",
+   "year": 2019,
+   "generations": [
+    "AWCC 5"
+   ],
+   "resource": null,
+   "aliases": [
+    "Dell G3 15 3500"
+   ],
+   "note": "AWCC 5.x 支持；灯表待补"
+  },
+  {
+   "id": "G3-3590",
+   "name": "Dell G3 15 3590",
+   "kind": "笔记本",
+   "family": "Dell G3",
+   "line": "Dell G 系列",
+   "year": 2019,
+   "generations": [
+    "AWCC 5"
+   ],
+   "resource": null,
+   "aliases": [
+    "Dell G3 15 3590"
+   ],
+   "note": "AWCC 5.x 支持；灯表待补"
+  },
+  {
+   "id": "G5-5500",
+   "name": "Dell G5 15 5500",
+   "kind": "笔记本",
+   "family": "Dell G5",
+   "line": "Dell G 系列",
+   "year": 2019,
+   "generations": [
+    "AWCC 5"
+   ],
+   "resource": null,
+   "aliases": [
+    "Dell G5 5500"
+   ],
+   "note": "社区表 17 灯区 / 16 逐键"
+  },
+  {
+   "id": "G5-5505",
+   "name": "Dell G5 SE 5505",
+   "kind": "笔记本",
+   "family": "Dell G5",
+   "line": "Dell G 系列",
+   "year": 2019,
+   "generations": [
+    "AWCC 5"
+   ],
+   "resource": null,
+   "aliases": [
+    "Dell G5 SE 5505"
+   ],
+   "note": "AMD 特别版；灯表待补"
+  },
+  {
+   "id": "G5-5590",
+   "name": "Dell G5 15 5590",
+   "kind": "笔记本",
+   "family": "Dell G5",
+   "line": "Dell G 系列",
+   "year": 2018,
+   "generations": [
+    "AWCC 5"
+   ],
+   "resource": null,
+   "aliases": [
+    "Dell G5 15 5590"
+   ],
+   "note": "AWCC 5.x 支持；灯表待补"
+  },
+  {
+   "id": "G5-5510",
+   "name": "Dell G5 15 5510",
+   "kind": "笔记本",
+   "family": "Dell G5",
+   "line": "Dell G 系列",
+   "year": 2021,
+   "generations": [
+    "AWCC 5",
+    "AWCC 6"
+   ],
+   "resource": null,
+   "aliases": [
+    "Dell G15 5510 Standard KB"
+   ],
+   "note": "6.x 支持；社区表有键盘条目"
+  },
+  {
+   "id": "G5-5511",
+   "name": "Dell G5 15 5511",
+   "kind": "笔记本",
+   "family": "Dell G5",
+   "line": "Dell G 系列",
+   "year": 2021,
+   "generations": [
+    "AWCC 5",
+    "AWCC 6"
+   ],
+   "resource": null,
+   "aliases": [
+    "Dell G15 5511"
+   ],
+   "note": "6.x 整机码 0x0E03"
+  },
+  {
+   "id": "G5-5515",
+   "name": "Dell G5 15 5515 Ryzen Edition",
+   "kind": "笔记本",
+   "family": "Dell G5",
+   "line": "Dell G 系列",
+   "year": 2021,
+   "generations": [
+    "AWCC 5",
+    "AWCC 6"
+   ],
+   "resource": null,
+   "aliases": [
+    "Dell G5 5515",
+    "Dell G15 AMD Edition 5515 Standard KB"
+   ],
+   "note": "6.x 支持；社区表 4 灯区"
+  },
+  {
+   "id": "G5-5520",
+   "name": "Dell G15 5520",
+   "kind": "笔记本",
+   "family": "Dell G5",
+   "line": "Dell G 系列",
+   "year": 2022,
+   "generations": [
+    "AWCC 5",
+    "AWCC 6"
+   ],
+   "resource": null,
+   "aliases": [
+    "Dell G15 5520"
+   ],
+   "note": "6.x 支持；社区表有键盘条目"
+  },
+  {
+   "id": "G5-5521",
+   "name": "Dell G15 Special Edition 5521",
+   "kind": "笔记本",
+   "family": "Dell G5",
+   "line": "Dell G 系列",
+   "year": 2022,
+   "generations": [
+    "AWCC 5",
+    "AWCC 6"
+   ],
+   "resource": null,
+   "aliases": [
+    "Dell G15 Special Edition 5521"
+   ],
+   "note": "6.x 整机码 0x0E08"
+  },
+  {
+   "id": "G5-5525",
+   "name": "Dell G15 5525",
+   "kind": "笔记本",
+   "family": "Dell G5",
+   "line": "Dell G 系列",
+   "year": 2023,
+   "generations": [
+    "AWCC 6"
+   ],
+   "resource": null,
+   "aliases": [
+    "Dell G15 5525"
+   ],
+   "note": "6.x 支持；社区表有键盘条目"
+  },
+  {
+   "id": "G5-5530",
+   "name": "Dell G15 5530",
+   "kind": "笔记本",
+   "family": "Dell G5",
+   "line": "Dell G 系列",
+   "year": 2023,
+   "generations": [
+    "AWCC 6"
+   ],
+   "resource": null,
+   "aliases": [
+    "Dell G15 5530"
+   ],
+   "note": "6.x 支持；灯表待补"
+  },
+  {
+   "id": "G7-7500",
+   "name": "Dell G7 15 7500",
+   "kind": "笔记本",
+   "family": "Dell G7",
+   "line": "Dell G 系列",
+   "year": 2020,
+   "generations": [
+    "AWCC 5"
+   ],
+   "resource": null,
+   "aliases": [
+    "Dell G7 15 7500"
+   ],
+   "note": "AWCC 5.x 支持；灯表待补"
+  },
+  {
+   "id": "G7-7590",
+   "name": "Dell G7 15 7590",
+   "kind": "笔记本",
+   "family": "Dell G7",
+   "line": "Dell G 系列",
+   "year": 2019,
+   "generations": [
+    "AWCC 5"
+   ],
+   "resource": null,
+   "aliases": [
+    "Dell G7 7590"
+   ],
+   "note": "社区表 5 灯区 / 160 逐键"
+  },
+  {
+   "id": "G7-7700",
+   "name": "Dell G7 17 7700",
+   "kind": "笔记本",
+   "family": "Dell G7",
+   "line": "Dell G 系列",
+   "year": 2020,
+   "generations": [
+    "AWCC 5"
+   ],
+   "resource": null,
+   "aliases": [
+    "Dell G7 17 7700"
+   ],
+   "note": "AWCC 5.x 支持；灯表待补"
+  },
+  {
+   "id": "G7-7790",
+   "name": "Dell G7 17 7790",
+   "kind": "笔记本",
+   "family": "Dell G7",
+   "line": "Dell G 系列",
+   "year": 2019,
+   "generations": [
+    "AWCC 5"
+   ],
+   "resource": null,
+   "aliases": [
+    "Dell G7 17 7790"
+   ],
+   "note": "AWCC 5.x 支持；灯表待补"
+  },
+  {
+   "id": "G16-7620",
+   "name": "Dell G16 7620",
+   "kind": "笔记本",
+   "family": "Dell G16",
+   "line": "Dell G 系列",
+   "year": 2022,
+   "generations": [
+    "AWCC 5",
+    "AWCC 6"
+   ],
+   "resource": null,
+   "aliases": [
+    "Dell G16 7620 Advanced KB",
+    "Dell G16 Standard KB"
+   ],
+   "note": "6.x 支持；社区表有键盘条目"
+  },
+  {
+   "id": "G16-7630",
+   "name": "Dell G16 7630",
+   "kind": "笔记本",
+   "family": "Dell G16",
+   "line": "Dell G 系列",
+   "year": 2023,
+   "generations": [
+    "AWCC 6"
+   ],
+   "resource": null,
+   "aliases": [
+    "DELL-G16 7630"
+   ],
+   "note": "6.x 支持；社区表 89 灯区"
+  },
+  {
+   "id": "G5D-5000",
+   "name": "Dell G5 Desktop 5000",
+   "kind": "台式机",
+   "family": "Dell G5 台机",
+   "line": "Dell G 系列",
+   "year": 2020,
+   "generations": [
+    "AWCC 5"
+   ],
+   "resource": null,
+   "aliases": [
+    "Dell G5 5000"
+   ],
+   "note": "G5 台式；AWCC 5.x 支持，灯表待补"
+  },
+  {
+   "id": "G5D-5090",
+   "name": "Dell G5 Desktop 5090",
+   "kind": "台式机",
+   "family": "Dell G5 台机",
+   "line": "Dell G 系列",
+   "year": 2019,
+   "generations": [
+    "AWCC 5"
+   ],
+   "resource": null,
+   "aliases": [
+    "Dell G5 5090"
+   ],
+   "note": "G5 台式；AWCC 5.x 支持，灯表待补"
+  }
+ ]
+}
