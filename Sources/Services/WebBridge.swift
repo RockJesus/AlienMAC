@@ -310,6 +310,7 @@ final class WebBridge: ObservableObject {
                 case "release": KVMService.shared.simulateRelease()
                 case "arm": KVMService.shared.armEdge()
                 case "key": KVMService.shared.simulateKey(code: code, down: down, flags: flags, text: text)
+                case "type": KVMService.shared.simulateType(text ?? "")
                 case "btn": KVMService.shared.simulateButton(btn: btn, down: down)
                 default: break
                 }

@@ -91,6 +91,7 @@ final class KVMService: ObservableObject {
     private var inOvershoot = 0.0
     private var overCount = 0
     private var recvWatchdog: Timer?
+    private var idleStrikes = 0
     private var lastReplyConn: NWConnection?
 
     // 接收端看门狗：对端 3s 没有任何位移就退回本机。
@@ -99,7 +100,16 @@ final class KVMService: ObservableObject {
         recvWatchdog?.invalidate()
         let t = Timer.scheduledTimer(withTimeInterval: 3.0, repeats: false) { [weak self] _ in
             guard let self, self.receiving else { return }
-            self.dbg("recv timeout")
+            // 只是「对端这几秒没动」不等于对端死了：TCP 还在就把这段时间算作空闲，最多等 60s（20 轮）。
+            // 早先一超时直接 finishReceiving，脚本连发几次、中间停顿一下整场就断。
+            let peerAlive = (self.lastReplyConn?.state == .ready)
+            if peerAlive, self.idleStrikes < 20 {
+                self.idleStrikes += 1
+                self.dbg("recv idle #\(self.idleStrikes)（连接仍在，继续等）")
+                self.bumpRecvWatchdog()
+                return
+            }
+            self.dbg("recv timeout 空闲\(self.idleStrikes)轮")
             self.finishReceiving()
         }
         recvWatchdog = t
@@ -496,9 +506,11 @@ final class KVMService: ObservableObject {
     }
 
     func simulateCapture() {
-        guard enabled, peerHost != nil, !capturing, !receiving else { return }
+        guard enabled, let host = peerHost, !capturing else { return }
+        // 脚本连跑时上一场可能还停在「接收」态，先收尾再开始，否则 capture 被 guard 吃掉
+        if receiving { finishReceiving() }
         edgeArmed = true
-        beginCapture(peerHost!)
+        beginCapture(host)
     }
 
     func armEdge() { edgeArmed = true }
@@ -521,6 +533,13 @@ final class KVMService: ObservableObject {
         var obj: [String: Any] = ["t": "k", "down": down, "code": code, "flags": flags]
         if let text, !text.isEmpty { obj["text"] = text }
         send(obj)
+    }
+
+    /// 测试钩子：一次请求打一整串字（内部仍是 down + up 两条 key 事件）
+    func simulateType(_ text: String) {
+        guard capturing, !text.isEmpty else { return }
+        send(["t": "k", "down": true, "code": 0, "flags": 0, "text": text])
+        send(["t": "k", "down": false, "code": 0, "flags": 0])
     }
 
     /// 测试钩子：把一次鼠标按下/抬起走真实路径发出去（0=左键 1=右键）
@@ -569,6 +588,8 @@ final class KVMService: ObservableObject {
         connectOutbound(to: host)
         startCaptureWatchdog()
         startEnterWatchdog()
+        // 接管开始时把本机此刻的修饰键状态同步给对端，别带着「上次按住的 Cmd」过去
+        send(["t": "f", "flags": Int(CGEventSource.flagsState(.combinedSessionState).rawValue)])
         let screen = NSScreen.main?.frame ?? .zero
         // 交接位置按边缘比例给，对端据此把指针放到同一相对高度，屏幕尺寸不同也不会跳
         var norm = 0.5
@@ -615,6 +636,7 @@ final class KVMService: ObservableObject {
         }
         captureHost = nil
         pendingEnterAt = 0
+        sendFlagsToPeer()
         suppressUntil = Date().timeIntervalSince1970 + 1.2
         status = message
         // 把指针从边缘收回屏内，避免卡在边缘反复触发
@@ -645,8 +667,14 @@ final class KVMService: ObservableObject {
             }
         }
         captureHost = nil
+        sendFlagsToPeer()
         suppressUntil = Date().timeIntervalSince1970 + 1.2
         status = axTrusted ? "已就绪" : "未授权"
+    }
+
+    /// 交还控制权时把对端修饰键清干净，避免它那边「Cmd 一直按着」
+    private func sendFlagsToPeer() {
+        send(["t": "f", "flags": 0])
     }
 
     // 抓取期间盯住「对端还在不在」：对端掉线就立刻交还控制权并把指针收回屏幕内，
@@ -703,6 +731,7 @@ final class KVMService: ObservableObject {
             overCount = 0
             inSid = incomingSid
             receiving = true
+            idleStrikes = 0
             edgeArmed = false
             enteredAt = Date().timeIntervalSince1970
             let screen = NSScreen.main?.frame ?? .zero
@@ -759,6 +788,7 @@ final class KVMService: ObservableObject {
             status = axTrusted ? "已就绪" : "未授权"
         case "m":
             guard receiving else { return }
+            idleStrikes = 0
             let dx = (obj["dx"] as? Double ?? 0) * recvScale.width
             let dy = (obj["dy"] as? Double ?? 0) * recvScale.height
             let screen = NSScreen.main?.frame ?? .zero
@@ -799,8 +829,8 @@ final class KVMService: ObservableObject {
             dbg("← k code=\(obj["code"] ?? 0) down=\(obj["down"] ?? false) text=\(obj["text"] ?? "")")
             postKey(obj)
         case "f":
-            // 修饰键状态：跟随后续按键的 flags 一起用，这里不单独注入
-            break
+            // 修饰键状态：会话开始对齐一次、结束清一次，避免跨机出现「粘键」
+            postFlags(UInt64(obj["flags"] as? Int ?? 0))
         default:
             break
         }
@@ -808,6 +838,8 @@ final class KVMService: ObservableObject {
 
     private func finishReceiving() {
         receiving = false
+        idleStrikes = 0
+        postFlags(0)
         edgeArmed = true
         stopRecvWatchdog()
         if let screen = NSScreen.main?.frame {
@@ -837,6 +869,15 @@ final class KVMService: ObservableObject {
         let e = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: p, mouseButton: button)
         e?.setIntegerValueField(.eventSourceUserData, value: magic)
         e?.post(tap: .cghidEventTap)
+    }
+
+    private func postFlags(_ raw: UInt64) {
+        // 合成一次 flagsChanged，让系统把本机的修饰键状态对齐到对端给的 flags
+        guard let e = CGEvent(keyboardEventSource: nil, virtualKey: 0x38, keyDown: false) else { return }
+        e.type = .flagsChanged
+        e.flags = CGEventFlags(rawValue: raw)
+        e.setIntegerValueField(.eventSourceUserData, value: magic)
+        e.post(tap: .cghidEventTap)
     }
 
     private func postKey(_ obj: [String: Any]) {
