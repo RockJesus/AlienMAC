@@ -1030,7 +1030,7 @@ struct PeripheralPanel: View {
                     .disabled(viewModel.macroBindings[bindSlot]?.action == MacroAction.none)
                 }
                 if viewModel.macroBindings[bindSlot]?.action == MacroAction.none {
-                    Text("这个槽位还没配动作，先去 TactX 给它选动作，再回来绑定。")
+                    Text("这个槽位还没配动作，先去左侧「按键」页给它选动作，再回来绑定。")
                         .font(.system(size: 11 * AppTheme.fontScale))
                         .foregroundColor(Color.orange.opacity(0.8))
                 }
@@ -1082,7 +1082,7 @@ struct PeripheralPanel: View {
             }
             .toggleStyle(.switch)
 
-            Text("默认开启，监听 Dell/Alienware 外设的按键报文（不独占设备，键鼠照常可用）。按一下宏键就能看到它的 usage page / usage，下面直接选槽位绑定，绑定后按该键即执行 TactX 里配好的动作。")
+            Text("默认开启，监听 Dell/Alienware 外设的按键报文（不独占设备，键鼠照常可用）。按一下宏键就能看到它的 usage page / usage，下面直接选槽位绑定，绑定后按该键即执行「按键」页里配好的动作。")
                 .font(.system(size: 11.5 * AppTheme.fontScale))
                 .foregroundColor(Color.secondary.opacity(0.65))
                 .fixedSize(horizontal: false, vertical: true)

@@ -2,7 +2,8 @@
 //  AlienModule.swift
 //  AlienMAC
 //
-//  AWCC 四模块外壳：AlienFX / AlienFusion / TactX / AlienAdrenaline
+//  模块标签：AlienFX / AlienFusion / AlienAdrenaline
+//  （TactX 宏键已并入左侧「按键」页，不再单独占一个 tab）
 //
 
 import SwiftUI
@@ -10,7 +11,6 @@ import SwiftUI
 enum AlienModule: String, CaseIterable, Identifiable {
     case fx
     case fusion
-    case tactx
     case adrenaline
 
     var id: String { rawValue }
@@ -20,7 +20,6 @@ enum AlienModule: String, CaseIterable, Identifiable {
         switch self {
         case .fx:         return "AlienFX"
         case .fusion:     return "Fusion"
-        case .tactx:      return "TactX"
         case .adrenaline: return "Adrenaline"
         }
     }
@@ -29,7 +28,6 @@ enum AlienModule: String, CaseIterable, Identifiable {
         switch self {
         case .fx:         return "lightbulb.fill"
         case .fusion:     return "bolt.fill"
-        case .tactx:      return "keyboard"
         case .adrenaline: return "gamecontroller.fill"
         }
     }
@@ -39,7 +37,6 @@ enum AlienModule: String, CaseIterable, Identifiable {
         switch self {
         case .fx:         return "灯光"
         case .fusion:     return "电源"
-        case .tactx:      return "宏键"
         case .adrenaline: return "游戏档案"
         }
     }

@@ -484,6 +484,7 @@ struct ContentView: View {
             panelStatusBar
         }
         .frame(width: 620)
+        .frame(maxHeight: .infinity, alignment: .top)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 22, style: .continuous)
@@ -815,8 +816,6 @@ struct ContentView: View {
                         panelContent.padding(18)
                     case .fusion:
                         FusionPanel()
-                    case .tactx:
-                        TactXPanel().environmentObject(viewModel)
                     case .adrenaline:
                         AdrenalinePanel(onManageTriggers: { showTriggers = true })
                             .environmentObject(viewModel)
@@ -1637,7 +1636,7 @@ struct ContentView: View {
     private var keyMapSheet: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("键盘按键映射")
+                Text("按键与宏键")
                     .font(.system(size: 17.5 * AppTheme.fontScale, weight: .semibold))
                 Spacer()
                 Text(viewModel.selectedKeys.isEmpty ? "未选按键" : "已选 \(viewModel.selectedKeys.count) 个按键")
@@ -1647,7 +1646,7 @@ struct ContentView: View {
                     .keyboardShortcut(.cancelAction)
             }
 
-            Text("点按键选中，再用左侧主颜色上色（选中即写为当前色）。17 R4 硬件只有 4 区背光，下发时取该区出现最多的颜色。")
+            Text("点按键选中，再用左侧主颜色上色（选中即写为当前色）。17 R4 硬件只有 4 区背光，下发时取该区出现最多的颜色。下半部分是这个键盘的宏键槽位（原 TactX）：定义 Δ1–Δ5 与顶部宏键做什么，改完即时保存。")
                 .font(.system(size: 13 * AppTheme.fontScale))
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1688,6 +1687,11 @@ struct ContentView: View {
                     }
 
                     keymapZoneLegend
+
+                    Divider().opacity(0.25)
+
+                    TactXPanel()
+                        .environmentObject(viewModel)
                 }
                 .padding(.vertical, 4)
             }

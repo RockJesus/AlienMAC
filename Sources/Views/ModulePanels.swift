@@ -90,10 +90,10 @@ struct TactXPanel: View {
     @EnvironmentObject var viewModel: LightingViewModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("TactX")
-                    .font(.system(size: 15.5 * AppTheme.fontScale, weight: .semibold))
+                Text("宏键槽位（TactX）")
+                    .font(.system(size: 13.5 * AppTheme.fontScale, weight: .semibold))
                 Spacer()
                 Text("\(boundCount) / \(viewModel.macroBindingList.count) 已绑定")
                     .font(.system(size: 12 * AppTheme.fontScale))
@@ -114,9 +114,7 @@ struct TactXPanel: View {
                 .foregroundColor(Color.secondary.opacity(0.55))
                 .fixedSize(horizontal: false, vertical: true)
 
-            Spacer(minLength: 0)
         }
-        .padding(18)
     }
 
     private var boundCount: Int {
