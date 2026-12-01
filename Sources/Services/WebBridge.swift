@@ -293,6 +293,25 @@ final class WebBridge: ObservableObject {
             DispatchQueue.main.async { KVMService.shared.requestAccessibility(); KVMService.shared.openAccessibilitySettings() }
             respond(conn, status: 200, type: "application/json; charset=utf-8", body: Data("{\"ok\":true}".utf8))
 
+        case ("POST", "/api/kvm/sim"):
+            let o = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:]
+            let action = o["action"] as? String ?? ""
+            let dx = o["dx"] as? Double ?? 0
+            let dy = o["dy"] as? Double ?? 0
+            DispatchQueue.main.async {
+                switch action {
+                case "capture": KVMService.shared.simulateCapture()
+                case "move": KVMService.shared.simulateMove(dx: dx, dy: dy)
+                case "release": KVMService.shared.simulateRelease()
+                case "arm": KVMService.shared.armEdge()
+                default: break
+                }
+            }
+            respond(conn, status: 200, type: "application/json; charset=utf-8", body: Data("{\"ok\":true}".utf8))
+
+        case ("GET", "/api/kvm/log"):
+            respond(conn, status: 200, type: "text/plain; charset=utf-8", body: Data(KVMService.shared.debugLog.utf8))
+
         case ("GET", "/api/kvm/status"):
             let js: [String: Any] = [
                 "enabled": KVMService.shared.enabled,
@@ -303,7 +322,18 @@ final class WebBridge: ObservableObject {
                 "clip": KVMService.shared.clipboardEnabled,
                 "last": KVMService.shared.lastClipSummary,
                 "latency": KVMService.shared.latencyMs,
-                "events": KVMService.shared.eventsSent
+                "events": KVMService.shared.eventsSent,
+                "peer": KVMService.shared.peerHost ?? "",
+                "inE": KVMService.shared.inEnter,
+                "inA": KVMService.shared.inAck,
+                "inL": KVMService.shared.inLeave,
+                "outE": KVMService.shared.outEnter,
+                "outL": KVMService.shared.outLeave,
+                "outA": KVMService.shared.outAck,
+                "armed": KVMService.shared.armed,
+                "status": KVMService.shared.status,
+                "cx": Double(KVMService.shared.cursorPoint.x),
+                "cy": Double(KVMService.shared.cursorPoint.y)
             ]
             let data = (try? JSONSerialization.data(withJSONObject: js)) ?? Data()
             respond(conn, status: 200, type: "application/json; charset=utf-8", body: data)

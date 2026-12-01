@@ -80,8 +80,39 @@ final class KVMService: ObservableObject {
     private var sendQueue: [Data] = []
     private var awaitingAck = false
     private var enterWatchdog: Timer?
-    private var sid: Int = 0          // 本机发起的抓取会话号
+    private var sid: Int = Int.random(in: 100_000...999_999)
+    private var captureSid = 0   // 本机这次「推出去」用的会话号，对端回 leave 时要认它   // 会话号随机起，避免两端都从 1 开始撞号
     private var inSid: Int = 0        // 正在接收的对端会话号
+    // 诊断（跨屏调不通时看这几项就知道卡在哪一步）
+    private(set) var lastIn = ""
+    private(set) var inEnter = 0, inAck = 0, inLeave = 0, outEnter = 0, outLeave = 0, outAck = 0
+    private var debugLines: [String] = []
+    private var captureRetry = 0
+    private var inOvershoot = 0.0
+    private var overCount = 0
+    private var recvWatchdog: Timer?
+    private var lastReplyConn: NWConnection?
+
+    // 接收端看门狗：对端 3s 没有任何位移就退回本机。
+    // 否则对端一挂掉，本机指针就永久停在边缘不动（用户说的「指针冻住」）
+    private func bumpRecvWatchdog() {
+        recvWatchdog?.invalidate()
+        let t = Timer.scheduledTimer(withTimeInterval: 3.0, repeats: false) { [weak self] _ in
+            guard let self, self.receiving else { return }
+            self.dbg("recv timeout")
+            self.finishReceiving()
+        }
+        recvWatchdog = t
+        RunLoop.main.add(t, forMode: .common)
+    }
+
+    private func stopRecvWatchdog() {
+        recvWatchdog?.invalidate(); recvWatchdog = nil
+    }
+
+    private func oppSide() -> ShareSide {
+        switch side { case .right: return .left; case .left: return .right; case .up: return .down; case .down: return .up }
+    }
 
     private init() {
         enabled = defaults.object(forKey: "kvm.enabled") as? Bool ?? true
@@ -178,10 +209,11 @@ final class KVMService: ObservableObject {
         conn.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, done, err in
             guard let self else { return }
             if let data, !data.isEmpty {
+                self.dbg("raw \(data.count)b in=\(isInbound)")
                 for line in String(decoding: data, as: UTF8.self).split(separator: "\n") {
                     guard let d = line.data(using: .utf8),
                           let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { continue }
-                    DispatchQueue.main.async { self.handleInbound(obj) }
+                    DispatchQueue.main.async { self.handleInbound(obj, reply: conn) }
                 }
             }
             if done || err != nil {
@@ -203,6 +235,11 @@ final class KVMService: ObservableObject {
         // 关键修复：只有「换了目标」或「上一次真失败」才重建连接。
         // 旧写法在连接还没 ready 时每来一个鼠标事件就 cancel 重建，
         // 结果是 events 疯涨、对端一条都收不到（用户看到的边缘闪烁就是这个）
+        if let old = outbound, outboundHost != host {
+            old.stateUpdateHandler = nil
+            old.cancel()
+            outbound = nil; outboundReady = false
+        }
         if outboundHost == host, let c = outbound {
             switch c.state {
             case .ready, .preparing, .waiting: return
@@ -218,13 +255,21 @@ final class KVMService: ObservableObject {
             case .ready:
                 self.outboundReady = true
                 self.flushSendQueue()
-                self.receiveLoop(conn, isInbound: false)
             case .failed, .cancelled:
-                if self.outbound === conn {
-                    self.outbound = nil; self.outboundHost = nil; self.outboundReady = false
-                }
+                // 只处理「当前这条」连接的失败：旧会话的连接被对端 cancel 掉时，
+                // 它的回调晚到一步会把刚开始的新会话直接 abort（表现为一进边缘就弹回、来回闪）
+                guard self.outbound === conn else { return }
+                self.outbound = nil; self.outboundHost = nil; self.outboundReady = false
                 DispatchQueue.main.async {
-                    if self.capturing { self.abortCapture("对端连接失败，已退出跨屏") }
+                    if self.capturing {
+                        self.captureRetry += 1
+                        if self.captureRetry <= 1, let host = self.captureHost {
+                            self.dbg("retry connect #\(self.captureRetry)")
+                            self.connectOutbound(to: host)
+                        } else {
+                            self.abortCapture("对端连接失败，已退出跨屏")
+                        }
+                    }
                 }
             default:
                 break
@@ -233,6 +278,9 @@ final class KVMService: ObservableObject {
         conn.start(queue: queue)
         outbound = conn
         outboundHost = host
+        // 立刻挂读循环：连接长期停在 preparing 时数据照样送到，但没人读，
+        // ack/leave 就永远收不到（表现为「正在连接对端…」卡死、指针回不来）
+        receiveLoop(conn, isInbound: false)
     }
 
     private func flushSendQueue() {
@@ -250,6 +298,8 @@ final class KVMService: ObservableObject {
         } else {
             sendQueue.append(data)
             if sendQueue.count > 600 { sendQueue.removeFirst(sendQueue.count - 600) }
+            // .ready 与 append 之间有竞态：enter 可能排在 flush 之后，永远卡在队列里发不出去
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { [weak self] in self?.flushSendQueue() }
         }
     }
 
@@ -257,6 +307,11 @@ final class KVMService: ObservableObject {
         // 抓取期间固定发到当初接管的那台，别因为对端列表刷新中途换了目标
         let target = capturing ? (captureHost ?? peerHost) : peerHost
         guard let target else { return }
+        switch obj["t"] as? String {
+        case "enter": outEnter += 1; dbg("→ enter sid=\(sid) to=\(target)")
+        case "leave": outLeave += 1; dbg("→ leave sid=\(obj["sid"] ?? 0)")
+        default: break
+        }
         guard let data = (try? JSONSerialization.data(withJSONObject: obj)).map({ $0 + Data("\n".utf8) }) else { return }
         rawSend(data, to: target)
     }
@@ -291,8 +346,21 @@ final class KVMService: ObservableObject {
     // 回 ack / leave 必须走「对端连进来的那条连接」。
     // 旧写法用 send() 另开一条出站连接，会把对端的 inbound 顶掉（listener 收到新连接就 cancel 旧的），
     // 于是 receiving 被瞬间清成 false，跨屏当场断掉。
-    private func sendOnInbound(_ obj: [String: Any]) {
-        guard let conn = inbound,
+    private func dbg(_ s: String) {
+        let line = "\(Int(Date().timeIntervalSince1970 * 1000)) \(s)"
+        debugLines.append(line)
+        if debugLines.count > 120 { debugLines.removeFirst(debugLines.count - 120) }
+    }
+
+    var debugLog: String { debugLines.joined(separator: "\n") }
+
+    // 回包一律沿「送进请求的那条连接」回。旧代码只看 self.inbound，
+    // 一旦 inbound 被后到的连接顶替（或已关闭），ack/leave 就静默发不出去，
+    // 发送端永远「正在连接对端…」，指针再也回不来
+    private func sendOnInbound(_ obj: [String: Any], on conn: NWConnection? = nil) {
+        if obj["t"] as? String == "ack" { outAck += 1 }
+        dbg("→ \(obj["t"] ?? "?") reply conn=\((conn ?? inbound) != nil) inbound=\(inbound != nil)")
+        guard let conn = conn ?? inbound,
               let data = (try? JSONSerialization.data(withJSONObject: obj)).map({ $0 + Data("\n".utf8) }) else { return }
         conn.send(content: data, completion: .contentProcessed { _ in })
     }
@@ -352,12 +420,10 @@ final class KVMService: ObservableObject {
         if capturing {
             switch type {
             case .mouseMoved, .leftMouseDragged, .rightMouseDragged:
-                let dx = loc.x - lastLocalPos.x, dy = loc.y - lastLocalPos.y
+                let hdx = event.getDoubleValueField(.mouseEventDeltaX)
+                let hdy = event.getDoubleValueField(.mouseEventDeltaY)
                 lastLocalPos = loc
-                if abs(dx) < 400, abs(dy) < 400, abs(dx) > 1.5 || abs(dy) > 1.5 {
-                    send(["t": "m", "dx": dx, "dy": -dy])
-                    eventsSent += 1
-                }
+                if abs(hdx) < 400, abs(hdy) < 400 { forwardMove(dx: hdx, dy: -hdy) }
                 // 鼠标钉在边缘，不让它真的跑到屏幕外
                 pinCursor(to: screen)
                 return nil
@@ -421,13 +487,41 @@ final class KVMService: ObservableObject {
         return Unmanaged.passUnretained(event)
     }
 
+    // 用硬件增量而不是「上次坐标差」：抓取期间指针被钉在屏幕内，位置差会被钉住归零，
+    // 于是横向永远算不出位移（对端只能上下动、一到边缘就来回闪）
+    private func forwardMove(dx: Double, dy: Double) {
+        guard abs(dx) >= 0.4 || abs(dy) >= 0.4 else { return }
+        send(["t": "m", "dx": dx, "dy": dy])
+        eventsSent += 1
+    }
+
+    func simulateCapture() {
+        guard enabled, peerHost != nil, !capturing, !receiving else { return }
+        edgeArmed = true
+        beginCapture(peerHost!)
+    }
+
+    func armEdge() { edgeArmed = true }
+
+    var cursorPoint: CGPoint { NSEvent.mouseLocation }
+    var armed: Bool { edgeArmed }
+
+    func simulateMove(dx: Double, dy: Double) {
+        guard capturing else { return }
+        forwardMove(dx: dx, dy: dy)
+    }
+
+    func simulateRelease() {
+        releaseCapture()
+    }
+
     private func pinCursor(to screen: CGRect) {
         let p: CGPoint
         switch side {
-        case .right: p = CGPoint(x: screen.maxX - 6, y: min(max(NSEvent.mouseLocation.y, screen.minY + 2), screen.maxY - 2))
-        case .left: p = CGPoint(x: screen.minX + 6, y: min(max(NSEvent.mouseLocation.y, screen.minY + 2), screen.maxY - 2))
-        case .up: p = CGPoint(x: min(max(NSEvent.mouseLocation.x, screen.minX + 2), screen.maxX - 2), y: screen.maxY - 6)
-        case .down: p = CGPoint(x: min(max(NSEvent.mouseLocation.x, screen.minX + 2), screen.maxX - 2), y: screen.minY + 6)
+        case .right: p = CGPoint(x: screen.maxX - 80, y: min(max(NSEvent.mouseLocation.y, screen.minY + 2), screen.maxY - 2))
+        case .left: p = CGPoint(x: screen.minX + 80, y: min(max(NSEvent.mouseLocation.y, screen.minY + 2), screen.maxY - 2))
+        case .up: p = CGPoint(x: min(max(NSEvent.mouseLocation.x, screen.minX + 2), screen.maxX - 2), y: screen.maxY - 80)
+        case .down: p = CGPoint(x: min(max(NSEvent.mouseLocation.x, screen.minX + 2), screen.maxX - 2), y: screen.minY + 80)
         }
         if axTrusted {
             CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: p, mouseButton: .left)?
@@ -446,12 +540,15 @@ final class KVMService: ObservableObject {
     }
 
     private func beginCapture(_ host: String) {
-        guard edgeArmed else { return }
+        guard edgeArmed else { dbg("begin denied: not armed"); return }
+        dbg("begin capture host=\(host) side=\(side.rawValue)")
         capturing = true
         receiving = false
         status = "正在连接对端…"
         captureHost = host
+        captureRetry = 0
         sid += 1
+        captureSid = sid
         awaitingAck = true
         lastLocalPos = NSEvent.mouseLocation
         prevTapLoc = lastLocalPos
@@ -465,6 +562,7 @@ final class KVMService: ObservableObject {
         case .right, .left: norm = (lastLocalPos.y - screen.minY) / max(1, screen.height)
         case .up, .down: norm = (lastLocalPos.x - screen.minX) / max(1, screen.width)
         }
+        pinCursor(to: screen)
         pendingEnterAt = Date().timeIntervalSince1970
         send(["t": "enter", "side": side.rawValue, "sid": sid, "nx": Double(norm),
               "w": Double(screen.width), "h": Double(screen.height)])
@@ -475,6 +573,7 @@ final class KVMService: ObservableObject {
         stopEnterWatchdog()
         let t = Timer.scheduledTimer(withTimeInterval: 1.2, repeats: false) { [weak self] _ in
             guard let self, self.capturing, self.awaitingAck else { return }
+            self.dbg("enter watchdog fired")
             self.abortCapture("对端未响应，已退回本机")
         }
         enterWatchdog = t
@@ -488,6 +587,7 @@ final class KVMService: ObservableObject {
     }
 
     private func abortCapture(_ message: String) {
+        dbg("abort: \(message)")
         guard capturing else { return }
         capturing = false
         awaitingAck = false
@@ -517,6 +617,7 @@ final class KVMService: ObservableObject {
     }
 
     private func releaseCapture() {
+        dbg("release capture")
         guard capturing else { return }
         capturing = false
         awaitingAck = false
@@ -565,14 +666,27 @@ final class KVMService: ObservableObject {
 
     // MARK: 接收对端事件
 
-    private func handleInbound(_ obj: [String: Any]) {
+    private func handleInbound(_ obj: [String: Any], reply: NWConnection? = nil) {
         guard enabled, let t = obj["t"] as? String else { return }
+        if let reply { lastReplyConn = reply }
         switch t {
         case "enter":
+            inEnter += 1
+            dbg("← enter sid=\(obj["sid"] ?? 0) side=\(obj["side"] ?? "")")
             // 收到 enter 就以「接收方」为优先：先把本机可能残留的抓取状态掐掉，
             // 否则两端同时 capturing，enter 被 guard 丢掉，谁都不动（边缘反复闪的根因）
             if capturing { abortCapture("已切到接收模式") }
             let incomingSid = obj["sid"] as? Int ?? 0
+            if receiving, inSid != 0, incomingSid == inSid,
+               Date().timeIntervalSince1970 - enteredAt < 3 {
+                // 同一会话重复 enter：只补 ack，绝不把指针重置回边缘（那正是「闪」的来源）
+                let sc = NSScreen.main?.frame ?? .zero
+                sendOnInbound(["t": "ack", "side": oppSide().rawValue, "sid": incomingSid,
+                               "w": Double(sc.width), "h": Double(sc.height)], on: reply)
+                return
+            }
+            inOvershoot = 0
+            overCount = 0
             inSid = incomingSid
             receiving = true
             edgeArmed = false
@@ -584,20 +698,23 @@ final class KVMService: ObservableObject {
             let norm = obj["nx"] as? Double ?? 0.5
             switch side {
             case .right:   // 对端在我右边：指针从我的右边缘进来
-                remotePos = CGPoint(x: screen.maxX - 6, y: screen.minY + screen.height * norm)
+                remotePos = CGPoint(x: screen.maxX - 90, y: screen.minY + screen.height * norm)
             case .left:    // 对端在我左边：指针从我的左边缘进来
-                remotePos = CGPoint(x: screen.minX + 6, y: screen.minY + screen.height * norm)
+                remotePos = CGPoint(x: screen.minX + 90, y: screen.minY + screen.height * norm)
             case .up:
-                remotePos = CGPoint(x: screen.minX + screen.width * norm, y: screen.maxY - 6)
+                remotePos = CGPoint(x: screen.minX + screen.width * norm, y: screen.maxY - 90)
             case .down:
-                remotePos = CGPoint(x: screen.minX + screen.width * norm, y: screen.minY + 6)
+                remotePos = CGPoint(x: screen.minX + screen.width * norm, y: screen.minY + 90)
             }
             status = "对端正在控制本机"
+            bumpRecvWatchdog()
             postMouse(.mouseMoved, remotePos)
             let opp: ShareSide = { switch side { case .right: return .left; case .left: return .right; case .up: return .down; case .down: return .up } }()
             sendOnInbound(["t": "ack", "side": opp.rawValue, "sid": incomingSid,
-                           "w": Double(screen.width), "h": Double(screen.height)])
+                           "w": Double(screen.width), "h": Double(screen.height)], on: reply)
         case "ack":
+            inAck += 1
+            dbg("← ack sid=\(obj["sid"] ?? 0)")
             awaitingAck = false
             stopEnterWatchdog()
             if pendingEnterAt > 0 {
@@ -606,8 +723,13 @@ final class KVMService: ObservableObject {
                 if capturing { status = "正在控制对端 · 延迟 \(latencyMs) ms" }
             }
         case "leave":
+            inLeave += 1
+            dbg("← leave sid=\(obj["sid"] ?? 0) capturing=\(capturing) receiving=\(receiving)")
+            // leave 的 sid 是「对端那次接收会话」的号，等于本机发送时用的 captureSid。
+            // 旧写法只比对 inSid（本机上一次被别人控制的号），对不上就把 leave 扔掉，
+            // 结果发送端永远停在「正在控制对端」，指针再也回不来
             let leaveSid = obj["sid"] as? Int ?? 0
-            if leaveSid != 0, !receiving, leaveSid != inSid { return }   // 迟到的旧 leave，别打断新会话
+            if leaveSid != 0, !receiving, leaveSid != captureSid, leaveSid != inSid { return }
             if capturing {
                 // 对端在它那边把指针滑回去了，本机要收回控制权
                 capturing = false
@@ -622,18 +744,31 @@ final class KVMService: ObservableObject {
             receiving = false
             status = axTrusted ? "已就绪" : "未授权"
         case "m":
+            guard receiving else { return }
             let dx = (obj["dx"] as? Double ?? 0) * recvScale.width
             let dy = (obj["dy"] as? Double ?? 0) * recvScale.height
             let screen = NSScreen.main?.frame ?? .zero
-            remotePos.x = min(max(remotePos.x + dx, screen.minX), screen.maxX - 1)
-            remotePos.y = min(max(remotePos.y + dy, screen.minY), screen.maxY - 1)
+            let rawX = remotePos.x + dx, rawY = remotePos.y + dy
+            remotePos.x = min(max(rawX, screen.minX + 2), screen.maxX - 2)
+            remotePos.y = min(max(rawY, screen.minY + 2), screen.maxY - 2)
+            bumpRecvWatchdog()
             postMouse(.mouseMoved, remotePos)
-            // 沿进来的那条边滑出，就交还控制权（与进入边一致，避免落点即触发出局）
-            if Date().timeIntervalSince1970 > enteredAt + 0.15 {
-                if remotePos.x >= screen.maxX - 1.5, side == .right { finishReceiving() }
-                if remotePos.x <= screen.minX + 1.5, side == .left { finishReceiving() }
-                if remotePos.y >= screen.maxY - 1.5, side == .up { finishReceiving() }
-                if remotePos.y <= screen.minY + 1.5, side == .down { finishReceiving() }
+            // 交还要「真往外推出去」才算：把越界量累加到 30px 才退出，
+            // 旧写法 12px 阈值 + 起点就在边上 = 抖两下就弹回，用户看到的就是边缘闪烁
+            var over = 0.0
+            switch side {
+            case .right: over = rawX - screen.maxX
+            case .left: over = screen.minX - rawX
+            case .up: over = rawY - screen.maxY
+            case .down: over = screen.minY - rawY
+            }
+            if over > 0 { inOvershoot += over } else { inOvershoot = max(0, inOvershoot - 6) }
+            // 双判据：连续 8 个事件都真的越到边外（约 0.1 秒持续外推），或累计越界 >=30px。
+            // 单靠像素累计时高 DPI 对端一次只送 1~2px，永远够不到阈值，用户怎么推都回不去
+            if over > 6 { overCount += 1 } else { overCount = 0 }
+            if (overCount >= 8 || inOvershoot >= 30), Date().timeIntervalSince1970 > enteredAt + 0.25 {
+                dbg("handback over=\(Int(over)) cnt=\(overCount) acc=\(Int(inOvershoot))")
+                finishReceiving()
             }
         case "b":
             let btn = obj["btn"] as? Int ?? 0
@@ -657,9 +792,24 @@ final class KVMService: ObservableObject {
 
     private func finishReceiving() {
         receiving = false
-        edgeArmed = false
+        edgeArmed = true
+        stopRecvWatchdog()
+        if let screen = NSScreen.main?.frame {
+            var p = remotePos
+            switch side {
+            case .right: p.x = screen.maxX - 80
+            case .left: p.x = screen.minX + 80
+            case .up: p.y = screen.maxY - 80
+            case .down: p.y = screen.minY + 80
+            }
+            CGWarpMouseCursorPosition(p)
+            // 已排队的合成事件可能晚于 warp 落地，再补两次归位，确保指针真的离开边线
+            let pin = p
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { CGWarpMouseCursorPosition(pin) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { CGWarpMouseCursorPosition(pin) }
+        }
         status = axTrusted ? "已就绪" : "未授权"
-        sendOnInbound(["t": "leave", "sid": inSid])
+        sendOnInbound(["t": "leave", "sid": inSid], on: lastReplyConn)
         suppressUntil = Date().timeIntervalSince1970 + 1.2
     }
 
