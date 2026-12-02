@@ -482,13 +482,23 @@ struct PeripheralPanel: View {
 
                 } else if !device.isBuiltIn {
                     HStack(spacing: 6) {
-                        Button("试发机身帧") { sendChassisFrame(device) }
-                            .buttonStyle(.plain)
-                            .font(.system(size: 10.5 * AppTheme.fontScale))
-                            .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(Color.orange.opacity(0.16), in: Capsule())
-                            .foregroundColor(.orange)
-                            .help("按机身的 12 字节 SETCOLOR 帧（report 2）往外设 if#2 试发一帧：只用来判断这个接口吃不吃机身协议，不写任何存档")
+                        if PeripheralLightingMap.protocol(for: device) == .keyboardV8 {
+                            Button("APIv8 最小试发") { sendV8SmokeTest(device) }
+                                .buttonStyle(.plain)
+                                .font(.system(size: 10.5 * AppTheme.fontScale))
+                                .padding(.horizontal, 6).padding(.vertical, 2)
+                                .background(Color.orange.opacity(0.16), in: Capsule())
+                                .foregroundColor(.orange)
+                                .help("使用已接入的 v8 帧路径，以低亮度尝试点亮第 1 颗灯；尚未真机验收，受「允许向 v4/v8 实机下发」开关控制")
+                        } else {
+                            Button("试发机身帧") { sendChassisFrame(device) }
+                                .buttonStyle(.plain)
+                                .font(.system(size: 10.5 * AppTheme.fontScale))
+                                .padding(.horizontal, 6).padding(.vertical, 2)
+                                .background(Color.orange.opacity(0.16), in: Capsule())
+                                .foregroundColor(.orange)
+                                .help("按机身的 12 字节 SETCOLOR 帧（report 2）往外设 if#2 试发一帧：只用来判断这个接口吃不吃机身协议，不写任何存档")
+                        }
                         Button("HID 通道探测") { probeChannels(device) }
                             .buttonStyle(.plain)
                             .font(.system(size: 10.5 * AppTheme.fontScale))
@@ -968,6 +978,28 @@ struct PeripheralPanel: View {
         record("机身帧试发 \(PeripheralChassisFrame.hex(frame)) → \(outcome.message)"
                + (outcome.tried.count > 1 ? " · 试过 \(outcome.tried.joined(separator: " / "))" : ""),
                device: device)
+    }
+
+    private func sendV8SmokeTest(_ device: PeripheralDevice) {
+        guard PeripheralLightingMap.protocol(for: device) == .keyboardV8 else {
+            record("设备不是 APIv8 键盘，已跳过", device: device)
+            return
+        }
+        guard AlienFXController.allowUnverifiedSend else {
+            record("APIv8 实机下发已关闭；到「机型与协议」打开「允许向 v4/v8 实机下发」后再试", device: device)
+            return
+        }
+
+        DispatchQueue.global(qos: .userInitiated).async {
+            let results = PeripheralLightSender.sendV8SmokeTest(vid: device.vendorID, pid: device.productID)
+            DispatchQueue.main.async {
+                for (name, outcome) in results {
+                    self.record("APIv8 \(name) · \(outcome.message)", device: device)
+                    if !outcome.ok { break }
+                }
+                self.record("试发结束：只尝试第 1 颗灯；rc=0 不代表设备已响应，请肉眼确认颜色变化", device: device)
+            }
+        }
     }
 
     /// 巡回：按所选序列逐发试写，每发间隔可调，轮次可调。

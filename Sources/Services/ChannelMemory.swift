@@ -11,6 +11,7 @@
 //
 
 import Foundation
+import IOKit.hid
 
 enum ChannelMemory {
     /// 一条记忆：哪个通道、当时的接口签名
@@ -40,8 +41,9 @@ enum ChannelMemory {
     /// 通道尝试顺序：签名一致且记忆里的通道还在，就把它提到最前；否则退回按得分排序
     static func order(channels: [LightChannelPlan.Channel],
                       payload: Int,
-                      entry: Entry?) -> [Int] {
-        let ranked = LightChannelPlan.ordered(channels, payload: payload)
+                      entry: Entry?,
+                      reportType: IOHIDReportType = kIOHIDReportTypeOutput) -> [Int] {
+        let ranked = LightChannelPlan.ordered(channels, payload: payload, reportType: reportType)
         guard let entry,
               entry.signature == signature(channels),
               let hit = channels.firstIndex(where: { channelKey($0) == entry.channel })

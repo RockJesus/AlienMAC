@@ -22,7 +22,10 @@ swiftc -O \
     Sources/Models/AlienwareModels.swift \
     Sources/Models/AlienChassisPIDs.swift \
     Sources/Models/PeripheralKnownGood.swift \
+    Sources/Models/PeripheralCatalogTypes.swift \
+    Sources/Models/PeripheralFrameExport.swift \
     Sources/Models/AWCCModelCodes.swift \
+    Sources/Services/FXFrameCodec.swift \
     Sources/Services/PeripheralLightSender.swift \
     Sources/Services/ChannelMemory.swift \
     Sources/Services/FXDeviceStatus.swift \

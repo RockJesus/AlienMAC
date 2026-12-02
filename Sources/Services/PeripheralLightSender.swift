@@ -2,8 +2,8 @@
 //  PeripheralLightSender.swift
 //  AlienMAC
 //
-//  外设灯效下发：只在硬件验证过的协议族上开放（当前为鼠标 0x5A）。
-//  macOS 侧必须用 Output Report（IOHIDDeviceSetReport），不能用 Feature。
+//  外设灯效下发：AW558 鼠标 0x5A 已验证；APIv8 键盘仅开放受开关保护的最小试发。
+//  通过 IOHIDDeviceSetReport 发送；APIv8 依协议分别使用 Feature 与 Output。
 //
 //  v2.7.9 实测修正（AW558 04CA:00A5）：
 //  - 灯控通道不是鼠标主接口（0001/02），而是消费控制接口 000C/01 的 64 字节 output；
@@ -36,39 +36,45 @@ enum LightChannelPlan {
         var usage: Int
         var maxInput: Int
         var maxOutput: Int
+        var maxFeature: Int = 0
     }
 
     /// 越靠前越可能是灯控接口
     /// - 消费控制接口 0x0C/0x01：Alienware 鼠标灯控实测落点（AW558）
     /// - 声明了 ≥64B 报文的接口：有真实 64 字节管道
     /// - 鼠标主接口 0x01/0x02：旧逻辑的默认，实测 AW558 打不通
-    static func score(_ c: Channel, payload: Int) -> Int {
+    static func score(_ c: Channel, payload: Int,
+                      reportType: IOHIDReportType = kIOHIDReportTypeOutput) -> Int {
         var s = 0
-        if c.usagePage == 0x0C && c.usage == 0x01 { s += 60 }
-        if c.maxOutput >= payload { s += 100 } else if c.maxOutput >= 8 { s += 20 }
+        let capacity = reportType == kIOHIDReportTypeFeature ? c.maxFeature : c.maxOutput
+        if reportType == kIOHIDReportTypeOutput, c.usagePage == 0x0C && c.usage == 0x01 { s += 60 }
+        if capacity >= payload { s += 100 } else if capacity >= 8 { s += 20 }
         if c.maxInput >= payload { s += 25 } else if c.maxInput >= 64 { s += 15 }
-        if c.usagePage == 0x01 && c.usage == 0x02 { s += 10 }
-        if c.maxOutput >= payload && c.maxInput >= payload { s += 5 }
+        if reportType == kIOHIDReportTypeOutput, c.usagePage == 0x01 && c.usage == 0x02 { s += 10 }
+        if capacity >= payload && c.maxInput >= payload { s += 5 }
         return s
     }
 
-    static func bestIndex(_ channels: [Channel], payload: Int) -> Int? {
+    static func bestIndex(_ channels: [Channel], payload: Int,
+                          reportType: IOHIDReportType = kIOHIDReportTypeOutput) -> Int? {
         guard !channels.isEmpty else { return nil }
-        return ordered(channels, payload: payload).first
+        return ordered(channels, payload: payload, reportType: reportType).first
     }
 
     /// 按得分从高到低排好的通道下标；同分时保留原顺序，保证每次点同一设备落到同一通道
-    static func ordered(_ channels: [Channel], payload: Int) -> [Int] {
+    static func ordered(_ channels: [Channel], payload: Int,
+                        reportType: IOHIDReportType = kIOHIDReportTypeOutput) -> [Int] {
         channels.indices.sorted { a, b in
-            let sa = score(channels[a], payload: payload)
-            let sb = score(channels[b], payload: payload)
+            let sa = score(channels[a], payload: payload, reportType: reportType)
+            let sb = score(channels[b], payload: payload, reportType: reportType)
             return sa == sb ? a < b : sa > sb
         }
     }
 
-    /// 通道是否声明了足够长度的 **输出**（灯效是写命令；false 时仍可试写，但文案要说明是试写）
-    static func declaresCapacity(_ c: Channel, payload: Int) -> Bool {
-        c.maxOutput >= payload
+    /// 通道是否声明了足够长度的对应 Report 管道；false 时仍可试写，但文案要说明是试写
+    static func declaresCapacity(_ c: Channel, payload: Int,
+                                 reportType: IOHIDReportType = kIOHIDReportTypeOutput) -> Bool {
+        (reportType == kIOHIDReportTypeFeature ? c.maxFeature : c.maxOutput) >= payload
     }
 }
 
@@ -180,7 +186,8 @@ enum PeripheralLightSender {
             LightChannelPlan.Channel(usagePage: intProp(dev, kIOHIDPrimaryUsagePageKey),
                                      usage: intProp(dev, kIOHIDPrimaryUsageKey),
                                      maxInput: intProp(dev, kIOHIDMaxInputReportSizeKey),
-                                     maxOutput: intProp(dev, kIOHIDMaxOutputReportSizeKey))
+                                     maxOutput: intProp(dev, kIOHIDMaxOutputReportSizeKey),
+                                     maxFeature: intProp(dev, kIOHIDMaxFeatureReportSizeKey))
         }
         guard !channels.isEmpty else {
             return Outcome(ok: false, message: "未找到灯控通道", channel: "—")
@@ -188,7 +195,8 @@ enum PeripheralLightSender {
 
         let store = ChannelMemory.Store.shared
         let memoryEntry = useMemory ? store.entry(vid: vid, pid: pid) : nil
-        var order = ChannelMemory.order(channels: channels, payload: payload.count, entry: memoryEntry)
+        var order = ChannelMemory.order(channels: channels, payload: payload.count,
+                                        entry: memoryEntry, reportType: reportType)
         // 已验证档案（目前只有 AW558）优先：直接把实测通道提到第一位，失败再退回评分/记忆
         let pinIndex: Int? = {
             guard useMemory,
@@ -223,7 +231,8 @@ enum PeripheralLightSender {
                 continue
             }
 
-            let declares = LightChannelPlan.declaresCapacity(channel, payload: payload.count)
+            let declares = LightChannelPlan.declaresCapacity(channel, payload: payload.count,
+                                                              reportType: reportType)
             let buffer = payload
             let result = buffer.withUnsafeBufferPointer { ptr -> IOReturn in
                 guard let base = ptr.baseAddress else { return kIOReturnError }
@@ -232,12 +241,15 @@ enum PeripheralLightSender {
             IOHIDDeviceClose(device, IOOptionBits(kIOHIDOptionsTypeNone))
 
             if result == kIOReturnSuccess {
-                let full = "\(channelText) · output \(payload.count)B"
+                let reportName = reportType == kIOHIDReportTypeFeature ? "feature" : "output"
+                let full = "\(channelText) · \(reportName) \(payload.count)B"
                 let isPinned = (pinIndex == idx)
                 let note = declares
                     ? "rc=0（该返回码不可信，请确认灯是否变化）"
-                    : "rc=0，但接口只声明 \(channel.maxOutput)/\(channel.maxInput)B，属试写（请确认灯是否变化）"
-                store.remember(channel: channelText, channels: channels, vid: vid, pid: pid)
+                    : "rc=0，但接口只声明 \(reportName) \(reportType == kIOHIDReportTypeFeature ? channel.maxFeature : channel.maxOutput)B，属试写（请确认灯是否变化）"
+                if useMemory {
+                    store.remember(channel: channelText, channels: channels, vid: vid, pid: pid)
+                }
                 let pinNote = isPinned ? "（已验证通道，跳过试错）" : ""
                 return Outcome(ok: true, message: "已写 \(full)\(pinNote)，\(note)",
                                channel: full, tried: tried, fromMemory: isMemory, pinned: isPinned)
@@ -305,6 +317,28 @@ enum PeripheralLightSender {
         send(payload: frame, vid: vid, pid: pid,
              reportID: PeripheralChassisFrame.reportID,
              reportType: kIOHIDReportTypeOutput)
+    }
+
+    /// APIv8 keyboard smoke test: handshake, dim orange on key 1, then brightness.
+    /// The caller must gate this experimental path behind the user's v4/v8 opt-in.
+    static func sendV8SmokeTest(vid: Int, pid: Int) -> [(String, Outcome)] {
+        let packets = FXSceneBuilder.v8(
+            lights: [FXSceneLight(id: 0x01, color: FXRGBA(r: 0xFF, g: 0x2D, b: 0x00))],
+            brightness: 0x02
+        )
+        var results: [(String, Outcome)] = []
+        for packet in packets {
+            let reportType: IOHIDReportType = packet.transport == .setFeature
+                ? kIOHIDReportTypeFeature
+                : kIOHIDReportTypeOutput
+            let outcome = send(payload: packet.payload, vid: vid, pid: pid,
+                               reportID: Int(FXv8Codec.reportID), reportType: reportType,
+                               useMemory: false)
+            results.append((packet.note, outcome))
+            guard outcome.ok else { break }
+            Thread.sleep(forTimeInterval: 0.004)
+        }
+        return results
     }
 
     /// 只读请求：先写一帧请求，再把输入报告读回来（读按键状态、传感器参数用）

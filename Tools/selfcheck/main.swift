@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import IOKit.hid
 
 // 崩溃时也别把已跑出来的断言憋在缓冲区里
 setbuf(stdout, nil)
@@ -40,6 +41,35 @@ let declared: [LightChannelPlan.Channel] = [
 ]
 check(LightChannelPlan.bestIndex(declared, payload: 64) == 1, "有真实 64B 输出管道的接口优先")
 check(LightChannelPlan.declaresCapacity(declared[1], payload: 64), "64B 输出接口判定为已声明")
+
+let featureChannels: [LightChannelPlan.Channel] = [
+    .init(usagePage: 0x01, usage: 0x06, maxInput: 65, maxOutput: 0),
+    .init(usagePage: 0xFF00, usage: 0x01, maxInput: 0, maxOutput: 0, maxFeature: 65)
+]
+check(LightChannelPlan.bestIndex(featureChannels, payload: 65,
+                                 reportType: kIOHIDReportTypeFeature) == 1,
+      "Feature 报文优先选择声明足够容量的接口")
+check(LightChannelPlan.declaresCapacity(featureChannels[1], payload: 65,
+                                        reportType: kIOHIDReportTypeFeature),
+      "Feature 接口容量按 Feature 长度判断")
+
+let v8Packets = FXSceneBuilder.v8(
+    lights: [FXSceneLight(id: 0x01, color: FXRGBA(r: 0xFF, g: 0x2D, b: 0x00))],
+    brightness: 0x02
+)
+check(v8Packets.count == 3, "v8 最小场景包含握手、颜色和亮度")
+check(v8Packets[0].transport == .setFeature && v8Packets[0].payload.count == 65,
+      "v8 READY 使用 65B Feature")
+check(v8Packets[1].transport == .write && v8Packets[1].payload.count == 65,
+      "v8 颜色帧使用 65B Output")
+check(v8Packets[2].transport == .setFeature && v8Packets[2].payload.count == 65,
+      "v8 亮度使用 65B Feature")
+let v8Export = PeripheralFrameExport.frames(family: .keyboardV8, color: (r: 255, g: 0, b: 0),
+                                            brightnessPercent: 80)
+check(v8Export.map(\.reportType) == ["Feature", "Output", "Feature"],
+      "v8 参考帧导出正确区分 Feature 与 Output")
+check(v8Export.allSatisfy { $0.bytes.count == 65 },
+      "v8 参考帧统一补齐为 65B")
 
 let twins: [LightChannelPlan.Channel] = [
     .init(usagePage: 0xFF00, usage: 0x02, maxInput: 0, maxOutput: 0),

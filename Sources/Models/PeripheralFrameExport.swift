@@ -42,21 +42,35 @@ enum PeripheralFrameExport {
                                       note: "自检用的只读 query，不改配置")
             ]
         case .keyboardV8:
-            return [
-                PeripheralExportFrame(name: "握手 READY", reportType: "Feature", reportID: Int(FXv8Codec.reportID),
-                                      bytes: FXv8Codec.ready(),
-                                      note: "首字节即 Report ID 0x01，chain 0x51 = 主键盘"),
-                PeripheralExportFrame(name: "亮度", reportType: "Feature", reportID: Int(FXv8Codec.reportID),
-                                      bytes: FXv8Codec.brightness(FXv8Codec.brightnessPercent(brightnessPercent)),
-                                      note: "外置键盘亮度 0–0x0A，不是 0–100"),
-                PeripheralExportFrame(name: "单块颜色包", reportType: "Feature", reportID: Int(FXv8Codec.reportID),
-                                      bytes: FXv8Codec.colorPacket(seq: 0, blocks: [
-                                        FXv8Codec.LightBlock(id: 0x01, effect: 0x01, tempo: 0x00, duration: 0x00,
-                                                             color: FXRGBA(r: UInt8(color.r), g: UInt8(color.g), b: UInt8(color.b)),
-                                                             color2: FXRGBA(r: UInt8(color.r), g: UInt8(color.g), b: UInt8(color.b)))
-                                      ]) ?? [],
-                                      note: "一包四块，块内 13 字节，块间 2 字节空位")
-            ]
+            let sample = FXSceneBuilder.v8(
+                lights: [FXSceneLight(id: 0x01,
+                                      color: FXRGBA(r: UInt8(clamping: color.r),
+                                                    g: UInt8(clamping: color.g),
+                                                    b: UInt8(clamping: color.b)))],
+                brightness: FXv8Codec.brightnessPercent(brightnessPercent)
+            )
+            return sample.map { packet in
+                let reportType = packet.transport == .setFeature ? "Feature" : "Output"
+                let name: String
+                let note: String
+                switch packet.transport {
+                case .setFeature where packet.note.contains("就绪"):
+                    name = "握手 READY"
+                    note = "Feature Report；首字节 Report ID 0x01，chain 0x51 = 主键盘"
+                case .setReport:
+                    name = "SET_REPORT 帧"
+                    note = "该传输类型不属于预期的 APIv8 键盘序列"
+                case .write:
+                    name = "单块颜色包"
+                    note = "Output Report；每块 13 字节、块间 2 字节，最多四块"
+                case .setFeature:
+                    name = "亮度"
+                    note = "Feature Report；外置键盘亮度 0–0x0A，不是 0–100"
+                }
+                return PeripheralExportFrame(name: name, reportType: reportType,
+                                             reportID: Int(FXv8Codec.reportID),
+                                             bytes: packet.payload, note: note)
+            }
         case .chassisV4:
             let ids: [UInt8] = [0x01]
             var list: [PeripheralExportFrame] = []

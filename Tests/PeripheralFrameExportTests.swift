@@ -26,11 +26,14 @@ final class PeripheralFrameExportTests: XCTestCase {
         XCTAssertEqual(frames.count, 3)
         XCTAssertEqual(frames[0].reportType, "Feature")
         XCTAssertEqual(frames[0].bytes.first, 0x01)      // reportID 在载荷首位
-        XCTAssertEqual(frames[0].bytes.count, 4)
-        XCTAssertEqual(frames[0].bytes, [0x01, 0x05, 0x01, 0x51])
+        XCTAssertEqual(frames[0].bytes.count, 65)
+        XCTAssertEqual(Array(frames[0].bytes.prefix(4)), [0x01, 0x05, 0x01, 0x51])
+        XCTAssertEqual(frames[1].reportType, "Output")
+        XCTAssertEqual(frames[1].bytes.count, 65)
+        XCTAssertEqual(frames[2].reportType, "Feature")
         XCTAssertEqual(frames[2].bytes.count, 65)
         // 亮度 80% → 0x08（0–10 刻度）
-        XCTAssertEqual(frames[1].bytes, [0x01, 0x17, 0x08])
+        XCTAssertEqual(Array(frames[2].bytes.prefix(3)), [0x01, 0x17, 0x08])
     }
 
     func testChassisV4Frames() {

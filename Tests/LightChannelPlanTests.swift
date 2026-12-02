@@ -6,6 +6,7 @@
 //
 
 import XCTest
+import IOKit.hid
 
 final class LightChannelPlanTests: XCTestCase {
     /// AW558 真机三接口：键盘 0001/06（8B 输入）、消费 000C/01（64B 输入、0B 输出）、鼠标 0001/02（8B 输入/8B feature）
@@ -34,6 +35,18 @@ final class LightChannelPlanTests: XCTestCase {
         ]
         XCTAssertEqual(LightChannelPlan.bestIndex(declared, payload: 64), 1, "有真实 64B 输出管道的厂商接口优先")
         XCTAssertTrue(LightChannelPlan.declaresCapacity(declared[1], payload: 64))
+    }
+
+    func testFeatureReportsPreferDeclaredFeatureCapacity() {
+        let channels: [LightChannelPlan.Channel] = [
+            .init(usagePage: 0x01, usage: 0x06, maxInput: 65, maxOutput: 0, maxFeature: 0),
+            .init(usagePage: 0xFF00, usage: 0x01, maxInput: 0, maxOutput: 0, maxFeature: 65)
+        ]
+        XCTAssertEqual(LightChannelPlan.bestIndex(channels, payload: 65,
+                                                   reportType: kIOHIDReportTypeFeature), 1)
+        XCTAssertTrue(LightChannelPlan.declaresCapacity(channels[1], payload: 65,
+                                                        reportType: kIOHIDReportTypeFeature))
+        XCTAssertFalse(LightChannelPlan.declaresCapacity(channels[1], payload: 65))
     }
 
     func testEmptyChannelListGivesNil() {

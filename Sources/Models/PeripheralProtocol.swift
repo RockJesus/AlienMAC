@@ -43,7 +43,7 @@ enum PeripheralLightProtocol: String {
         case .builtinV3:
             return "已验证：12 盏灯的掩码与亮度都在真机上跑过。"
         case .keyboardV8:
-            return "AW768 / AW410K 属于这一类，但报文还没在真机上比对过，先只做识别。"
+            return "可对第 1 颗灯做低亮度最小试发；协议路径未在真机验收，完整控制仍未开放。"
         case .mouseV7:
             return "AW610M / AW958 属于这一类，灯区掩码偶有偏差，先只做识别。"
         case .mouse5A:

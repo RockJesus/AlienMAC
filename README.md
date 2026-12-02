@@ -143,9 +143,11 @@ scripts/selfcheck.sh          # 纯逻辑自检（通道排序、错误码、鼠
 | APIv4 | 34 字节（AW-ELC）/ 33 字节 SET_REPORT | m15/m17、x15/x17、Area-51m、Aurora R10+、G5/G7 | 可下发（未在实机验收） |
 | APIv5 | 64 字节 Feature | 逐键 RGB 键盘机型 | 识别，暂不控制 |
 | APIv6 / v7 | 65 字节 Feature | 65 字节机型（VID 区分） | 识别，暂不控制 |
-| APIv8 | 65 字节 Feature，A5 灯块 | 新一代逐键机型 | 可下发（未在实机验收） |
+| APIv8 | 65 字节 Feature / Output，A5 灯块 | AW768 / AW410K 等外接键盘 | 可做单灯低亮度最小试发（未在实机验收） |
 
 协议判定同时看报文长度和 VID：只有 65 字节还不够，`0x04F2` 才是 v8，Alienware 本体的 65 字节按 v6 处理，`0x0461` 是 v7。
+
+外接 APIv8 键盘可在「外设 → 调试」执行单灯低亮度最小试发：只尝试第 1 颗灯，并按协议分别发送 Feature 握手、Output 颜色帧和 Feature 亮度帧。该路径尚未真机验收，受「机型与协议 → 允许向 v4/v8 实机下发」开关控制；返回码成功不等于灯已响应。
 
 机型识别分三层：先按设备产品字符串（17 R4 为 `AW1517`）匹配，再按 AWCC 4.x 的机身 PID 表归类，最后按 HID 输出报文长度定协议。机身 PID 表来自 AWCC 安装目录的 `AlienFX.Communication.PID0x5xx` 与 `MasterIOBoard` 两套程序集，共 17 个模块（`0x511`–`0x530`），据此区分「HID 直连」与「Windows 上走 remoting→IOBoard」两类；表里没有的 Alienware PID 退回 Generic 兜底，只识别不硬控，不会对着不认识的设备乱发帧。当前机型、VID/PID、协议、灯区数与是否可控都在「设置 → 机型与协议」里，识别不准可手动指定后重新检测。
 
