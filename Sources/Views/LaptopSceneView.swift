@@ -2810,6 +2810,19 @@ final class LaptopSceneNSView: SCNView {
         let aa: SCNAntialiasingMode = deep ? .none : .multisampling2X
         if antialiasingMode != aa { antialiasingMode = aa }
         setFloorReflection(!deep)
+        setOpaqueForIdle(deep)
+    }
+
+    /// 静置时把绘图图层改成不透明：透明层每次合成都要做整幅 alpha 混合，
+    /// 软件渲染环境下这一项能占到两位数 CPU 百分比。
+    /// 默认开启，可用 `defaults write com.alienmac.AlienMAC AlienMAC.opaqueIdle -bool false` 关掉。
+    private func setOpaqueForIdle(_ on: Bool) {
+        guard UserDefaults.standard.object(forKey: "AlienMAC.opaqueIdle") == nil
+            || UserDefaults.standard.bool(forKey: "AlienMAC.opaqueIdle") else { return }
+        let target = on
+        guard let layer, layer.isOpaque != target else { return }
+        layer.isOpaque = target
+        PerfProbe.shared.hit(on ? "opaqueIdleOn" : "opaqueIdleOff")
     }
 
     /// 地面反射开关：反射是「每帧再渲染一遍整个场景」，静置时关掉最划算

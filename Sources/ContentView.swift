@@ -3031,31 +3031,95 @@ enum AppInfo {
     }
 }
 
-/// 状态条上的呼吸点：连接时青色慢呼吸，断开时灰点常亮
+/// 状态条上的呼吸点：连接时青色慢呼吸，断开时灰点常亮。
+/// 呼吸改用 CoreAnimation 图层动画（渲染服务端逐帧，不经过 SwiftUI）：
+/// 原来用 repeatForever 的 SwiftUI 动画会让整个视图图 60fps 重绘，静置时白烧 20%+ CPU。
 struct PulsingDot: View {
     let active: Bool
-    @State private var on = false
 
     var body: some View {
-        Circle()
-            .fill(active ? Color(red: 0, green: 0.82, blue: 1) : Color.white.opacity(0.28))
+        BreathingDotView(active: active)
             .frame(width: 6, height: 6)
-            .overlay(
-                Circle()
-                    .stroke(active ? Color(red: 0, green: 0.82, blue: 1) : .clear, lineWidth: 1)
-                    .scaleEffect(on ? 2.1 : 1)
-                    .opacity(on ? 0 : 0.8)
-            )
-            .onAppear {
-                guard active else { return }
-                withAnimation(.easeOut(duration: 1.6).repeatForever(autoreverses: false)) { on = true }
-            }
-            .onChange(of: active) { now in
-                on = false
-                if now {
-                    withAnimation(.easeOut(duration: 1.6).repeatForever(autoreverses: false)) { on = true }
-                }
-            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+private struct BreathingDotView: NSViewRepresentable {
+    let active: Bool
+
+    func makeNSView(context: Context) -> BreathingDotLayerView {
+        BreathingDotLayerView(frame: NSRect(x: 0, y: 0, width: 6, height: 6))
+    }
+
+    func updateNSView(_ view: BreathingDotLayerView, context: Context) {
+        view.apply(active: active)
+    }
+}
+
+final class BreathingDotLayerView: NSView {
+    private let core = CAShapeLayer()
+    private let ring = CAShapeLayer()
+    private var active = false
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        layer?.masksToBounds = false
+        core.lineWidth = 0
+        ring.fillColor = nil
+        ring.lineWidth = 1
+        layer?.addSublayer(ring)
+        layer?.addSublayer(core)
+    }
+
+    required init?(coder: NSCoder) { fatalError("未实现") }
+
+    override func layout() {
+        super.layout()
+        let side = min(bounds.width, bounds.height)
+        let rect = CGRect(x: bounds.midX - side / 2, y: bounds.midY - side / 2, width: side, height: side)
+        let path = CGPath(ellipseIn: rect, transform: nil)
+        core.path = path
+        ring.path = path
+    }
+
+    func apply(active: Bool) {
+        guard active != self.active else { return }
+        self.active = active
+        let tint = NSColor(srgbRed: 0, green: 0.82, blue: 1, alpha: 1)
+        core.fillColor = (active ? tint : NSColor.white.withAlphaComponent(0.28)).cgColor
+        ring.strokeColor = (active ? tint : NSColor.clear).cgColor
+        ring.removeAnimation(forKey: "pulse")
+        core.removeAnimation(forKey: "breathe")
+        guard active else { ring.opacity = 0; return }
+        ring.opacity = 1
+
+        let scale = CABasicAnimation(keyPath: "transform.scale")
+        scale.fromValue = 1
+        scale.toValue = 2.1
+        scale.duration = 1.6
+        scale.repeatCount = .infinity
+        scale.timingFunction = CAMediaTimingFunction(name: .easeOut)
+
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = 0.8
+        fade.toValue = 0
+        fade.duration = 1.6
+        fade.repeatCount = .infinity
+        fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+
+        ring.add(scale, forKey: "pulse")
+        ring.add(fade, forKey: "fade")
+
+        let breathe = CABasicAnimation(keyPath: "opacity")
+        breathe.fromValue = 1
+        breathe.toValue = 0.55
+        breathe.duration = 0.8
+        breathe.autoreverses = true
+        breathe.repeatCount = .infinity
+        breathe.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        core.add(breathe, forKey: "breathe")
     }
 }
 
