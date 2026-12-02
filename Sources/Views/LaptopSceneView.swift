@@ -736,9 +736,10 @@ final class LaptopSceneNSView: SCNView {
         if win.isKeyWindow && recentlyActive {
             preferredFramesPerSecond = 60
         } else if isFocused {
-            // 焦点态：向 60 申请，SceneKit 会按实际耗时对齐 vsync；
-            // 若只申请 30，一旦单帧略超 16.6ms 就会直接掉到 20fps（每 3 个 vsync 才出一帧）
-            preferredFramesPerSecond = 60
+            // 焦点态稳定 30fps：屏内视频本来就 25fps、灯效动画也是 30fps 采样，
+            // 申请 60 会让 SceneKit 白多渲 40% 帧（实测 iMac 42fps / CPU 90%）。
+            // 单帧现在约 5ms，距 30fps 的 33ms 预算还有 6 倍余量，不会再掉到 20fps。
+            preferredFramesPerSecond = 30
         } else if !needsFastTick && now - lastInteraction > 2.0 {
             // 常亮 / 纯色 / 静态预设：画面上什么都不动，8fps 就够，CPU 降到原来的四分之一
             preferredFramesPerSecond = Self.idleFramesPerSecond
