@@ -274,6 +274,13 @@ final class LaptopSceneNSView: SCNView {
     private var freezeImageView: NSImageView?
     private var isFrozen3D = false
     private var freezeEventMonitor: Any?
+    /// 深静置定格总开关（设置页可关），默认开；阈值 8 秒
+    private var idleFreezeEnabled: Bool {
+        let d = UserDefaults.standard
+        if d.object(forKey: "AlienMAC.idleFreeze") == nil { return true }
+        return d.bool(forKey: "AlienMAC.idleFreeze")
+    }
+    private static let deepIdleThreshold: TimeInterval = 8
 
     private var zoneMaterialKeys: [LightZone: ZoneMaterialKey] = [:]
     /// 描边结点的 opacity / isHidden 上次写入值：写重复值也会把结点标脏，触发整场景重绘
@@ -2892,8 +2899,23 @@ final class LaptopSceneNSView: SCNView {
         seamAppliedHidden.removeAll()
         seamAppliedColor.removeAll()
         build()
+        // 定格期间挂的是省电画质与不透明图层，解冻要整组还原
+        setIdleQuality(false)
+        setOpaqueForIdle(false)
+        setFloorReflection(true)
+        if let cam = pointOfView?.camera {
+            cam.wantsHDR = true
+            cam.bloomIntensity = 0.3
+        }
         refreshLighting()
         PerfProbe.shared.hit("thaw3D")
+    }
+
+    /// 窗口被拉伸/缩放时定格图会失真，直接解冻重绘
+    override func setFrameSize(_ newSize: NSSize) {
+        let resized = abs(newSize.width - frame.width) > 1 || abs(newSize.height - frame.height) > 1
+        super.setFrameSize(newSize)
+        if resized && isFrozen3D { thawSceneIfNeeded() }
     }
 
     /// 地面反射开关：反射是「每帧再渲染一遍整个场景」，静置时关掉最划算
@@ -2944,12 +2966,14 @@ final class LaptopSceneNSView: SCNView {
         let now = CACurrentMediaTime()
         let idleFor = now - lastInteraction
         if isFrozen3D {
-            let keepFrozen = !needsFastTick && !outlineFadeMoving && cameraFlight == nil && idleFor > 20
+            let keepFrozen = idleFreezeEnabled && !needsFastTick && !outlineFadeMoving
+            && cameraFlight == nil && idleFor > Self.deepIdleThreshold
             if !keepFrozen { thawSceneIfNeeded() }
             return
         }
-        // 20 秒没人碰：连壁纸视频一起定格，画面完全静止，SceneKit 一帧都不出
-        if !needsFastTick && !outlineFadeMoving && cameraFlight == nil && idleFor > 20 {
+        // 静置 8 秒没人碰：连壁纸视频一起定格，画面完全静止，SceneKit 一帧都不出
+        if idleFreezeEnabled && !needsFastTick && !outlineFadeMoving && cameraFlight == nil
+            && idleFor > Self.deepIdleThreshold {
             if wallpaperTimer != nil { setWallpaperPlaying(false) }
             if rendersContinuously || isPlaying {
                 rendersContinuously = false

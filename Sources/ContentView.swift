@@ -552,6 +552,7 @@ struct ContentView: View {
     }
 
     @AppStorage("AlienMAC.profile") private var profileLogEnabled = false
+    @AppStorage("AlienMAC.idleFreeze") private var idleFreezeEnabled = true
 
     private static let clock: DateFormatter = {
         let f = DateFormatter()
@@ -2667,7 +2668,10 @@ struct ContentView: View {
                         Text("开启后每 5 秒把渲染次数与各定时器耗时写入 /tmp/alienmac-prof.log，排查卡顿用；默认关闭，关闭时零开销。")
                             .font(.system(size: 12.5 * AppTheme.fontScale)).foregroundColor(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
-                        Text("渲染策略：静止 2 秒停止连续出帧，静止 20 秒再关地面反射、HDR 与抗锯齿，帧率降到 1 fps；有操作立刻恢复。")
+                        Toggle("静置 8 秒后定格 3D 画面（省电）", isOn: $idleFreezeEnabled)
+                        Text("开启后：静止 2 秒停止连续出帧；静止 8 秒拍一张正常画质快照盖住视图并卸下场景，CPU 从约 7% 降到 1.5% 以内。任何鼠标/键盘操作立即恢复 3D，画面无差别。关闭则保持常亮渲染。")
+                            .font(.system(size: 12.5 * AppTheme.fontScale)).foregroundColor(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                             .font(.system(size: 12.5 * AppTheme.fontScale)).foregroundColor(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
