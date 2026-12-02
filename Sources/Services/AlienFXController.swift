@@ -415,7 +415,18 @@ final class AlienFXController: ObservableObject {
     /// 写入日志（内部和外部共用）
     func log(_ message: String) {
         let timestamp = DateFormatter.localizedString(from: Date(), dateStyle: .none, timeStyle: .medium)
-        logMessages.append("[\(timestamp)] \(message)")
+        let line = "[\(timestamp)] \(message)"
+        // HID 发送队列是后台线程，@Published 只能在主线程改，否则 Combine 会在后台
+        // 线程上求值 SwiftUI body，导致栈溢出崩溃。
+        if Thread.isMainThread {
+            appendLogLine(line)
+        } else {
+            DispatchQueue.main.async { [weak self] in self?.appendLogLine(line) }
+        }
+    }
+
+    private func appendLogLine(_ line: String) {
+        logMessages.append(line)
         if logMessages.count > 200 {
             logMessages.removeFirst(logMessages.count - 200)
         }

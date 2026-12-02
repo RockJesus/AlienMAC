@@ -52,7 +52,10 @@ final class KVMService: ObservableObject {
     @Published private(set) var status = "未启动"
     @Published private(set) var lastClipSummary = ""
     @Published private(set) var latencyMs = 0
-    @Published private(set) var eventsSent = 0
+    @Published private(set) var eventsSent = 0   // 只在主线程发布，供 UI 读
+    private let eventsLock = NSLock()
+    private var eventsSentRaw = 0                 // 后台计数，120Hz 累加，不触发 Combine
+    private var eventsFlushPending = false
 
     // MARK: 运行时
 
@@ -588,7 +591,32 @@ final class KVMService: ObservableObject {
     private func forwardMove(dx: Double, dy: Double) {
         guard abs(dx) >= 0.4 || abs(dy) >= 0.4 else { return }
         send(["t": "m", "dx": dx, "dy": dy])
-        eventsSent += 1
+        bumpEventsSent()
+    }
+
+    /// 120Hz 的 pin 队列不能直接改 @Published：Combine 会在该队列上同步求值
+    /// SwiftUI 的 body（ContentView 体量很大），一路递归到爆栈。
+    /// 所以后台只累加裸计数，每 0.25 秒回主线程合并发布一次。
+    var eventsSentTotal: Int {
+        eventsLock.lock(); defer { eventsLock.unlock() }
+        return eventsSentRaw
+    }
+
+    private func bumpEventsSent() {
+        eventsLock.lock()
+        eventsSentRaw += 1
+        let needSchedule = !eventsFlushPending
+        if needSchedule { eventsFlushPending = true }
+        eventsLock.unlock()
+        guard needSchedule else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+            guard let self else { return }
+            self.eventsLock.lock()
+            self.eventsFlushPending = false
+            let v = self.eventsSentRaw
+            self.eventsLock.unlock()
+            if v != self.eventsSent { self.eventsSent = v }
+        }
     }
 
     func simulateCapture() {

@@ -337,7 +337,7 @@ final class WebBridge: ObservableObject {
                 "clip": KVMService.shared.clipboardEnabled,
                 "last": KVMService.shared.lastClipSummary,
                 "latency": KVMService.shared.latencyMs,
-                "events": KVMService.shared.eventsSent,
+                "events": KVMService.shared.eventsSentTotal,
                 "peer": KVMService.shared.peerHost ?? "",
                 "inE": KVMService.shared.inEnter,
                 "inA": KVMService.shared.inAck,
