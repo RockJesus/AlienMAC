@@ -480,7 +480,7 @@ final class LaptopSceneNSView: SCNView {
     /// 静置时降到 12fps：屏内视频是背景装饰，肉眼几乎看不出差别，CPU 省一大截
     private static let wallpaperPumpIdle: CFTimeInterval = 1.0 / 12.0
     /// 屏幕材质在建模里只占几百像素宽，1080p 全尺寸贴图纯属浪费
-    private static let wallpaperTextureWidth: CGFloat = 960
+    private static let wallpaperTextureWidth: CGFloat = 720
 
     /// 按当前活跃度把播放器最新一帧贴到屏幕材质
     private func pumpWallpaperFrame() {
@@ -511,9 +511,9 @@ final class LaptopSceneNSView: SCNView {
             ciImage = ciImage.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
         }
         guard let cgImage = Self.ciContext.createCGImage(ciImage, from: ciImage.extent) else { return }
-        let image = NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
-        lastWallpaperFrame = image
-        mat.diffuse.contents = image
+        lastWallpaperFrame = NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
+        // SceneKit 直接吃 CGImage，省掉一层 NSImage 包装与逐帧转换开销
+        mat.diffuse.contents = cgImage
     }
 
     private func setWallpaperPlaying(_ playing: Bool) {
@@ -2886,9 +2886,9 @@ final class LaptopSceneNSView: SCNView {
                 cam.wantsHDR = true
             }
         }
-        // 播放态按 1x 像素密度出图（再被窗口放大到 2x）：像素数降到四分之一，
-        // 帧率能真正跑到 30fps；模型是硬表面、边缘平滑，1x 以上肉眼看不出差别
-        let configured = (UserDefaults.standard.object(forKey: "AlienMAC.playbackScale") as? Double) ?? 1.0
+        // 播放态按 0.75x 像素密度出图（再被窗口放大）：像素数降到一半以下，
+        // 帧率能真正跑到 30fps；模型是硬表面、边缘平滑，0.75x 肉眼看不出差别
+        let configured = (UserDefaults.standard.object(forKey: "AlienMAC.playbackScale") as? Double) ?? 0.75
         let scale: CGFloat = on ? CGFloat(min(2.0, max(0.35, configured))) : (window?.backingScaleFactor ?? 2.0)
         if let layer = self.layer, layer.contentsScale != scale {
             layer.contentsScale = scale
