@@ -551,6 +551,8 @@ struct ContentView: View {
         }
     }
 
+    @AppStorage("AlienMAC.profile") private var profileLogEnabled = false
+
     private static let clock: DateFormatter = {
         let f = DateFormatter()
         f.dateFormat = "HH:mm:ss"
@@ -2659,6 +2661,16 @@ struct ContentView: View {
                         .font(.system(size: 12.5 * AppTheme.fontScale))
                         .foregroundColor(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+
+                    settingSection(title: "性能", icon: "speedometer") {
+                        Toggle("记录性能诊断日志", isOn: $profileLogEnabled)
+                        Text("开启后每 5 秒把渲染次数与各定时器耗时写入 /tmp/alienmac-prof.log，排查卡顿用；默认关闭，关闭时零开销。")
+                            .font(.system(size: 12.5 * AppTheme.fontScale)).foregroundColor(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text("渲染策略：静止 2 秒停止连续出帧，静止 20 秒再关地面反射、HDR 与抗锯齿，帧率降到 1 fps；有操作立刻恢复。")
+                            .font(.system(size: 12.5 * AppTheme.fontScale)).foregroundColor(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
 
                     settingSection(title: "关于", icon: "info.circle") {
                         InfoRow(label: "应用", value: "AlienMAC")
