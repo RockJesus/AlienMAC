@@ -121,7 +121,12 @@ struct AlienMACApp: App {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
-        SettingsStore.shared.saveNow()
+        // 同步写盘：异步版在进程退出后可能来不及写，最后几次设置改动会丢
+        SettingsStore.shared.flush()
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        LightingViewModel.shared.refreshLoginState()
     }
 }
 

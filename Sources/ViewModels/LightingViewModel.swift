@@ -196,14 +196,27 @@ final class LightingViewModel: ObservableObject {
                 loginError = nil
                 controller.log(launchAtLogin ? "已启用登录时自动启动" : "已关闭登录时自动启动")
             }
+            loginStatusText = LaunchAtLogin.statusDescription
         }
     }
 
     /// 登录项设置失败时的提示文案
     @Published var loginError: String?
 
+    /// 登录项当前状态文案（缓存值，不再让 SwiftUI body 每次重算都去问一次 SMAppService）
+    @Published var loginStatusText: String = ""
+
     /// 内部同步开关状态时避免 didSet 递归
     private var isSyncingLoginState = false
+
+    /// 从系统设置改完登录项回到 App 时刷新一次（缓存文案不会自己变）
+    func refreshLoginState() {
+        LaunchAtLogin.refreshStatusCache()
+        isSyncingLoginState = true
+        launchAtLogin = LaunchAtLogin.isEnabled
+        isSyncingLoginState = false
+        loginStatusText = LaunchAtLogin.statusDescription
+    }
 
     /// 屏幕 Logo 亮度补偿系数
     @Published var screenLogoBoost: Double = 1.6 {
@@ -281,6 +294,7 @@ final class LightingViewModel: ObservableObject {
         restoreOnLaunch = snapshot.restoreOnLaunch
         hotkeysEnabled = snapshot.hotkeysEnabled
         launchAtLogin = LaunchAtLogin.isEnabled
+        loginStatusText = LaunchAtLogin.statusDescription
         customPresets = snapshot.customPresets
 
         // 恢复上一次的灯区预览

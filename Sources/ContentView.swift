@@ -2546,7 +2546,7 @@ struct ContentView: View {
                     settingSection(title: "登录项", icon: "person.badge.clock") {
                         Toggle("登录 macOS 时自动启动 AlienMAC", isOn: $viewModel.launchAtLogin)
                         HStack(spacing: 8) {
-                            Text("当前状态：\(LaunchAtLogin.statusDescription)")
+                            Text("当前状态：\(viewModel.loginStatusText)")
                                 .font(.system(size: 13 * AppTheme.fontScale)).foregroundColor(.secondary)
                             Button("打开登录项设置") {
                                 LaunchAtLogin.openSystemSettings()

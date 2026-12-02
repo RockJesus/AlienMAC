@@ -30,8 +30,24 @@ enum LaunchAtLogin {
         SMAppService.mainApp.status == .requiresApproval
     }
 
-    /// 界面展示用的状态描述
+    /// 界面展示用的状态描述。
+    /// 查一次 `SMAppService.mainApp.status` 就是一次 XPC，放进 SwiftUI body 里会被每秒重算，
+    /// 日志里能看到「SMAppService status」每 20 秒刷一条。这里缓存住，只在设置变更和 App 重新激活时刷新。
     static var statusDescription: String {
+        if let cached = cachedStatusDescription { return cached }
+        let value = computeStatusDescription()
+        cachedStatusDescription = value
+        return value
+    }
+
+    private static var cachedStatusDescription: String?
+
+    /// App 重新激活（比如刚从「系统设置 → 登录项」回来）时刷新缓存
+    static func refreshStatusCache() {
+        cachedStatusDescription = computeStatusDescription()
+    }
+
+    private static func computeStatusDescription() -> String {
         if FileManager.default.fileExists(atPath: agentURL.path) {
             return "已启用（LaunchAgent）"
         }
@@ -52,11 +68,19 @@ enum LaunchAtLogin {
     /// 设置登录自启，返回错误描述（nil 表示成功）
     @discardableResult
     static func set(_ enabled: Bool) -> String? {
-        enabled ? enable() : disable()
+        let result = enabled ? enable() : disable()
+        refreshStatusCache()
+        return result
     }
 
     private static func enable() -> String? {
         if isEnabled { return nil }
+
+        // 已经登记过、只等用户在系统设置里点允许：这时再补一条 LaunchAgent，
+        // 登录时会同时被 launchd 和 SMAppService 各拉一次，等于起两份进程。直接提示等批准即可。
+        if SMAppService.mainApp.status == .requiresApproval {
+            return "登录项已登记，需要在「系统设置 → 通用 → 登录项」里允许 AlienMAC 后才生效"
+        }
 
         // 1) 首选系统原生登录项
         if SMAppService.mainApp.status != .enabled {

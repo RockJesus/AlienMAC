@@ -110,6 +110,7 @@ final class SettingsStore: ObservableObject {
     // MARK: - 路径
 
     private let queue = DispatchQueue(label: "com.alienmac.settings", qos: .utility)
+    private static let queueKey = DispatchSpecificKey<UInt8>()
     private var saveWorkItem: DispatchWorkItem?
 
     private var directoryURL: URL {
@@ -125,6 +126,7 @@ final class SettingsStore: ObservableObject {
     // MARK: - 初始化
 
     private init() {
+        queue.setSpecific(key: Self.queueKey, value: 1)
         var loaded = Self.load(from: SettingsStore.makeFileURLStatic())
         // 一次性迁移：旧版本默认「启动恢复」为开，会在开 app 时重刷一遍灯光（看起来像闪一下）。
         // 按新行为改成默认「保持设备当前灯光」，只在首次升级后强制关一次，之后以用户设置里的开关为准。
@@ -166,22 +168,42 @@ final class SettingsStore: ObservableObject {
         queue.asyncAfter(deadline: .now() + 0.4, execute: work)
     }
 
-    /// 立即落盘（退出应用前调用）
+    /// 异步落盘（正常改动走这里，0.4 秒防抖之后也会调到）
     func saveNow() {
         let value = snapshot
         let url = fileURL
         let dir = directoryURL
         queue.async {
-            let encoder = JSONEncoder()
-            encoder.dateEncodingStrategy = .iso8601
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            do {
-                try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-                let data = try encoder.encode(value)
-                try data.write(to: url, options: .atomic)
-            } catch {
-                NSLog("AlienMAC settings save failed: \(error.localizedDescription)")
+            Self.write(value, to: url, directory: dir)
+        }
+    }
+
+    /// 同步落盘：退出应用前必须用它。
+    /// 原来 `applicationWillTerminate` 调的也是异步版，进程退出比写盘快时最后几次改动就丢了
+    /// （比如刚拖完亮度就 ⌘Q，下次启动回到旧亮度）。
+    func flush() {
+        let value = snapshot
+        let url = fileURL
+        let dir = directoryURL
+        if DispatchQueue.getSpecific(key: Self.queueKey) != nil {
+            Self.write(value, to: url, directory: dir)
+        } else {
+            queue.sync {
+                Self.write(value, to: url, directory: dir)
             }
+        }
+    }
+
+    private static func write(_ value: Snapshot, to url: URL, directory: URL) {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let data = try encoder.encode(value)
+            try data.write(to: url, options: .atomic)
+        } catch {
+            NSLog("AlienMAC settings save failed: \(error.localizedDescription)")
         }
     }
 
