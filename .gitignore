@@ -16,3 +16,6 @@ AlienMAC.xcodeproj/
 
 # 临时文件
 *.tmp
+
+# 本机偏好设置（可能含 HA 主机 / 账号），不入库
+settings.json
