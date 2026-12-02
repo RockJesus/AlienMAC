@@ -475,9 +475,10 @@ final class LaptopSceneNSView: SCNView {
 
     private func startWallpaperTicker() {
         wallpaperTimer?.invalidate()
-        // 60Hz 轮询、由 hasNewPixelBuffer 决定真正贴帧：
-        // 30Hz 轮询会和视频帧率错相，实测只泵到 16–18fps，屏内视频看着发顿。
-        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
+        // 120Hz 轮询、由 hasNewPixelBuffer 决定真正贴帧：
+        // 视频是 25fps（40ms 一帧），60Hz 采样点会和帧边界错相，实测每 10 帧漏 1 帧；
+        // 8.3ms 采样一次就能稳定落在每个帧边界内，轮询本身只是取一次时间戳，开销可忽略。
+        let timer = Timer(timeInterval: 1.0 / 120.0, repeats: true) { [weak self] _ in
             self?.pumpWallpaperFrame()
         }
         RunLoop.main.add(timer, forMode: .common)
@@ -497,11 +498,11 @@ final class LaptopSceneNSView: SCNView {
 
     private var lastWallpaperPump: CFTimeInterval = 0
     /// 交互 / 动效期间按视频原始 30fps 泵帧
-    private static let wallpaperPumpActive: CFTimeInterval = 1.0 / 30.0
+    private static let wallpaperPumpActive: CFTimeInterval = 1.0 / 40.0
     /// 静置时降到 12fps：屏内视频是背景装饰，肉眼几乎看不出差别，CPU 省一大截
     private static let wallpaperPumpIdle: CFTimeInterval = 1.0 / 12.0
     /// 屏幕材质在建模里只占几百像素宽，1080p 全尺寸贴图纯属浪费
-    private static let wallpaperTextureWidth: CGFloat = 720
+    private static let wallpaperTextureWidth: CGFloat = 640
 
     /// 按当前活跃度把播放器最新一帧贴到屏幕材质
     private func pumpWallpaperFrame() {
@@ -525,6 +526,11 @@ final class LaptopSceneNSView: SCNView {
         guard itemTime.isValid,
               output.hasNewPixelBuffer(forItemTime: itemTime),
               let pixelBuffer = output.copyPixelBuffer(forItemTime: itemTime, itemTimeForDisplay: nil) else { return }
+        // 120Hz 轮询会在同一帧的有效窗口里多次命中；itemTime 由 hostTime 内插而来，
+        // 同一帧之间会有毫秒级抖动，所以按 20ms 阈值判重，重复命中不再重复转换（白烧 CPU）
+        let itemSeconds = CMTimeGetSeconds(itemTime)
+        if itemSeconds.isFinite, abs(itemSeconds - lastPumpedItemSeconds) < 0.02 { return }
+        lastPumpedItemSeconds = itemSeconds
         // 视频帧直接按 Metal 纹理交给 SceneKit：零 CPU 缩放、零 readback，
         // 之前 vImage 后台转换每帧来回要 40–50ms，泵帧只能跑到 18fps，视频一顿一顿。
         // 1080p 视频帧直接贴到屏幕上这块小平面属于 4 倍缩小，外部 IOSurface 纹理
@@ -538,10 +544,16 @@ final class LaptopSceneNSView: SCNView {
                 guard let self else { return }
                 self.wallpaperConvertInFlight = false
                 guard let cgImage else { return }
-                self.lastWallpaperFrame = NSImage(cgImage: cgImage,
-                                                 size: NSSize(width: cgImage.width, height: cgImage.height))
+                // NSImage 只给网页截图/探针用，没必要每帧都包一层（每帧多一次 1MB 拷贝）
+                let now2 = CACurrentMediaTime()
+                if self.lastWallpaperFrame == nil || now2 - self.lastWallpaperFrameAt >= 0.5 {
+                    self.lastWallpaperFrameAt = now2
+                    self.lastWallpaperFrame = NSImage(cgImage: cgImage,
+                                                      size: NSSize(width: cgImage.width, height: cgImage.height))
+                }
                 // SceneKit 直接吃 CGImage，会自己做 mipmap，缩小采样干净
                 self.screenMaterial?.diffuse.contents = cgImage
+                PerfProbe.shared.hit("wp.painted")
             }
         }
     }
@@ -568,6 +580,9 @@ final class LaptopSceneNSView: SCNView {
     }
 
     /// 把 32BGRA 的 CVPixelBuffer 缩到指定宽度并转 CGImage（纯 CPU，无 GPU readback）
+    /// 缩放用双线性（kvImageNoFlags），结果包成 CFData 交给 CGDataProvider
+    /// （SceneKit 异步持有 contents，缓冲必须活到图像释放）；屏幕材质在场景里只有几百像素宽，
+    /// 高质重采样（kvImageHighQualityResampling）多出的开销换不来肉眼可见的收益，实测却是泵帧掉到 21fps 的主因之一。
     private static func scaledCGImage(from pixelBuffer: CVPixelBuffer, maxWidth: CGFloat) -> CGImage? {
         CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
@@ -580,22 +595,28 @@ final class LaptopSceneNSView: SCNView {
         let dstW = Int(min(maxWidth, CGFloat(srcW)))
         let dstH = max(1, Int((CGFloat(srcH) * CGFloat(dstW) / CGFloat(srcW)).rounded()))
         let bytesPerRow = dstW * 4
-        var pixels = [UInt8](repeating: 0, count: bytesPerRow * dstH)
-        let scaled = pixels.withUnsafeMutableBytes { raw -> Bool in
-            guard let addr = raw.baseAddress else { return false }
-            var dst = vImage_Buffer(data: addr, height: vImagePixelCount(dstH),
-                                    width: vImagePixelCount(dstW), rowBytes: bytesPerRow)
-            if dstW == srcW {
-                return vImageCopyBuffer(&src, &dst, 4, vImage_Flags(kvImageNoFlags)) == kvImageNoError
-            }
-            return vImageScale_ARGB8888(&src, &dst, nil, vImage_Flags(kvImageHighQualityResampling)) == kvImageNoError
+        let byteCount = bytesPerRow * dstH
+        guard let raw = malloc(byteCount) else { return nil }
+        var dst = vImage_Buffer(data: raw, height: vImagePixelCount(dstH),
+                                width: vImagePixelCount(dstW), rowBytes: bytesPerRow)
+        let ok: Bool
+        if dstW == srcW {
+            ok = vImageCopyBuffer(&src, &dst, 4, vImage_Flags(kvImageNoFlags)) == kvImageNoError
+        } else {
+            ok = vImageScale_ARGB8888(&src, &dst, nil, vImage_Flags(kvImageNoFlags)) == kvImageNoError
         }
-        guard scaled, let provider = CGDataProvider(data: Data(pixels) as CFData) else { return nil }
-        return CGImage(width: dstW, height: dstH, bitsPerComponent: 8, bitsPerPixel: 32,
+        guard ok else { free(raw); PerfProbe.shared.hit("wp.scaleFail"); return nil }
+        // 交给 CFData 托管：SceneKit 会异步持有 contents，不能让像素缓冲挂在可能提前释放的裸指针上
+        let data = Data(bytes: raw, count: byteCount)
+        free(raw)
+        guard let provider = CGDataProvider(data: data as CFData) else { PerfProbe.shared.hit("wp.providerFail"); return nil }
+        guard let image = CGImage(width: dstW, height: dstH, bitsPerComponent: 8, bitsPerPixel: 32,
                        bytesPerRow: bytesPerRow, space: CGColorSpaceCreateDeviceRGB(),
                        bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue
                                                 | CGBitmapInfo.byteOrder32Little.rawValue),
                        provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+        else { PerfProbe.shared.hit("wp.imageFail"); return nil }
+        return image
     }
 
     private func setWallpaperPlaying(_ playing: Bool) {
@@ -640,6 +661,9 @@ final class LaptopSceneNSView: SCNView {
     private static let wallpaperConvertQueue = DispatchQueue(label: "com.alienmac.wallpaper.convert", qos: .userInitiated)
     /// 主线程独占读写：一帧转换没做完就不再排队新帧，避免积压
     private var wallpaperConvertInFlight = false
+    private var lastWallpaperFrameAt: CFTimeInterval = 0
+    /// 上一次真正贴出去的帧时间（秒），用于在同帧多次命中时去重
+    private var lastPumpedItemSeconds: Double = -1
     /// 壁纸视频的亮段（0~6.4s 是黑场淡入，13s 之后又黑回去）
     static let wallpaperLoopStart = CMTime(seconds: 7.4, preferredTimescale: 600)
     static let wallpaperLoopEnd: Double = 12.05
