@@ -269,6 +269,12 @@ final class LaptopSceneNSView: SCNView {
     private var floorNode: SCNNode?
     private static let floorReflectivity: CGFloat = 0.22
     /// 每个灯区上次真正写进材质的颜色 / 强度，用来判断这一帧到底要不要重绘
+    /// 深静置定格：抓一张静态快照盖在视图上，再把 3D 场景整个摘掉，
+    /// SceneKit 连 1 fps 的出帧都没有了
+    private var freezeImageView: NSImageView?
+    private var isFrozen3D = false
+    private var freezeEventMonitor: Any?
+
     private var zoneMaterialKeys: [LightZone: ZoneMaterialKey] = [:]
     /// 描边结点的 opacity / isHidden 上次写入值：写重复值也会把结点标脏，触发整场景重绘
     private var outlineAppliedOpacity: [LightZone: CGFloat] = [:]
@@ -2764,6 +2770,11 @@ final class LaptopSceneNSView: SCNView {
     // MARK: 每帧刷新
 
     func tick() {
+        if isFrozen3D {
+            // 定格期间只做唤醒判断，不动相机、不碰材质
+            updateIdleRendering()
+            return
+        }
         if window != nil && shouldSuspendRendering {
             PerfProbe.shared.hit("tickSuspended")
             return
@@ -2825,6 +2836,66 @@ final class LaptopSceneNSView: SCNView {
         PerfProbe.shared.hit(on ? "opaqueIdleOn" : "opaqueIdleOff")
     }
 
+    /// 深静置定格：拍一张正常画质的快照盖在视图上，然后把场景整个摘掉。
+    /// 这样连那 1 fps 的出帧也省了（这台机器上 1 fps 就要 7% CPU）。
+    private func freezeSceneForIdle() {
+        guard !isFrozen3D, window != nil, bounds.width > 2, bounds.height > 2 else { return }
+        // 定格图按正常画质拍，避免恢复后前后画面观感对不上
+        if let cam = pointOfView?.camera {
+            cam.wantsHDR = true
+            cam.bloomIntensity = 0.3
+        }
+        antialiasingMode = .multisampling2X
+        if let floor = floorNode?.geometry as? SCNFloor {
+            floor.reflectivity = Self.floorReflectivity
+        }
+        isPlaying = true
+        rendersContinuously = true
+        let image = self.snapshot()
+        let box = NSImageView(frame: bounds)
+        box.image = image
+        box.imageScaling = .scaleAxesIndependently
+        box.autoresizingMask = [.width, .height]
+        addSubview(box)
+        freezeImageView = box
+        self.scene = nil
+        self.rendersContinuously = false
+        self.isPlaying = false
+        isFrozen3D = true
+        // 定格期间任何用户输入都要立刻解冻，不能等 tick 轮询：
+        // 否则第一次点击会打空（场景不在，点不到灯区）
+        freezeEventMonitor = NSEvent.addLocalMonitorForEvents(
+            matching: [.mouseMoved, .leftMouseDown, .rightMouseDown, .scrollWheel, .keyDown, .flagsChanged, .leftMouseDragged]
+        ) { [weak self] event in
+            guard let self, self.isFrozen3D else { return event }
+            self.thawSceneIfNeeded()
+            return event
+        }
+        PerfProbe.shared.hit("freeze3D")
+    }
+
+    /// 有任何操作立刻重建场景：定格期间节点引用都失效，缓存必须一起清掉
+    private func thawSceneIfNeeded() {
+        guard isFrozen3D else { return }
+        isFrozen3D = false
+        if let monitor = freezeEventMonitor {
+            NSEvent.removeMonitor(monitor)
+            freezeEventMonitor = nil
+        }
+        freezeImageView?.removeFromSuperview()
+        freezeImageView = nil
+        zoneMaterialKeys.removeAll()
+        outlineApplied.removeAll()
+        outlineAppliedOpacity.removeAll()
+        outlineAppliedHidden.removeAll()
+        seamAppliedOpacity.removeAll()
+        seamAppliedHidden.removeAll()
+        seamAppliedColor.removeAll()
+        build()
+        refreshLighting()
+        PerfProbe.shared.hit("thaw3D")
+    }
+
     /// 地面反射开关：反射是「每帧再渲染一遍整个场景」，静置时关掉最划算
     private func setFloorReflection(_ on: Bool) {
         guard let floor = floorNode?.geometry as? SCNFloor else { return }
@@ -2872,6 +2943,11 @@ final class LaptopSceneNSView: SCNView {
         guard window != nil, !shouldSuspendRendering else { return }
         let now = CACurrentMediaTime()
         let idleFor = now - lastInteraction
+        if isFrozen3D {
+            let keepFrozen = !needsFastTick && !outlineFadeMoving && cameraFlight == nil && idleFor > 20
+            if !keepFrozen { thawSceneIfNeeded() }
+            return
+        }
         // 20 秒没人碰：连壁纸视频一起定格，画面完全静止，SceneKit 一帧都不出
         if !needsFastTick && !outlineFadeMoving && cameraFlight == nil && idleFor > 20 {
             if wallpaperTimer != nil { setWallpaperPlaying(false) }
@@ -2885,6 +2961,7 @@ final class LaptopSceneNSView: SCNView {
             }
             setIdleQuality(true)
             preferredFramesPerSecond = 1
+            freezeSceneForIdle()
             return
         }
         let still = !needsFastTick
@@ -2915,7 +2992,7 @@ final class LaptopSceneNSView: SCNView {
     }
 
     private func refreshLighting() {
-        guard let vm = viewModel else { return }
+        guard !isFrozen3D, let vm = viewModel else { return }
         PerfProbe.shared.hit("refreshLighting")
         let brightness = CGFloat(vm.brightness / 100.0)
         let time = CACurrentMediaTime()
