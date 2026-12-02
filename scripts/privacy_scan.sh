@@ -35,6 +35,65 @@ scan "绝对用户路径" '/Users/[A-Za-z0-9._-]+|/home/[A-Za-z0-9._-]+|[A-Za-z]
 scan "私有子域名" '(ha|fn|dyc|[a-z0-9-]+)\.rockjesus\.cn'
 scan "MQTT 明文密码落盘" 'defaults\.set\([^)]*AlienMAC\.haPass'
 
+# 图片：二进制里可能残留导出时的本机路径
+IMG_HITS=""
+while IFS= read -r f; do
+  [ -z "$f" ] && continue
+  if grep -aqE '/Users/[A-Za-z0-9._-]+|/home/[A-Za-z0-9._-]+' "$f"; then
+    IMG_HITS="${IMG_HITS}   $f: 内嵌本机路径"$'\n'
+  fi
+done < <(git ls-files | grep -iE '\.(jpg|jpeg|png|heic|tiff)$')
+if [ -n "$IMG_HITS" ]; then
+  echo "❌ 图片内嵌本机路径"
+  printf '%s' "$IMG_HITS"
+  FAIL=1
+else
+  echo "✅ 图片内嵌本机路径"
+fi
+
+# 图片元数据：作者 / 版权 / 来源 / GPS 可能带出设备主人信息
+img_meta() {
+  if command -v exiftool >/dev/null 2>&1; then
+    exiftool -s -Artist -Copyright -Creator -OwnerName -GPSLatitude -GPSLongitude -UserComment "$1" 2>/dev/null \
+      | awk -F': ' 'NF>1 && $2!="" && $2!="-"'
+  elif command -v mdls >/dev/null 2>&1; then
+    mdls -name kMDItemAuthors -name kMDItemCopyright -name kMDItemWhereFroms "$1" 2>/dev/null \
+      | grep -vE '= \(null\)|= \(\)|^$'
+  fi
+}
+if command -v exiftool >/dev/null 2>&1 || command -v mdls >/dev/null 2>&1; then
+  META_HITS=""
+  while IFS= read -r f; do
+    [ -z "$f" ] && continue
+    m=$(img_meta "$f")
+    [ -n "$m" ] && META_HITS="${META_HITS}   $f: ${m}"$'\n'
+  done < <(git ls-files | grep -iE '\.(jpg|jpeg|png|heic|tiff)$')
+  if [ -n "$META_HITS" ]; then
+    echo "❌ 图片元数据（作者 / 版权 / 来源 / GPS）"
+    printf '%s' "$META_HITS"
+    FAIL=1
+  else
+    echo "✅ 图片元数据（作者 / 版权 / 来源 / GPS）"
+  fi
+else
+  echo "⏭  跳过图片元数据检查（本机既无 exiftool 也无 mdls，CI 环境正常跳过）"
+fi
+
+# 构建产物：本机用户名会被编进编译路径，发布前必须干净
+APP_BIN="build/AlienMAC.app/Contents/MacOS/AlienMAC"
+if [ -f "$APP_BIN" ]; then
+  BIN_HITS=$(grep -aohE '/Users/[A-Za-z0-9._-]+' "$APP_BIN" 2>/dev/null | sort -u | head -5)
+  if [ -n "$BIN_HITS" ]; then
+    echo "❌ 构建产物内嵌本机路径"
+    printf '%s\n' "$BIN_HITS" | sed 's/^/   /'
+    FAIL=1
+  else
+    echo "✅ 构建产物内嵌本机路径"
+  fi
+else
+  echo "⏭  跳过构建产物检查（无 $APP_BIN，CI 中正常跳过）"
+fi
+
 if [ "$FAIL" -ne 0 ]; then
   echo ""
   echo "脱敏自检未通过：请删掉命中内容后重试。"

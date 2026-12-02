@@ -17,6 +17,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: 安装 exiftool（图片元数据检查）
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libimage-exiftool-perl
+
       - name: 仓库脱敏自检
         run: bash scripts/privacy_scan.sh
 
