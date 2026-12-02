@@ -11,7 +11,7 @@ scan() {
   hits=$(git ls-files -z \
     | grep -zvE '\.(png|icns|mp4|app)$' \
     | xargs -0 grep -nIE "$pattern" 2>/dev/null \
-    | grep -vE 'shields\.io|apple\.com/DTDs|https://rockjesus\.cn|作者博客|github\.com/RockJesus|com\.alienmac|removeObject|set\(password' || true)
+    | grep -vE 'shields\.io|apple\.com/DTDs|https://rockjesus\.cn|作者博客|github\.com/RockJesus|com\.alienmac|removeObject|set\(password|对方 IP，例如 192\.168\.1\.23|127\.0\.0\.1' || true)
   if [ -n "$hits" ]; then
     echo "❌ $label"
     echo "$hits" | sed 's/^/   /'
@@ -24,7 +24,12 @@ scan() {
 scan "GitHub / 云厂商令牌" 'ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{12,}|xox[baprs]-[A-Za-z0-9-]{10,}|sk-[A-Za-z0-9]{20,}'
 scan "私钥文件头" '-----BEGIN [A-Z ]*PRIVATE KEY-----'
 scan "邮箱地址" '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'
-scan "IPv4 字面量" '\b((25[0-5]|2[0-4][0-9]|1?[0-9]{1,2})\.){3}(25[0-5]|2[0-4][0-9]|1?[0-9]{1,2})\b'
+# 只查真正可能暴露网络拓扑的地址：私网 / 回环 / 链路本地。
+# 原来的全量 IPv4 正则会命中 AWCC 版本号（1.0.0.0、6.14.20.0 这类），把门禁刷成永远失败，
+# 真出事时反而看不出来。
+OCT='(25[0-5]|2[0-4][0-9]|1?[0-9]{1,2})'
+scan "私网 / 本机 IPv4" "\b(10\.(${OCT}\.){2}${OCT}|192\.168\.(${OCT}\.){2}${OCT}|172\.(1[6-9]|2[0-9]|3[01])\.(${OCT}\.){2}${OCT}|127\.0\.0\.1|169\.254\.(${OCT}\.){2}${OCT})\b"
+scan "硬编码 HA 主机 / 账号" '\b(host|username)\s*=\s*"[^"]{3,}"'
 scan "手机号" '\b1[3-9][0-9]{9}\b'
 scan "绝对用户路径" '/Users/[A-Za-z0-9._-]+|/home/[A-Za-z0-9._-]+|[A-Za-z]:\\\\Users\\\\'
 scan "私有子域名" '(ha|fn|dyc|[a-z0-9-]+)\.rockjesus\.cn'
