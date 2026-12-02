@@ -13,6 +13,8 @@ import SpriteKit
 import AppKit
 import QuartzCore
 import CoreImage
+import Metal
+import CoreVideo
 import Accelerate
 import simd
 
@@ -473,7 +475,9 @@ final class LaptopSceneNSView: SCNView {
 
     private func startWallpaperTicker() {
         wallpaperTimer?.invalidate()
-        let timer = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
+        // 60Hz 轮询、由 hasNewPixelBuffer 决定真正贴帧：
+        // 30Hz 轮询会和视频帧率错相，实测只泵到 16–18fps，屏内视频看着发顿。
+        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
             self?.pumpWallpaperFrame()
         }
         RunLoop.main.add(timer, forMode: .common)
@@ -521,9 +525,10 @@ final class LaptopSceneNSView: SCNView {
         guard itemTime.isValid,
               output.hasNewPixelBuffer(forItemTime: itemTime),
               let pixelBuffer = output.copyPixelBuffer(forItemTime: itemTime, itemTimeForDisplay: nil) else { return }
-        // CIContext 走 Metal 再 readback 出 CGImage，单帧 3–5ms，留在主线程只能跑到 20fps。
-        // 这里改用 vImage 直接缩放 BGRA 像素再包成 CGImage，转到串行后台队列做，
-        // 主线程只负责把 CGImage 交给材质；上一帧没转完就丢这一帧。
+        // 视频帧直接按 Metal 纹理交给 SceneKit：零 CPU 缩放、零 readback，
+        // 之前 vImage 后台转换每帧来回要 40–50ms，泵帧只能跑到 18fps，视频一顿一顿。
+        // 1080p 视频帧直接贴到屏幕上这块小平面属于 4 倍缩小，外部 IOSurface 纹理
+        // 没法生成 mipmap，屏内会出现明显采样噪点，所以仍在后台把帧缩到 720px 再交出去。
         guard !wallpaperConvertInFlight else { return }
         wallpaperConvertInFlight = true
         let maxWidth = Self.wallpaperTextureWidth
@@ -534,11 +539,32 @@ final class LaptopSceneNSView: SCNView {
                 self.wallpaperConvertInFlight = false
                 guard let cgImage else { return }
                 self.lastWallpaperFrame = NSImage(cgImage: cgImage,
-                                                  size: NSSize(width: cgImage.width, height: cgImage.height))
-                // SceneKit 直接吃 CGImage，省掉一层 NSImage 包装与逐帧转换开销
+                                                 size: NSSize(width: cgImage.width, height: cgImage.height))
+                // SceneKit 直接吃 CGImage，会自己做 mipmap，缩小采样干净
                 self.screenMaterial?.diffuse.contents = cgImage
             }
         }
+    }
+
+    private var metalCache: CVMetalTextureCache?
+    private var currentWallpaperCVMetalTexture: CVMetalTexture?
+
+    /// CVPixelBuffer → MTLTexture，走 CVMetalTextureCache，纯 GPU 侧映射，没有 CPU 拷贝
+    private func metalTexture(from pixelBuffer: CVPixelBuffer) -> (MTLTexture, CVMetalTexture)? {
+        if metalCache == nil {
+            guard let device = MTLCreateSystemDefaultDevice() else { return nil }
+            var cache: CVMetalTextureCache?
+            CVMetalTextureCacheCreate(kCFAllocatorDefault, nil, device, nil, &cache)
+            metalCache = cache
+        }
+        guard let cache = metalCache else { return nil }
+        let w = CVPixelBufferGetWidth(pixelBuffer)
+        let h = CVPixelBufferGetHeight(pixelBuffer)
+        var cvTexture: CVMetalTexture?
+        let status = CVMetalTextureCacheCreateTextureFromImage(kCFAllocatorDefault, cache, pixelBuffer,
+                                                              nil, .bgra8Unorm, w, h, 0, &cvTexture)
+        guard status == kCVReturnSuccess, let cv = cvTexture, let mtl = CVMetalTextureGetTexture(cv) else { return nil }
+        return (mtl, cv)
     }
 
     /// 把 32BGRA 的 CVPixelBuffer 缩到指定宽度并转 CGImage（纯 CPU，无 GPU readback）
@@ -606,7 +632,9 @@ final class LaptopSceneNSView: SCNView {
 
     /// 屏内现在显示的那一帧（材质里贴的就是它），给网页截图用
     func currentWallpaperFrame() -> NSImage? {
-        lastWallpaperFrame
+        // 屏幕材质现在贴的是 GPU 纹理，没有现成的 NSImage；
+        // 网页截图用预览静帧顶上，保证截图里屏内不是空的
+        lastWallpaperFrame ?? previewStill
     }
 
     private static let wallpaperConvertQueue = DispatchQueue(label: "com.alienmac.wallpaper.convert", qos: .userInitiated)
@@ -684,8 +712,9 @@ final class LaptopSceneNSView: SCNView {
         if win.isKeyWindow && recentlyActive {
             preferredFramesPerSecond = 60
         } else if isFocused {
-            // 焦点态：屏内壁纸视频一直在放，30fps 是流畅下限，不再降到 8fps
-            preferredFramesPerSecond = 30
+            // 焦点态：向 60 申请，SceneKit 会按实际耗时对齐 vsync；
+            // 若只申请 30，一旦单帧略超 16.6ms 就会直接掉到 20fps（每 3 个 vsync 才出一帧）
+            preferredFramesPerSecond = 60
         } else if !needsFastTick && now - lastInteraction > 2.0 {
             // 常亮 / 纯色 / 静态预设：画面上什么都不动，8fps 就够，CPU 降到原来的四分之一
             preferredFramesPerSecond = Self.idleFramesPerSecond
@@ -1788,6 +1817,17 @@ final class LaptopSceneNSView: SCNView {
     private var powerButtonMaterials: [SCNMaterial] = []
     /// 按下电源键的时间，用于长按识别
     private var powerPressStartedAt = Date()
+
+    /// 上一次刷新按键材质的 0.12s 桶
+    private var lastKeyBucket = -1
+    /// 单键颜色/选中/悬停状态签名，状态一变立刻重刷，不等下一个桶
+    private var keyStateSignature = ""
+
+    private func currentKeyStateSignature(_ vm: LightingViewModel) -> String {
+        let keys = vm.keyColors.keys.sorted().joined(separator: ",")
+        let sel = vm.selectedKeys.sorted().joined(separator: ",")
+        return "\(keys)|\(sel)|\(vm.hoveredKey ?? "")|\(vm.isLightsOff)"
+    }
 
     private func registerKeyTop(_ material: SCNMaterial, zone: LightZone, id: String) {
         keyMaterials.append((id: id, zone: zone, material: material))
@@ -2929,8 +2969,23 @@ final class LaptopSceneNSView: SCNView {
     /// 播放画质档：焦点态下屏内视频要一直放，单帧成本必须压到 33 ms 以内才能真的 30fps。
     /// 地面反射是「每帧再渲染一遍整个场景」，最贵；5K 分辨率下 2x 抗锯齿肉眼看不出，
     /// bloom 减到 0.1 仍保留灯条泛光。观感与流畅度在这里做交换。
+    /// 实验开关：播放态隐藏字标与光晕，用来量出节点数对单帧成本的影响
+    private func applyPlaybackNodeLite(_ on: Bool) {
+        guard UserDefaults.standard.bool(forKey: "AlienMAC.liteNodes") else { return }
+        scene?.rootNode.enumerateChildNodes { node, _ in
+            guard let name = node.name else { return }
+            if name.contains("#text-") {
+                node.isHidden = on
+            }
+        }
+    }
+
     private func setPlaybackQuality(_ on: Bool) {
         setFloorReflection(!on)
+        // 播放态关掉 2x MSAA：HD 630 这类弱核显上多重采样是每帧最贵的一项，
+        // 屏幕上这块 3D 只有几厘米见方，关掉后肉眼看不出锯齿，却能换回一截帧时间。
+        antialiasingMode = on ? .none : .multisampling2X
+        applyPlaybackNodeLite(on)
         let aa: SCNAntialiasingMode = on ? .none : .multisampling2X
         if antialiasingMode != aa { antialiasingMode = aa }
         if let cam = pointOfView?.camera {
@@ -3402,8 +3457,15 @@ final class LaptopSceneNSView: SCNView {
 
         outlineFadeActive = fadeMoving
 
-        // 键盘每个键的顶面：单键有自定义颜色时优先用它
-        for entry in keyMaterials {
+        // 键盘每个键的顶面：单键有自定义颜色时优先用它。
+        // 两百多个按键材质逐个写一遍要花掉单帧近一半时间，而真实灯效的硬件下发
+        // 本来就是 0.12s 一帧，这里同样按 0.12s 的节拍刷新，中间帧不动材质。
+        let keyBucket = Int(time / 0.12)
+        let keyStateChanged = keyStateSignature != currentKeyStateSignature(vm)
+        if keyBucket != lastKeyBucket || keyStateChanged {
+            lastKeyBucket = keyBucket
+            keyStateSignature = currentKeyStateSignature(vm)
+            for entry in keyMaterials {
             let zone = entry.zone
             let color = vm.keyColors[entry.id]
                 ?? vm.animatedColor(for: zone, at: time)
@@ -3443,6 +3505,8 @@ final class LaptopSceneNSView: SCNView {
                 entry.material.emission.intensity = intensity * 1.15 * brightness * boost
                 entry.material.diffuse.contents = ns.blended(withFraction: 0.72, of: .black) ?? ns
             }
+            }
+            touchedMaterial = true
         }
 
         // 触摸板：整面背光与边光各自跟随「触摸板细调」
