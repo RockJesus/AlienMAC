@@ -685,13 +685,17 @@ final class LightingViewModel: ObservableObject {
         }
     }
 
+    /// 失焦暂停：视图层在窗口失去焦点时置 true，逐帧灯效不再下发，硬件停在最后一帧
+    var isPlaybackPaused = false
+
     /// 逐帧灯效的硬件同步：光谱 / 光波 / 扫描靠 App 每 0.12 秒下发一帧
     func syncSoftwareAnimation() {
         if isSoftwareEffect {
             guard softwareTimer == nil else { return }
             softwareTimer = Timer.scheduledTimer(withTimeInterval: 0.12, repeats: true) { [weak self] _ in
+                guard let self, !self.isPlaybackPaused else { return }
                 PerfProbe.shared.hit("anim.0.12")
-                self?.pushSoftwareFrame()
+                self.pushSoftwareFrame()
             }
             pushSoftwareFrame()
         } else {
@@ -701,6 +705,7 @@ final class LightingViewModel: ObservableObject {
     }
 
     private func pushSoftwareFrame() {
+        guard !isPlaybackPaused else { return }
         PerfProbe.shared.hit("swFrame")
         guard isConnected, isSoftwareEffect, !isLightsOff else { return }
         let zones = selectedZones.isEmpty

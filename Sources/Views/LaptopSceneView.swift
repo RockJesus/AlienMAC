@@ -367,9 +367,8 @@ final class LaptopSceneNSView: SCNView {
     /// 窗口不在前台也停机：切走冻结，回来恢复，避免后台按 30fps 空转
     private var shouldSuspendRendering: Bool {
         // 失焦即停机：窗口不是 key，或 App 不在最前面（点了别的 app、系统弹窗抢焦点）
-        // 只认两件事：窗口不可见、App 不在最前。NSApp.isActive 与 isKeyWindow 在这台机器上会抖，
-        // 抖一次就停一次渲染，壁纸视频跟着一格一格卡，所以不再作为判据
-        isWindowHidden || !appIsFrontmost
+        // 通知 + 主动轮询 App 激活状态双保险：个别会话里 resignActive 通知不会送到
+        isWindowHidden || focusLost || !NSApp.isActive
     }
 
     /// 焦点态：窗口在最前且未最小化。此时壁纸视频必须一直循环且流畅，任何静置都不许定格；
@@ -385,6 +384,10 @@ final class LaptopSceneNSView: SCNView {
 
     /// 真正需要停机的情况：失焦且用户允许失焦停机
     private var focusedRenderSuspended: Bool { shouldSuspendRendering && pauseOnUnfocus }
+
+    /// 焦点状态由系统通知维护：resignKey / resignActive 记失焦，becomeKey / becomeActive 记回焦。
+    /// 不轮询 frontmostApplication —— 在无头会话里它会一直报告自己是前台，永远停不下来。
+    private var focusLost = false
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
@@ -405,7 +408,16 @@ final class LaptopSceneNSView: SCNView {
         ]
         for (name, object) in targets {
             let token = NotificationCenter.default.addObserver(forName: name, object: object, queue: .main) { [weak self] _ in
-                self?.applyRenderPolicy()
+                guard let self else { return }
+                switch name {
+                case NSWindow.didResignKeyNotification, NSApplication.didResignActiveNotification:
+                    self.focusLost = true
+                case NSWindow.didBecomeKeyNotification, NSApplication.didBecomeActiveNotification:
+                    self.focusLost = false
+                default:
+                    break
+                }
+                self.applyRenderPolicy()
             }
             renderObservers.append(token)
         }
@@ -575,7 +587,9 @@ final class LaptopSceneNSView: SCNView {
     private func applyRenderPolicy() {
         guard window != nil else { return }
 
+        PerfProbe.shared.hit(focusedRenderSuspended ? "policySuspend" : "policyResume")
         if focusedRenderSuspended {
+            viewModel?.isPlaybackPaused = true
             if isPlaying {
                 isPlaying = false
                 isSuspendedForHidden = true
@@ -588,6 +602,7 @@ final class LaptopSceneNSView: SCNView {
             return
         }
 
+        viewModel?.isPlaybackPaused = false
         if isSuspendedForHidden || idleRenderingStopped || !isPlaying {
             isSuspendedForHidden = false
             idleRenderingStopped = false
@@ -3019,6 +3034,8 @@ final class LaptopSceneNSView: SCNView {
     /// 兜底停机：通知漏发时也能立刻把渲染停住（重复调用无副作用）
     func enforceSuspension() {
         guard window != nil else { return }
+        // 失焦时逐帧灯效也一并停掉，否则 HID 仍然每秒下发 60 多帧，CPU 压不下来
+        viewModel?.isPlaybackPaused = true
         if isPlaying || rendersContinuously {
             isPlaying = false
             rendersContinuously = false
