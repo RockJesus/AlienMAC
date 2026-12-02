@@ -367,8 +367,24 @@ final class LaptopSceneNSView: SCNView {
     /// 窗口不在前台也停机：切走冻结，回来恢复，避免后台按 30fps 空转
     private var shouldSuspendRendering: Bool {
         // 失焦即停机：窗口不是 key，或 App 不在最前面（点了别的 app、系统弹窗抢焦点）
-        isWindowHidden || !appIsFrontmost || !(window?.isKeyWindow ?? false) || !NSApp.isActive
+        // 只认两件事：窗口不可见、App 不在最前。NSApp.isActive 与 isKeyWindow 在这台机器上会抖，
+        // 抖一次就停一次渲染，壁纸视频跟着一格一格卡，所以不再作为判据
+        isWindowHidden || !appIsFrontmost
     }
+
+    /// 焦点态：窗口在最前且未最小化。此时壁纸视频必须一直循环且流畅，任何静置都不许定格；
+    /// 失焦后视频与光效一起暂停（见 applyRenderPolicy）。
+    private var isFocused: Bool {
+        window != nil && !shouldSuspendRendering
+    }
+
+    /// 「失焦后暂停视频与光效」开关（默认开）。关闭后失焦也会继续渲染与播放，仅用于对比。
+    private var pauseOnUnfocus: Bool {
+        (UserDefaults.standard.object(forKey: "AlienMAC.pauseOnUnfocus") as? Bool) ?? true
+    }
+
+    /// 真正需要停机的情况：失焦且用户允许失焦停机
+    private var focusedRenderSuspended: Bool { shouldSuspendRendering && pauseOnUnfocus }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
@@ -458,7 +474,8 @@ final class LaptopSceneNSView: SCNView {
     private func pumpWallpaperFrame() {
         guard let mat = screenMaterial, let player = wallpaperPlayer, let output = wallpaperOutput else { return }
         let now = CACurrentMediaTime()
-        let idleRate = !needsFastTick && now - lastInteraction > 2.0
+        // 焦点态必须按视频原始 30fps 泵帧，静置也不降速，否则屏内视频会一顿一顿
+        let idleRate = false
         guard now - lastWallpaperPump >= (idleRate ? Self.wallpaperPumpIdle : Self.wallpaperPumpActive) else { return }
         lastWallpaperPump = now
         PerfProbe.shared.hit("wallpaperPump")
@@ -558,8 +575,7 @@ final class LaptopSceneNSView: SCNView {
     private func applyRenderPolicy() {
         guard window != nil else { return }
 
-        NSLog("AlienMAC render policy: key=\(window?.isKeyWindow ?? false) active=\(NSApp.isActive) hidden=\(isWindowHidden) suspend=\(shouldSuspendRendering)")
-        if shouldSuspendRendering {
+        if focusedRenderSuspended {
             if isPlaying {
                 isPlaying = false
                 isSuspendedForHidden = true
@@ -578,6 +594,7 @@ final class LaptopSceneNSView: SCNView {
             rendersContinuously = true
             isPlaying = true
             if lidIsOpen { setWallpaperPlaying(true) }
+            setPlaybackQuality(true)
             videoFrozenForIdle = false
             scheduleVideoIdleFreeze()
         }
@@ -593,6 +610,9 @@ final class LaptopSceneNSView: SCNView {
         let recentlyActive = now - lastInteraction < 1.5
         if win.isKeyWindow && recentlyActive {
             preferredFramesPerSecond = 60
+        } else if isFocused {
+            // 焦点态：屏内壁纸视频一直在放，30fps 是流畅下限，不再降到 8fps
+            preferredFramesPerSecond = 30
         } else if !needsFastTick && now - lastInteraction > 2.0 {
             // 常亮 / 纯色 / 静态预设：画面上什么都不动，8fps 就够，CPU 降到原来的四分之一
             preferredFramesPerSecond = Self.idleFramesPerSecond
@@ -2782,7 +2802,7 @@ final class LaptopSceneNSView: SCNView {
             updateIdleRendering()
             return
         }
-        if window != nil && shouldSuspendRendering {
+        if window != nil && focusedRenderSuspended {
             PerfProbe.shared.hit("tickSuspended")
             return
         }
@@ -2829,6 +2849,36 @@ final class LaptopSceneNSView: SCNView {
         if antialiasingMode != aa { antialiasingMode = aa }
         setFloorReflection(!deep)
         setOpaqueForIdle(deep)
+    }
+
+    /// 播放画质档：焦点态下屏内视频要一直放，单帧成本必须压到 33 ms 以内才能真的 30fps。
+    /// 地面反射是「每帧再渲染一遍整个场景」，最贵；5K 分辨率下 2x 抗锯齿肉眼看不出，
+    /// bloom 减到 0.1 仍保留灯条泛光。观感与流畅度在这里做交换。
+    private func setPlaybackQuality(_ on: Bool) {
+        setFloorReflection(!on)
+        let aa: SCNAntialiasingMode = on ? .none : .multisampling2X
+        if antialiasingMode != aa { antialiasingMode = aa }
+        if let cam = pointOfView?.camera {
+            let bloom: CGFloat = on ? 0 : 0.3
+            if abs(cam.bloomIntensity - bloom) > 0.001 {
+                cam.bloomIntensity = bloom
+                PerfProbe.shared.hit(on ? "playbackQuality" : "fullQuality")
+            }
+            if on {
+                // 5K 全屏下 HDR + bloom 的逐像素后处理是单帧最大开销，播放态先关掉
+                if cam.wantsHDR { cam.wantsHDR = false }
+            } else if !cam.wantsHDR {
+                cam.wantsHDR = true
+            }
+        }
+        // 播放态按 1x 像素密度出图（再被窗口放大到 2x）：像素数降到四分之一，
+        // 帧率能真正跑到 30fps；模型是硬表面、边缘平滑，1x 以上肉眼看不出差别
+        let configured = (UserDefaults.standard.object(forKey: "AlienMAC.playbackScale") as? Double) ?? 1.0
+        let scale: CGFloat = on ? CGFloat(min(2.0, max(0.35, configured))) : (window?.backingScaleFactor ?? 2.0)
+        if let layer = self.layer, layer.contentsScale != scale {
+            layer.contentsScale = scale
+            PerfProbe.shared.hit(on ? "scale1x" : "scaleNative")
+        }
     }
 
     /// 静置时把绘图图层改成不透明：透明层每次合成都要做整幅 alpha 混合，
@@ -2983,9 +3033,24 @@ final class LaptopSceneNSView: SCNView {
     /// rendersContinuously 会按 display link 一帧一帧重画整个场景，
     /// 哪怕材质一个字节都没变，13 灯区 + 上百结点的场景照样吃掉 20~30% CPU。
     private func updateIdleRendering() {
-        guard window != nil, !shouldSuspendRendering else { return }
+        guard window != nil, !focusedRenderSuspended else { return }
         let now = CACurrentMediaTime()
         let idleFor = now - lastInteraction
+        if isFocused {
+            // 焦点态：视频必须持续循环，静置多久都不定格；渲染链路保持开启，
+            // 但用「播放画质档」压低单帧成本（关地面反射、关抗锯齿、bloom 减半）
+            if isFrozen3D { thawSceneIfNeeded() }
+            if lidIsOpen, wallpaperTimer == nil { setWallpaperPlaying(true) }
+            setPlaybackQuality(true)
+            idleRenderingStopped = false
+            if !rendersContinuously || !isPlaying || preferredFramesPerSecond < 30 {
+                rendersContinuously = true
+                isPlaying = true
+                preferredFramesPerSecond = 30
+            }
+            PerfProbe.shared.hit("focusPlayback")
+            return
+        }
         if isFrozen3D {
             let keepFrozen = idleFreezeEnabled && !needsFastTick && !outlineFadeMoving
             && cameraFlight == nil && idleFor > Self.deepIdleThreshold
