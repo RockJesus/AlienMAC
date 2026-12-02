@@ -56,6 +56,7 @@ final class TriggerEngine {
         // 电源状态与定时：20 秒一轮，够用且开销可忽略
         lastPowerIsAC = TriggerEngine.isOnACPower()
         let t = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in
+            PerfProbe.shared.hit("trigger")
             self?.pollPower()
             self?.pollClock()
         }

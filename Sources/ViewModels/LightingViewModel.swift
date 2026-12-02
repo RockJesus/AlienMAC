@@ -690,6 +690,7 @@ final class LightingViewModel: ObservableObject {
         if isSoftwareEffect {
             guard softwareTimer == nil else { return }
             softwareTimer = Timer.scheduledTimer(withTimeInterval: 0.12, repeats: true) { [weak self] _ in
+                PerfProbe.shared.hit("anim.0.12")
                 self?.pushSoftwareFrame()
             }
             pushSoftwareFrame()
@@ -700,6 +701,7 @@ final class LightingViewModel: ObservableObject {
     }
 
     private func pushSoftwareFrame() {
+        PerfProbe.shared.hit("swFrame")
         guard isConnected, isSoftwareEffect, !isLightsOff else { return }
         let zones = selectedZones.isEmpty
             ? LightZone.all
@@ -1756,6 +1758,7 @@ final class LightingViewModel: ObservableObject {
         marqueeOffset = 0
         controller.log("跑马灯已启动")
         marqueeTimer = Timer.scheduledTimer(withTimeInterval: 0.35, repeats: true) { [weak self] _ in
+            PerfProbe.shared.hit("marquee")
             self?.updateMarquee()
         }
         marqueeTimer?.fire()

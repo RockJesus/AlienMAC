@@ -136,6 +136,7 @@ final class WebBridge: ObservableObject {
         DispatchQueue.main.async { [weak self] in
             guard let self = self, self.heartbeat == nil else { return }
             self.heartbeat = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
+                PerfProbe.shared.hit("webbridge")
                 self?.queue.async {
                     guard let self = self else { return }
                     for nw in self.streams.values {

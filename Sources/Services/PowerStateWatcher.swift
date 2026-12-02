@@ -140,6 +140,7 @@ final class PowerStateWatcher: ObservableObject {
         }
 
         timer = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in
+            PerfProbe.shared.hit("power")
             self?.refresh(force: false)
         }
         refresh(force: true)

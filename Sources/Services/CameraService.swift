@@ -113,6 +113,7 @@ final class CameraService: NSObject, ObservableObject {
     private func startAwayTimer() {
         awayTimer?.invalidate()
         awayTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+            PerfProbe.shared.hit("camera.1s")
             guard let self else { return }
             if self.facePresent, let last = self.lastFaceAt, Date().timeIntervalSince(last) > 8 {
                 DispatchQueue.main.async { self.facePresent = false }

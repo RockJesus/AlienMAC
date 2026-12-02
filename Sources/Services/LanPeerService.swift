@@ -141,6 +141,7 @@ final class LanPeerService: NSObject, ObservableObject {
         browser?.delegate = self
         browser?.searchForServices(ofType: "_http._tcp.", inDomain: "local.")
         timer = Timer.scheduledTimer(withTimeInterval: 2.5, repeats: true) { [weak self] _ in
+            PerfProbe.shared.hit("lanpeer")
             self?.refreshAll()
         }
         LanBeacon.shared.onPeer = { [weak self] hello in

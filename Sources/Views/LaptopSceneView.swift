@@ -148,6 +148,13 @@ struct LaptopSceneView: NSViewRepresentable {
             timer?.invalidate()
             let t = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
                 guard let self, let view = self.view else { return }
+                // 窗口不可见 / 不在前台时，SceneKit 该停机：
+                // 不能只依赖通知（hide / occlusion 有漏发的场景），这里再兜一次底
+                if view.isRenderSuspended {
+                    view.enforceSuspension()
+                    return
+                }
+                view.resumeIfSuspended()
                 self.frameTick += 1
                 // 动效运行时 30fps 跟随；静态灯效降到 5fps，事件驱动时立即补一帧
                 if view.needsFastTick {
@@ -254,6 +261,21 @@ final class LaptopSceneNSView: SCNView {
     /// 键盘分界处「只画一次」的共用竖线，记录左右相邻灯区
     private var seamLines: [(node: SCNNode, left: LightZone, right: LightZone)] = []
     private var outlineLastTick: CFTimeInterval = 0
+    /// 描边这一帧是否仍在淡入淡出（有过渡就不能停渲染）
+    private var outlineFadeMoving = false
+    /// 已经因为「完全静止」关掉了 SceneKit 的连续出帧
+    private var idleRenderingStopped = false
+    /// 地面反射结点的引用：反射每帧要把场景再渲染一遍，静置时关掉能省一大半
+    private var floorNode: SCNNode?
+    private static let floorReflectivity: CGFloat = 0.22
+    /// 每个灯区上次真正写进材质的颜色 / 强度，用来判断这一帧到底要不要重绘
+    private var zoneMaterialKeys: [LightZone: ZoneMaterialKey] = [:]
+    /// 描边结点的 opacity / isHidden 上次写入值：写重复值也会把结点标脏，触发整场景重绘
+    private var outlineAppliedOpacity: [LightZone: CGFloat] = [:]
+    private var outlineAppliedHidden: [LightZone: Bool] = [:]
+    private var seamAppliedOpacity: [Int: CGFloat] = [:]
+    private var seamAppliedHidden: [Int: Bool] = [:]
+    private var seamAppliedColor: [Int: Int] = [:]
     private var outlineFadeActive = false
 
     // 拆解（爆炸视图）
@@ -320,10 +342,19 @@ final class LaptopSceneNSView: SCNView {
             || NSApp.isHidden
     }
 
+    var isRenderSuspended: Bool { shouldSuspendRendering }
+
+    /// App 是不是真的在最前面。NSApp.isActive 在这台机器上偶尔不跟着别的 App 激活而变，
+    /// 所以再用 frontmostApplication 兜一层，后台空转基本都出在这里
+    private var appIsFrontmost: Bool {
+        guard let front = NSWorkspace.shared.frontmostApplication else { return NSApp.isActive }
+        return front.processIdentifier == ProcessInfo.processInfo.processIdentifier
+    }
+
     /// 窗口不在前台也停机：切走冻结，回来恢复，避免后台按 30fps 空转
     private var shouldSuspendRendering: Bool {
-        // 失焦即停机：窗口不是 key，或 App 整体不在前台（点了别的 app、系统弹窗抢焦点）
-        isWindowHidden || !(window?.isKeyWindow ?? false) || !NSApp.isActive
+        // 失焦即停机：窗口不是 key，或 App 不在最前面（点了别的 app、系统弹窗抢焦点）
+        isWindowHidden || !appIsFrontmost || !(window?.isKeyWindow ?? false) || !NSApp.isActive
     }
 
     override func viewDidMoveToWindow() {
@@ -397,9 +428,27 @@ final class LaptopSceneNSView: SCNView {
         wallpaperTimer = nil
     }
 
-    /// 每 1/30 秒把播放器最新一帧贴到屏幕材质
+    private static let selectedOutlineColor = NSColor(calibratedRed: 0.3, green: 0.95, blue: 1.0, alpha: 1)
+    private static let normalOutlineColor = NSColor(calibratedWhite: 0.8, alpha: 1)
+    /// 每盏灯描边上次真正应用的状态，用于跳过无变化的重复遍历
+    private var outlineApplied: [LightZone: (alpha: CGFloat, selected: Bool)] = [:]
+
+    private var lastWallpaperPump: CFTimeInterval = 0
+    /// 交互 / 动效期间按视频原始 30fps 泵帧
+    private static let wallpaperPumpActive: CFTimeInterval = 1.0 / 30.0
+    /// 静置时降到 12fps：屏内视频是背景装饰，肉眼几乎看不出差别，CPU 省一大截
+    private static let wallpaperPumpIdle: CFTimeInterval = 1.0 / 12.0
+    /// 屏幕材质在建模里只占几百像素宽，1080p 全尺寸贴图纯属浪费
+    private static let wallpaperTextureWidth: CGFloat = 960
+
+    /// 按当前活跃度把播放器最新一帧贴到屏幕材质
     private func pumpWallpaperFrame() {
         guard let mat = screenMaterial, let player = wallpaperPlayer, let output = wallpaperOutput else { return }
+        let now = CACurrentMediaTime()
+        let idleRate = !needsFastTick && now - lastInteraction > 2.0
+        guard now - lastWallpaperPump >= (idleRate ? Self.wallpaperPumpIdle : Self.wallpaperPumpActive) else { return }
+        lastWallpaperPump = now
+        PerfProbe.shared.hit("wallpaperPump")
         if let duration = player.currentItem?.duration.seconds, duration.isFinite, duration > 1,
            let t = player.currentTime().seconds as Double?, t.isFinite, t >= duration - 0.06 {
             player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
@@ -413,7 +462,12 @@ final class LaptopSceneNSView: SCNView {
         guard itemTime.isValid,
               output.hasNewPixelBuffer(forItemTime: itemTime),
               let pixelBuffer = output.copyPixelBuffer(forItemTime: itemTime, itemTimeForDisplay: nil) else { return }
-        let ciImage = CIImage(cvPixelBuffer: pixelBuffer)
+        var ciImage = CIImage(cvPixelBuffer: pixelBuffer)
+        let maxWidth = Self.wallpaperTextureWidth
+        if ciImage.extent.width > maxWidth, ciImage.extent.width > 0 {
+            let scale = maxWidth / ciImage.extent.width
+            ciImage = ciImage.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        }
         guard let cgImage = Self.ciContext.createCGImage(ciImage, from: ciImage.extent) else { return }
         let image = NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
         lastWallpaperFrame = image
@@ -505,8 +559,9 @@ final class LaptopSceneNSView: SCNView {
             return
         }
 
-        if isSuspendedForHidden || !isPlaying {
+        if isSuspendedForHidden || idleRenderingStopped || !isPlaying {
             isSuspendedForHidden = false
+            idleRenderingStopped = false
             rendersContinuously = true
             isPlaying = true
             if lidIsOpen { setWallpaperPlaying(true) }
@@ -516,10 +571,21 @@ final class LaptopSceneNSView: SCNView {
         updateFrameRate()
     }
 
+    /// 静置且没有任何动效时的保底帧率：静态画面不需要 30fps
+    private static let idleFramesPerSecond = 8
+
     private func updateFrameRate() {
         guard let win = window, !isWindowHidden else { return }
-        let recentlyActive = CACurrentMediaTime() - lastInteraction < 1.5
-        preferredFramesPerSecond = (win.isKeyWindow && recentlyActive) ? 60 : 30
+        let now = CACurrentMediaTime()
+        let recentlyActive = now - lastInteraction < 1.5
+        if win.isKeyWindow && recentlyActive {
+            preferredFramesPerSecond = 60
+        } else if !needsFastTick && now - lastInteraction > 2.0 {
+            // 常亮 / 纯色 / 静态预设：画面上什么都不动，8fps 就够，CPU 降到原来的四分之一
+            preferredFramesPerSecond = Self.idleFramesPerSecond
+        } else {
+            preferredFramesPerSecond = 30
+        }
     }
 
     /// 任何鼠标操作/动画入口调用：短暂升到 60fps，静置后自动回落 30fps
@@ -565,6 +631,7 @@ final class LaptopSceneNSView: SCNView {
         self.rendersContinuously = true
         self.preferredFramesPerSecond = 30
         self.allowsCameraControl = false
+        self.delegate = self
 
         scene.background.contents = nil
         scene.lightingEnvironment.contents = Self.environmentImage()
@@ -598,7 +665,7 @@ final class LaptopSceneNSView: SCNView {
 
     private func buildFloor(_ root: SCNNode) {
         let floor = SCNFloor()
-        floor.reflectivity = 0.22
+        floor.reflectivity = Self.floorReflectivity
         floor.reflectionFalloffEnd = 70
         floor.reflectionFalloffStart = 6
         let mat = SCNMaterial()
@@ -610,6 +677,7 @@ final class LaptopSceneNSView: SCNView {
         node.position = SCNVector3(0, -1.4, 0)
         node.categoryBitMask = 2
         root.addChildNode(node)
+        floorNode = node
     }
 
     private func buildContactShadow(_ root: SCNNode) {
@@ -2696,13 +2764,146 @@ final class LaptopSceneNSView: SCNView {
     // MARK: 每帧刷新
 
     func tick() {
-        if window != nil && shouldSuspendRendering { return }
+        if window != nil && shouldSuspendRendering {
+            PerfProbe.shared.hit("tickSuspended")
+            return
+        }
+        PerfProbe.shared.hit("tick")
+        let t0 = PerfProbe.shared.mark()
         advanceCameraFlight()
+        PerfProbe.shared.since(t0, "flight")
+        let t1 = PerfProbe.shared.mark()
         refreshLighting()
+        PerfProbe.shared.since(t1, "refreshLighting")
+        let t2 = PerfProbe.shared.mark()
+        updateIdleRendering()
+        PerfProbe.shared.since(t2, "idleCheck")
+        // 动效停了以后自己把帧率降回来，不必等下一次鼠标事件
+        if preferredFramesPerSecond > Self.idleFramesPerSecond,
+           CACurrentMediaTime() - lastInteraction > 2.0,
+           !needsFastTick {
+            updateFrameRate()
+        }
+    }
+
+    struct ZoneMaterialKey: Equatable {
+        var r: Float
+        var g: Float
+        var b: Float
+        var intensity: Float
+        var boost: Float
+        var brightness: Float
+    }
+
+    /// 深静置低画质：HDR + bloom + 抗锯齿 + 地面反射全关。
+    /// 这台机器 Metal 走软件渲染时，单帧成本主要就砸在这几项上，画面本来就静止，
+    /// 关掉看不出差别，却能省掉大半 CPU。
+    private func setIdleQuality(_ deep: Bool) {
+        if let cam = pointOfView?.camera {
+            let hdr = !deep
+            if cam.wantsHDR != hdr {
+                cam.wantsHDR = hdr
+                cam.bloomIntensity = deep ? 0 : 0.3
+                PerfProbe.shared.hit(deep ? "qualityLow" : "qualityHigh")
+            }
+        }
+        let aa: SCNAntialiasingMode = deep ? .none : .multisampling2X
+        if antialiasingMode != aa { antialiasingMode = aa }
+        setFloorReflection(!deep)
+    }
+
+    /// 地面反射开关：反射是「每帧再渲染一遍整个场景」，静置时关掉最划算
+    private func setFloorReflection(_ on: Bool) {
+        guard let floor = floorNode?.geometry as? SCNFloor else { return }
+        let target: CGFloat = on ? Self.floorReflectivity : 0
+        guard abs(floor.reflectivity - target) > 0.001 else { return }
+        floor.reflectivity = target
+        PerfProbe.shared.hit(on ? "reflectionOn" : "reflectionOff")
+    }
+
+    /// 兜底恢复：通知漏发时也能把渲染重新打开（重复调用无副作用）
+    func resumeIfSuspended() {
+        guard window != nil else { return }
+        // 只有在「有人刚动过 / 有动效要跑」的时候才唤醒；
+        // 静置停机不能被这个兜底唤醒，否则会一帧停一帧开地来回抖
+        let needsWake = needsFastTick || CACurrentMediaTime() - lastInteraction < 1.5
+        guard needsWake else { return }
+        guard isSuspendedForHidden || idleRenderingStopped || !isPlaying else { return }
+        isSuspendedForHidden = false
+        idleRenderingStopped = false
+        setIdleQuality(false)
+        if !isPlaying { isPlaying = true }
+        if !rendersContinuously { rendersContinuously = true }
+        if lidIsOpen && wallpaperTimer == nil { setWallpaperPlaying(true) }
+        updateFrameRate()
+        PerfProbe.shared.hit("resume")
+    }
+
+    /// 兜底停机：通知漏发时也能立刻把渲染停住（重复调用无副作用）
+    func enforceSuspension() {
+        guard window != nil else { return }
+        if isPlaying || rendersContinuously {
+            isPlaying = false
+            rendersContinuously = false
+            preferredFramesPerSecond = 1
+            isSuspendedForHidden = true
+            setWallpaperPlaying(false)
+            PerfProbe.shared.hit("enforceSuspend")
+        }
+    }
+
+    /// 完全静止时连 SceneKit 的连续出帧一起关掉：
+    /// rendersContinuously 会按 display link 一帧一帧重画整个场景，
+    /// 哪怕材质一个字节都没变，13 灯区 + 上百结点的场景照样吃掉 20~30% CPU。
+    private func updateIdleRendering() {
+        guard window != nil, !shouldSuspendRendering else { return }
+        let now = CACurrentMediaTime()
+        let idleFor = now - lastInteraction
+        // 20 秒没人碰：连壁纸视频一起定格，画面完全静止，SceneKit 一帧都不出
+        if !needsFastTick && !outlineFadeMoving && cameraFlight == nil && idleFor > 20 {
+            if wallpaperTimer != nil { setWallpaperPlaying(false) }
+            if rendersContinuously || isPlaying {
+                rendersContinuously = false
+                isPlaying = false
+                PerfProbe.shared.hit("deepIdleStop")
+            }
+            if !idleRenderingStopped {
+                idleRenderingStopped = true
+            }
+            setIdleQuality(true)
+            preferredFramesPerSecond = 1
+            return
+        }
+        let still = !needsFastTick
+            && !outlineFadeMoving
+            && wallpaperTimer == nil
+            && cameraFlight == nil
+            && idleFor > 2.0
+        PerfProbe.shared.hit(still ? "still" : "notStill")
+        if isPlaying { PerfProbe.shared.hit("flag.playing") }
+        if rendersContinuously { PerfProbe.shared.hit("flag.continuous") }
+        if still {
+            // 不管之前记没记过，只要还在连续出帧就停掉：
+            // 别的地方（视口重建、策略回调）可能又把 rendersContinuously 打开过
+            idleRenderingStopped = true
+            if rendersContinuously || isPlaying {
+                rendersContinuously = false
+                isPlaying = false
+                PerfProbe.shared.hit("idleStop")
+            }
+            setFloorReflection(false)
+        } else if idleRenderingStopped {
+            idleRenderingStopped = false
+            setIdleQuality(false)
+            rendersContinuously = true
+            isPlaying = true
+            PerfProbe.shared.hit("idleWake")
+        }
     }
 
     private func refreshLighting() {
         guard let vm = viewModel else { return }
+        PerfProbe.shared.hit("refreshLighting")
         let brightness = CGFloat(vm.brightness / 100.0)
         let time = CACurrentMediaTime()
         // 悬停描边的过渡步长：首帧按 1/30 估，之后取真实帧间隔（最长 0.25s，切后台回来不会一次跳完）
@@ -2711,6 +2912,8 @@ final class LaptopSceneNSView: SCNView {
             : 1.0 / 30.0
         outlineLastTick = time
         var fadeMoving = false
+        var touchedMaterial = false
+        let tZone = PerfProbe.shared.mark()
 
         for (zone, visual) in zoneEntries {
             let color = vm.zoneColors[zone] ?? Color(red: 0.9, green: 0.2, blue: 0.9)
@@ -2745,7 +2948,15 @@ final class LaptopSceneNSView: SCNView {
             if selected { boost += 0.25 }
             if hovered { boost += 0.35 }
 
-            for material in visual.materials {
+            let diffuse = ns.blended(withFraction: 0.82, of: .black) ?? ns
+            // 颜色没变就别碰材质：每写一次 SceneKit 都会整场景重画一帧，
+            // 静态灯效下这正是 20~30% CPU 的来源
+            let key = ZoneMaterialKey(r: Float(ns.redComponent), g: Float(ns.greenComponent),
+                                      b: Float(ns.blueComponent), intensity: Float(intensity),
+                                      boost: Float(boost), brightness: Float(brightness))
+            let materialChanged = zoneMaterialKeys[zone] != key
+            if materialChanged { zoneMaterialKeys[zone] = key }
+            for material in visual.materials where materialChanged {
                 if material.name == "powerLogo" {
                     // 与 A 面同一张贴图：保留原本的霓虹质感，只加一层很弱的灯色辉光
                     let k = intensity * boost * brightness
@@ -2766,7 +2977,8 @@ final class LaptopSceneNSView: SCNView {
                 }
                 material.emission.contents = ns
                 material.emission.intensity = intensity * visual.glowIntensity * boost * 0.95 * brightness * (zone == .alienHead ? 0.38 : 1.0)
-                material.diffuse.contents = ns.blended(withFraction: 0.82, of: .black) ?? ns
+                material.diffuse.contents = diffuse
+                touchedMaterial = true
             }
 
             // 描边不再瞬间显隐：选中 → 全亮，悬停 → 七成，其余淡出；淡出比淡入慢，快速划过多盏也不闪
@@ -2782,36 +2994,70 @@ final class LaptopSceneNSView: SCNView {
             outlineAlphas[zone] = alpha
             outlineStates[zone] = ZoneOutlineState(alpha: alpha, selected: selected, hovered: hovered)
 
-            visual.outline.isHidden = alpha <= 0.01
-            visual.outline.opacity = alpha
-            let outlineColor = selected
-                ? NSColor(calibratedRed: 0.3, green: 0.95, blue: 1.0, alpha: 1)
-                : NSColor(calibratedWhite: 0.8, alpha: 1)
-            visual.outline.enumerateChildNodes { child, _ in
-                child.geometry?.firstMaterial?.emission.contents = outlineColor
-                child.geometry?.firstMaterial?.emission.intensity = (selected ? 0.9 : 0.35) * alpha
-                child.geometry?.firstMaterial?.diffuse.contents = outlineColor
+            // 描边结点可能上百个，只有透明度/选中态真的变了才重新遍历；
+            // 否则每帧 enumerateChildNodes 白白吃掉大量 CPU
+            let applied = outlineApplied[zone]
+            if applied == nil || abs(applied!.alpha - alpha) > 0.01 || applied!.selected != selected {
+                visual.outline.enumerateChildNodes { child, _ in
+                    child.geometry?.firstMaterial?.emission.contents = selected ? Self.selectedOutlineColor : Self.normalOutlineColor
+                    child.geometry?.firstMaterial?.emission.intensity = (selected ? 0.9 : 0.35) * alpha
+                    child.geometry?.firstMaterial?.diffuse.contents = selected ? Self.selectedOutlineColor : Self.normalOutlineColor
+                }
+                outlineApplied[zone] = (alpha, selected)
+                touchedMaterial = true
+            }
+            let hidden = alpha <= 0.01
+            if outlineAppliedHidden[zone] != hidden {
+                visual.outline.isHidden = hidden
+                outlineAppliedHidden[zone] = hidden
+                touchedMaterial = true
+            }
+            if outlineAppliedOpacity[zone].map({ abs($0 - alpha) > 0.005 }) ?? true {
+                visual.outline.opacity = alpha
+                outlineAppliedOpacity[zone] = alpha
             }
         }
 
+        PerfProbe.shared.since(tZone, "zones")
+        outlineFadeMoving = fadeMoving
+        // 连续渲染已关掉时，材质改了要主动标脏，否则画面会停在旧颜色上
+        if touchedMaterial {
+            PerfProbe.shared.hit("touched")
+            if !rendersContinuously { needsDisplay = true }
+        }
+
+        let tSeam = PerfProbe.shared.mark()
         // 交界共用竖线：取两侧里更亮的一侧样式（选中 > 悬停），任一侧亮点亮整条线
-        for seam in seamLines {
+        for (idx, seam) in seamLines.enumerated() {
             let l = outlineStates[seam.left] ?? ZoneOutlineState(alpha: 0, selected: false, hovered: false)
             let r = outlineStates[seam.right] ?? ZoneOutlineState(alpha: 0, selected: false, hovered: false)
             let pick = (l.rank, l.alpha) >= (r.rank, r.alpha) ? l : r
             // 拆解时键盘被拆成几块，分界线留在原地会像「没跟着升起的选择框」，直接收起
-            seam.node.isHidden = isExploded || pick.alpha <= 0.01
-            seam.node.opacity = pick.alpha
-            let seamColor = pick.selected
-                ? NSColor(calibratedRed: 0.3, green: 0.95, blue: 1.0, alpha: 1)
-                : NSColor(calibratedWhite: 0.8, alpha: 1)
-            if let mat = seam.node.geometry?.firstMaterial {
-                mat.emission.contents = seamColor
-                mat.emission.intensity = (pick.selected ? 0.9 : 0.35) * pick.alpha
-                mat.diffuse.contents = seamColor
+            let hidden = isExploded || pick.alpha <= 0.01
+            if seamAppliedHidden[idx] != hidden {
+                seam.node.isHidden = hidden
+                seamAppliedHidden[idx] = hidden
+                touchedMaterial = true
+            }
+            if seamAppliedOpacity[idx].map({ abs($0 - pick.alpha) > 0.005 }) ?? true {
+                seam.node.opacity = pick.alpha
+                seamAppliedOpacity[idx] = pick.alpha
+            }
+            // 颜色只在「选中态 / 透明度」变了才重写
+            let colorKey = Int((pick.alpha * 500).rounded()) &* 2 &+ (pick.selected ? 1 : 0)
+            if seamAppliedColor[idx] != colorKey {
+                seamAppliedColor[idx] = colorKey
+                let seamColor = pick.selected ? Self.selectedOutlineColor : Self.normalOutlineColor
+                if let mat = seam.node.geometry?.firstMaterial {
+                    mat.emission.contents = seamColor
+                    mat.emission.intensity = (pick.selected ? 0.9 : 0.35) * pick.alpha
+                    mat.diffuse.contents = seamColor
+                }
+                touchedMaterial = true
             }
         }
 
+        PerfProbe.shared.since(tSeam, "seams")
         // 鼠标 AlienFX 灯条：实时跟随「外设」页 AW558 控制台的颜色 / 亮度 / 光效
         if !mouseGlowMaterials.isEmpty {
             if time - lastAW558Poll > 0.1 {
@@ -3548,5 +3794,14 @@ final class LaptopSceneNSView: SCNView {
 
         image.unlockFocus()
         return image
+    }
+}
+
+
+// MARK: - 出帧计数（诊断用）
+
+extension LaptopSceneNSView: SCNSceneRendererDelegate {
+    func renderer(_ renderer: SCNSceneRenderer, updateAtTime time: TimeInterval) {
+        PerfProbe.shared.hit("render")
     }
 }

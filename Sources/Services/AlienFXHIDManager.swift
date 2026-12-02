@@ -283,6 +283,7 @@ final class AlienFXHIDManager {
             log("Send failed: no device connected")
             return false
         }
+        PerfProbe.shared.hit("hidSend")
         guard deviceInfo?.proto.supportsControl ?? true else {
             log("当前机型协议 \((deviceInfo?.proto.rawValue ?? "未知")) 暂未接入，已跳过下发")
             return false

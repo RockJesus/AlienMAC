@@ -893,6 +893,7 @@ final class KVMService: ObservableObject {
         stopCaptureWatchdog()
         captureLostCount = 0
         let t = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
+            PerfProbe.shared.hit("kvm.1.5s")
             guard let self else { return }
             guard self.capturing else { self.stopCaptureWatchdog(); return }
             // 只要真实的回包连接还 ready，就不能判对端离线：
@@ -1126,6 +1127,7 @@ final class KVMService: ObservableObject {
     private func startClipboardWatch() {
         clipTimer?.invalidate()
         clipTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            PerfProbe.shared.hit("kvm.clip")
             self?.pollClipboard()
         }
         RunLoop.main.add(clipTimer!, forMode: .common)

@@ -201,6 +201,9 @@ struct ContentView: View {
                 showDebug = (new == .debug)
             }
         }
+        .onReceive(viewModel.objectWillChange) { _ in
+            PerfProbe.shared.hit("vm.change")
+        }
         .onReceive(NotificationCenter.default.publisher(for: .alienClosePanelPage)) { _ in
             page = .light
             showPresets = false; showModels = false; showSettings = false
