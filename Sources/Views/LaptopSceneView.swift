@@ -411,7 +411,8 @@ final class LaptopSceneNSView: SCNView {
             (NSApplication.didHideNotification, nil),
             (NSApplication.didUnhideNotification, nil),
             (NSApplication.didBecomeActiveNotification, nil),
-            (NSApplication.didResignActiveNotification, nil)
+            (NSApplication.didResignActiveNotification, nil),
+            (Self.wallpaperCacheReady, nil)
         ]
         for (name, object) in targets {
             let token = NotificationCenter.default.addObserver(forName: name, object: object, queue: .main) { [weak self] _ in
@@ -421,6 +422,8 @@ final class LaptopSceneNSView: SCNView {
                     self.focusLost = true
                 case NSWindow.didBecomeKeyNotification, NSApplication.didBecomeActiveNotification:
                     self.focusLost = false
+                case Self.wallpaperCacheReady:
+                    self.wallpaperCacheBecameAvailable()
                 default:
                     break
                 }
@@ -441,8 +444,74 @@ final class LaptopSceneNSView: SCNView {
     /// SKScene 挂在材质上时，任何一次重光栅化（换节点、改 alpha、摘节点）都会让视频层黑几百毫秒，
     /// 之前的「闪一下」就是它。改成把播放器输出的每一帧 CGImage 直接贴到材质：
     /// 没有视频层可掉，picture 永远停在上一帧，截图也能拍到真实画面。
+    /// 屏内材质只有 640px 宽，却按 1080p 逐帧解码，VideoToolbox 的解码 + YUV→BGRA
+    /// 转换是全进程最大的一笔 CPU（采样里 VTDecompressionSession 与
+    /// VTPixelTransferSession 合计占大头）。启动时后台把壁纸转一份 960×540 的缓存，
+    /// 下次（以及本次转好后）就按小尺寸播放，解码量约为原来的 1/4。
+    static let wallpaperCacheReady = Notification.Name("AlienMACWallpaperCacheReady")
+    private static let wallpaperCacheName = "wallpaper-960.mp4"
+    private nonisolated(unsafe) static var wallpaperTranscodeStarted = false
+
+    private static func wallpaperCacheDirectory() -> URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let dir = base.appendingPathComponent("AlienMAC", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    static func wallpaperVideoURL() -> URL? {
+        guard let bundled = Bundle.main.url(forResource: "alien_wallpaper", withExtension: "mp4") else { return nil }
+        if UserDefaults.standard.bool(forKey: "AlienMAC.noWallpaperCache") { return bundled }
+        let cached = wallpaperCacheDirectory().appendingPathComponent(wallpaperCacheName)
+        if FileManager.default.fileExists(atPath: cached.path) { return cached }
+        transcodeWallpaper(from: bundled, to: cached)
+        return bundled
+    }
+
+    /// 一次性后台转码：AVAssetExportSession 的 960×540 预设本身就带硬件编码，
+    /// 23 秒的片子几秒就完；失败就删掉半成品，下次启动重试，绝不影响正常播放。
+    private static func transcodeWallpaper(from src: URL, to dst: URL) {
+        guard !wallpaperTranscodeStarted else { return }
+        wallpaperTranscodeStarted = true
+        let asset = AVURLAsset(url: src)
+        guard let session = AVAssetExportSession(asset: asset, presetName: AVAssetExportPreset960x540) else { return }
+        session.outputURL = dst
+        session.outputFileType = .mp4
+        session.shouldOptimizeForNetworkUse = false
+        session.exportAsynchronously {
+            DispatchQueue.main.async {
+                if session.status == .completed, FileManager.default.fileExists(atPath: dst.path) {
+                    PerfProbe.shared.hit("wallpaperCacheReady")
+                    NotificationCenter.default.post(name: wallpaperCacheReady, object: nil)
+                } else {
+                    try? FileManager.default.removeItem(at: dst)
+                }
+            }
+        }
+    }
+
+    /// 缓存转好后在不停机的情况下换源：老播放器整个丢掉，用缓存文件重建一条
+    @objc private func wallpaperCacheBecameAvailable() {
+        guard let mat = screenMaterial,
+              let url = Self.wallpaperVideoURL(),
+              url.lastPathComponent == Self.wallpaperCacheName else { return }
+        let wasPlaying = wallpaperTimer != nil
+        wallpaperTimer?.invalidate()
+        wallpaperTimer = nil
+        wallpaperPlayer?.pause()
+        wallpaperPlayer?.replaceCurrentItem(with: nil)
+        wallpaperPlayer = nil
+        wallpaperLooper = nil
+        wallpaperOutput = nil
+        wallpaperOutputOwner = nil
+        nativeWallpaperMode = false
+        mat.diffuse.contents = NSColor.black
+        startWallpaperProvider(mat: mat)
+        if !wasPlaying { setWallpaperPlaying(false) }
+    }
+
     private func startWallpaperProvider(mat: SCNMaterial) {
-        guard let videoURL = Bundle.main.url(forResource: "alien_wallpaper", withExtension: "mp4") else { return }
+        guard let videoURL = Self.wallpaperVideoURL() else { return }
         let item = AVPlayerItem(url: videoURL)
         let player = AVQueuePlayer()
         player.isMuted = true
