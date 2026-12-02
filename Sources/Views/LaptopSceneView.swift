@@ -2843,6 +2843,27 @@ final class LaptopSceneNSView: SCNView {
         PerfProbe.shared.hit(on ? "opaqueIdleOn" : "opaqueIdleOff")
     }
 
+    /// 定格快照降一半像素：Retina 下整窗快照 20–30 MB，减半后肉眼无差、内存省一半
+    private static func downsample(_ image: NSImage) -> NSImage {
+        guard let src = (image.representations.first as? NSBitmapImageRep)
+                ?? image.tiffRepresentation.flatMap({ NSBitmapImageRep(data: $0) }),
+              src.pixelsWide > 1600 else { return image }
+        let w = src.pixelsWide / 2, h = src.pixelsHigh / 2
+        guard let dst = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: w, pixelsHigh: h,
+                                         bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                                         isPlanar: false, colorSpaceName: .deviceRGB,
+                                         bytesPerRow: 0, bitsPerPixel: 0),
+              let ctx = NSGraphicsContext(bitmapImageRep: dst) else { return image }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = ctx
+        ctx.imageInterpolation = .high
+        src.draw(in: NSRect(x: 0, y: 0, width: w, height: h))
+        NSGraphicsContext.restoreGraphicsState()
+        let out = NSImage(size: image.size)
+        out.addRepresentation(dst)
+        return out
+    }
+
     /// 深静置定格：拍一张正常画质的快照盖在视图上，然后把场景整个摘掉。
     /// 这样连那 1 fps 的出帧也省了（这台机器上 1 fps 就要 7% CPU）。
     private func freezeSceneForIdle() {
@@ -2858,7 +2879,7 @@ final class LaptopSceneNSView: SCNView {
         }
         isPlaying = true
         rendersContinuously = true
-        let image = self.snapshot()
+        let image = Self.downsample(self.snapshot())
         let box = NSImageView(frame: bounds)
         box.image = image
         box.imageScaling = .scaleAxesIndependently
