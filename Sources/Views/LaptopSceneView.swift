@@ -1604,17 +1604,13 @@ final class LaptopSceneNSView: SCNView {
             cap.emission.contents = NSColor.black
             cap.emission.intensity = 0
 
-            // 官方实拍（laptopmedia 1000×653 正视）键帽顶面是哑光浅灰，会随光线有明暗，不是一块死白发亮的面
-            let top = SCNMaterial()
-            top.lightingModel = .physicallyBased
-            top.diffuse.contents = NSColor(calibratedWhite: 0.470, alpha: 1)
-            top.roughness.contents = 0.78
-            top.metalness.contents = 0.03
-            top.emission.contents = NSColor.black
-            top.emission.intensity = 0.0
+            // 键帽只用一个材质：原先顶面单独一层「浅灰顶」的 6 材质写法会让每颗键
+            // 被拆成 6 个绘制单元，上百颗键就是几百 draw call，是弱核显 20fps 的主因。
+            // 顶面改成与侧面同色（略提亮到 0.42，保持官方实拍那种浅灰键帽观感）。
+            cap.diffuse.contents = NSColor(calibratedWhite: 0.420, alpha: 1)
 
             let box = SCNBox(width: w, height: 0.24, length: d, chamferRadius: 0.10)
-            box.materials = [cap, cap, cap, cap, top, cap]
+            box.materials = [cap]
             let node = SCNNode(geometry: box)
             node.position = SCNVector3(x, keyY, z)
             if let zone = zone {
