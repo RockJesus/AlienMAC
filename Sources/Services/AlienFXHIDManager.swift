@@ -686,8 +686,9 @@ final class AlienFXHIDManager {
                 guard let address = zone.hardwareAddress else { continue }
                 let colorCmd = self.makeColorCommand(group: address.group, mask: address.mask,
                                                      effect: effect, color1: color1, color2: color2)
-                if !self.sendRaw(data: colorCmd) { allOk = false }
-                if !self.sendRaw(data: AWCCWire.latch) { allOk = false }
+                // 逐灯帧不逐条写日志：每帧 40+ 条 TX 会把日志面板和主线程打爆
+                if !self.sendRaw(data: colorCmd, logTX: false) { allOk = false }
+                if !self.sendRaw(data: AWCCWire.latch, logTX: false) { allOk = false }
                 Thread.sleep(forTimeInterval: 0.001)
             }
 

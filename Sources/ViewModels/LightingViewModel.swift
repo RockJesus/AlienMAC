@@ -686,7 +686,18 @@ final class LightingViewModel: ObservableObject {
     }
 
     /// 失焦暂停：视图层在窗口失去焦点时置 true，逐帧灯效不再下发，硬件停在最后一帧
-    var isPlaybackPaused = false
+    var isPlaybackPaused = false {
+        didSet {
+            guard oldValue != isPlaybackPaused else { return }
+            if isPlaybackPaused {
+                // 定时器一起停掉，后台不再每 0.12s 唤醒一次
+                softwareTimer?.invalidate()
+                softwareTimer = nil
+            } else if isSoftwareEffect {
+                syncSoftwareAnimation()
+            }
+        }
+    }
 
     /// 逐帧灯效的硬件同步：光谱 / 光波 / 扫描靠 App 每 0.12 秒下发一帧
     func syncSoftwareAnimation() {

@@ -413,26 +413,48 @@ final class AlienFXController: ObservableObject {
     // MARK: - 日志
 
     /// 写入日志（内部和外部共用）
+    /// 日志先写缓冲区，再由主线程按 0.25s 合并刷新。
+    /// 逐帧灯效每帧会发几十条 TX 报告，若每条都 append 一次 @Published，
+    /// 主线程会被 SwiftUI body 重算淹没（接实机时掉到 16–20fps）。
+    private let logBufferLock = NSLock()
+    private var logBuffer: [String] = []
+    private var logFlushScheduled = false
+
     func log(_ message: String) {
         let timestamp = DateFormatter.localizedString(from: Date(), dateStyle: .none, timeStyle: .medium)
         let line = "[\(timestamp)] \(message)"
+        logBufferLock.lock()
+        logBuffer.append(line)
+        if logBuffer.count > 400 { logBuffer.removeFirst(logBuffer.count - 200) }
+        let needSchedule = !logFlushScheduled
+        if needSchedule { logFlushScheduled = true }
+        logBufferLock.unlock()
+        guard needSchedule else { return }
+
         // HID 发送队列是后台线程，@Published 只能在主线程改，否则 Combine 会在后台
         // 线程上求值 SwiftUI body，导致栈溢出崩溃。
-        if Thread.isMainThread {
-            appendLogLine(line)
-        } else {
-            DispatchQueue.main.async { [weak self] in self?.appendLogLine(line) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+            self?.flushLogBuffer()
         }
     }
 
-    private func appendLogLine(_ line: String) {
-        logMessages.append(line)
+    private func flushLogBuffer() {
+        logBufferLock.lock()
+        let batch = logBuffer
+        logBuffer.removeAll(keepingCapacity: true)
+        logFlushScheduled = false
+        logBufferLock.unlock()
+        guard !batch.isEmpty else { return }
+        logMessages.append(contentsOf: batch)
         if logMessages.count > 200 {
             logMessages.removeFirst(logMessages.count - 200)
         }
     }
 
     func clearLog() {
+        logBufferLock.lock()
+        logBuffer.removeAll(keepingCapacity: true)
+        logBufferLock.unlock()
         logMessages.removeAll()
     }
 }

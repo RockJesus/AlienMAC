@@ -13,6 +13,7 @@ import SpriteKit
 import AppKit
 import QuartzCore
 import CoreImage
+import Accelerate
 import simd
 
 // MARK: - 视角
@@ -231,6 +232,8 @@ final class LaptopSceneNSView: SCNView {
     /// 顶盖外星人头标节点（用于点击命中修正：盖合状态下点 logo 应选中灯区，而不是开合盖）
     private weak var lidLogoNode: SCNNode?
     private var wallpaperPlayer: AVQueuePlayer?
+    /// 原生 AVPlayer 材质模式：交给 SceneKit 自己出帧，不再跑泵帧定时器
+    private var nativeWallpaperMode = false
     private var wallpaperLooper: AVPlayerLooper?
     private var wallpaperOutput: AVPlayerItemVideoOutput?
     private var wallpaperImageGenerator: AVAssetImageGenerator?
@@ -265,9 +268,11 @@ final class LaptopSceneNSView: SCNView {
     private var outlineFadeMoving = false
     /// 已经因为「完全静止」关掉了 SceneKit 的连续出帧
     private var idleRenderingStopped = false
+    /// 单帧耗时探针的时间戳（仅探针开启时有值）
+    private var frameMark: UInt64 = 0
     /// 地面反射结点的引用：反射每帧要把场景再渲染一遍，静置时关掉能省一大半
     private var floorNode: SCNNode?
-    private static let floorReflectivity: CGFloat = 0.22
+    private static let floorReflectivity: CGFloat = 0.0
     /// 每个灯区上次真正写进材质的颜色 / 强度，用来判断这一帧到底要不要重绘
     /// 深静置定格：抓一张静态快照盖在视图上，再把 3D 场景整个摘掉，
     /// SceneKit 连 1 fps 的出帧都没有了
@@ -449,9 +454,21 @@ final class LaptopSceneNSView: SCNView {
         player.replaceCurrentItem(with: item)
         // 只放原始壁纸视频，从头到尾完整循环。
         // 不再垫静态壁纸——那张静态图就是之前看着「闪一下」的东西
-        mat.diffuse.contents = NSColor.black
-        player.play()
-        startWallpaperTicker()
+        // 直接把 AVPlayer 交给材质：SceneKit 内部用视频层出帧，
+        // 不再需要每帧 copyPixelBuffer → vImage 缩放 → CGImage → 纹理上传这条重链路
+        // 实测：把 AVPlayer 直接塞进材质后画面会停在首帧不推进，默认关掉，
+        // 仅保留开关供后续兼容性排查（AlienMAC.nativeVideo=true 可试）
+        let nativeVideo = UserDefaults.standard.bool(forKey: "AlienMAC.nativeVideo")
+        if nativeVideo {
+            nativeWallpaperMode = true
+            mat.diffuse.contents = player
+            player.play()
+            PerfProbe.shared.hit("nativeVideo")
+        } else {
+            mat.diffuse.contents = NSColor.black
+            player.play()
+            startWallpaperTicker()
+        }
     }
 
     private func startWallpaperTicker() {
@@ -484,7 +501,7 @@ final class LaptopSceneNSView: SCNView {
 
     /// 按当前活跃度把播放器最新一帧贴到屏幕材质
     private func pumpWallpaperFrame() {
-        guard let mat = screenMaterial, let player = wallpaperPlayer, let output = wallpaperOutput else { return }
+        guard screenMaterial != nil, let player = wallpaperPlayer, let output = wallpaperOutput else { return }
         let now = CACurrentMediaTime()
         // 焦点态必须按视频原始 30fps 泵帧，静置也不降速，否则屏内视频会一顿一顿
         let idleRate = false
@@ -504,16 +521,55 @@ final class LaptopSceneNSView: SCNView {
         guard itemTime.isValid,
               output.hasNewPixelBuffer(forItemTime: itemTime),
               let pixelBuffer = output.copyPixelBuffer(forItemTime: itemTime, itemTimeForDisplay: nil) else { return }
-        var ciImage = CIImage(cvPixelBuffer: pixelBuffer)
+        // CIContext 走 Metal 再 readback 出 CGImage，单帧 3–5ms，留在主线程只能跑到 20fps。
+        // 这里改用 vImage 直接缩放 BGRA 像素再包成 CGImage，转到串行后台队列做，
+        // 主线程只负责把 CGImage 交给材质；上一帧没转完就丢这一帧。
+        guard !wallpaperConvertInFlight else { return }
+        wallpaperConvertInFlight = true
         let maxWidth = Self.wallpaperTextureWidth
-        if ciImage.extent.width > maxWidth, ciImage.extent.width > 0 {
-            let scale = maxWidth / ciImage.extent.width
-            ciImage = ciImage.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        Self.wallpaperConvertQueue.async { [weak self] in
+            let cgImage = Self.scaledCGImage(from: pixelBuffer, maxWidth: maxWidth)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.wallpaperConvertInFlight = false
+                guard let cgImage else { return }
+                self.lastWallpaperFrame = NSImage(cgImage: cgImage,
+                                                  size: NSSize(width: cgImage.width, height: cgImage.height))
+                // SceneKit 直接吃 CGImage，省掉一层 NSImage 包装与逐帧转换开销
+                self.screenMaterial?.diffuse.contents = cgImage
+            }
         }
-        guard let cgImage = Self.ciContext.createCGImage(ciImage, from: ciImage.extent) else { return }
-        lastWallpaperFrame = NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
-        // SceneKit 直接吃 CGImage，省掉一层 NSImage 包装与逐帧转换开销
-        mat.diffuse.contents = cgImage
+    }
+
+    /// 把 32BGRA 的 CVPixelBuffer 缩到指定宽度并转 CGImage（纯 CPU，无 GPU readback）
+    private static func scaledCGImage(from pixelBuffer: CVPixelBuffer, maxWidth: CGFloat) -> CGImage? {
+        CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
+        let srcW = CVPixelBufferGetWidth(pixelBuffer)
+        let srcH = CVPixelBufferGetHeight(pixelBuffer)
+        guard srcW > 0, srcH > 0, let base = CVPixelBufferGetBaseAddress(pixelBuffer) else { return nil }
+        var src = vImage_Buffer(data: base, height: vImagePixelCount(srcH),
+                                width: vImagePixelCount(srcW),
+                                rowBytes: CVPixelBufferGetBytesPerRow(pixelBuffer))
+        let dstW = Int(min(maxWidth, CGFloat(srcW)))
+        let dstH = max(1, Int((CGFloat(srcH) * CGFloat(dstW) / CGFloat(srcW)).rounded()))
+        let bytesPerRow = dstW * 4
+        var pixels = [UInt8](repeating: 0, count: bytesPerRow * dstH)
+        let scaled = pixels.withUnsafeMutableBytes { raw -> Bool in
+            guard let addr = raw.baseAddress else { return false }
+            var dst = vImage_Buffer(data: addr, height: vImagePixelCount(dstH),
+                                    width: vImagePixelCount(dstW), rowBytes: bytesPerRow)
+            if dstW == srcW {
+                return vImageCopyBuffer(&src, &dst, 4, vImage_Flags(kvImageNoFlags)) == kvImageNoError
+            }
+            return vImageScale_ARGB8888(&src, &dst, nil, vImage_Flags(kvImageHighQualityResampling)) == kvImageNoError
+        }
+        guard scaled, let provider = CGDataProvider(data: Data(pixels) as CFData) else { return nil }
+        return CGImage(width: dstW, height: dstH, bitsPerComponent: 8, bitsPerPixel: 32,
+                       bytesPerRow: bytesPerRow, space: CGColorSpaceCreateDeviceRGB(),
+                       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue
+                                                | CGBitmapInfo.byteOrder32Little.rawValue),
+                       provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
 
     private func setWallpaperPlaying(_ playing: Bool) {
@@ -522,7 +578,7 @@ final class LaptopSceneNSView: SCNView {
                 startWallpaperProvider(mat: mat)
             } else {
                 wallpaperPlayer?.play()
-                startWallpaperTicker()
+                if !nativeWallpaperMode { startWallpaperTicker() }
             }
         } else {
             // 材质里留着的就是最后一帧，暂停后画面自然定格，不用另外截图替换
@@ -553,7 +609,9 @@ final class LaptopSceneNSView: SCNView {
         lastWallpaperFrame
     }
 
-    private static let ciContext = CIContext(options: [.cacheIntermediates: false])
+    private static let wallpaperConvertQueue = DispatchQueue(label: "com.alienmac.wallpaper.convert", qos: .userInitiated)
+    /// 主线程独占读写：一帧转换没做完就不再排队新帧，避免积压
+    private var wallpaperConvertInFlight = false
     /// 壁纸视频的亮段（0~6.4s 是黑场淡入，13s 之后又黑回去）
     static let wallpaperLoopStart = CMTime(seconds: 7.4, preferredTimescale: 600)
     static let wallpaperLoopEnd: Double = 12.05
@@ -2251,6 +2309,7 @@ final class LaptopSceneNSView: SCNView {
         ambient.light?.type = .ambient
         ambient.light?.color = NSColor(calibratedRed: 0.55, green: 0.62, blue: 0.78, alpha: 1)
         ambient.light?.intensity = 260
+        ambient.name = "light.ambient"
         scene.rootNode.addChildNode(ambient)
 
         let key = SCNNode()
@@ -2261,6 +2320,7 @@ final class LaptopSceneNSView: SCNView {
         key.light?.attenuationStartDistance = 10
         key.light?.attenuationEndDistance = 140
         key.position = SCNVector3(-22, 42, 28)
+        key.name = "light.key"
         scene.rootNode.addChildNode(key)
 
         let fill = SCNNode()
@@ -2270,6 +2330,7 @@ final class LaptopSceneNSView: SCNView {
         fill.light?.intensity = 110
         fill.light?.attenuationEndDistance = 120
         fill.position = SCNVector3(30, 16, -26)
+        fill.name = "light.fill"
         scene.rootNode.addChildNode(fill)
 
         let sun = SCNNode()
@@ -2280,6 +2341,7 @@ final class LaptopSceneNSView: SCNView {
         sun.light?.castsShadow = false
         sun.position = SCNVector3(-26, 46, 34)
         sun.eulerAngles = SCNVector3(-0.62, -0.45, 0)
+        sun.name = "light.sun"
         scene.rootNode.addChildNode(sun)
 
         // 顶盖 A 面补光：合盖/看顶盖时给银色面板拉出明暗渐变
@@ -2291,6 +2353,7 @@ final class LaptopSceneNSView: SCNView {
         lidFill.light?.attenuationStartDistance = 8
         lidFill.light?.attenuationEndDistance = 150
         lidFill.position = SCNVector3(-2, 52, -64)
+        lidFill.name = "light.lidFill"
         scene.rootNode.addChildNode(lidFill)
 
         let rim = SCNNode()
@@ -2300,6 +2363,7 @@ final class LaptopSceneNSView: SCNView {
         rim.light?.intensity = 110
         rim.light?.attenuationEndDistance = 110
         rim.position = SCNVector3(2, 10, 34)
+        rim.name = "light.rim"
         scene.rootNode.addChildNode(rim)
     }
 
@@ -4020,5 +4084,12 @@ final class LaptopSceneNSView: SCNView {
 extension LaptopSceneNSView: SCNSceneRendererDelegate {
     func renderer(_ renderer: SCNSceneRenderer, updateAtTime time: TimeInterval) {
         PerfProbe.shared.hit("render")
+        frameMark = PerfProbe.shared.mark()
+    }
+
+    func renderer(_ renderer: SCNSceneRenderer, didRenderScene scene: SCNScene, atTime time: TimeInterval) {
+        guard frameMark != 0 else { return }
+        PerfProbe.shared.since(frameMark, "frameTotal")
+        frameMark = 0
     }
 }
