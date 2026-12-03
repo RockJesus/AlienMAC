@@ -254,6 +254,26 @@ enum PeripheralLightSender {
                        fromMemory: memoryHit)
     }
 
+    /// 设备是否在总线上：只枚举、不打开、不写字节。
+    /// 用来把「没插好」和「插好了但没回话」区分开——后者通常是驱动/AWCC 占着接口。
+    static func isPresent(vid: Int, pid: Int) -> Bool {
+        let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
+        let matches: [[String: Any]] = [[
+            kIOHIDVendorIDKey: vid,
+            kIOHIDProductIDKey: pid
+        ]]
+        IOHIDManagerSetDeviceMatchingMultiple(manager, matches as CFArray)
+        IOHIDManagerScheduleWithRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
+        defer {
+            IOHIDManagerClose(manager, IOOptionBits(kIOHIDOptionsTypeNone))
+            IOHIDManagerUnscheduleFromRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
+        }
+        if let set = IOHIDManagerCopyDevices(manager) as? Set<IOHIDDevice>, !set.isEmpty {
+            return true
+        }
+        return false
+    }
+
     /// 只读探测：枚举接口、逐个尝试打开、立刻关掉，**不写任何字节**。
     /// 接上新外设（尤其键盘/显示器）时先看清哪个接口放行，再去比对帧。
     static func probe(vid: Int, pid: Int) -> String {

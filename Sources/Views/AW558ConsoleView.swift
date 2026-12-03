@@ -1043,6 +1043,7 @@ struct AW558ConsoleView: View {
         case .unsupported: return .secondary
         case .failed: return .orange
         case .noReply: return .yellow
+        case .notConnected: return Color.secondary.opacity(0.7)
         }
     }
 

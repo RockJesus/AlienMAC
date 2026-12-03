@@ -324,6 +324,40 @@ check(chunkFrame.count == 64, "宏数据帧补零到 64")
 check(Array(chunkFrame.prefix(5)) == [0x3E, 0x5A, 0x21, 0x00, 0x03], "宏数据帧头长度 3E + seq")
 check(Array(FXMouseCodec.bootLight(option: 2).prefix(5)) == [0x05, 0x5A, 0x01, 0x00, 0x02], "开机灯效第三态 02")
 
+// MARK: - 真机回包快照（v2.20.9，AW558 04CA:00A5）
+
+// 2026-12-03 在 iMac 上实测抓到的原样字节，用来锁死解析不被后续改动破坏
+let hwButton = AW558Reply.parse([0x09, 0xA5, 0x17, 0x00, 0x41, 0x01, 0x01, 0x00, 0x00, 0x5A, 0x00, 0x00],
+                                expectCommand: 0x17, expectSub: 0x00)
+check(hwButton != nil, "真机 17/00 回包可解析")
+check(hwButton?.isOK == true && hwButton?.status == 0x41, "真机 17/00 状态 41")
+check(hwButton?.activeDPISlot == 2, "真机 17/00 payload[1]=01 → 第 2 档（0 基 +1）")
+check(hwButton?.buttonFlag == 1, "真机 17/00 按键标志位 01")
+
+let hwSensor = AW558Reply.parse([0x05, 0xA5, 0x14, 0x02, 0xE0, 0x5A, 0x00], expectCommand: 0x14, expectSub: 0x02)
+check(hwSensor?.isUnsupported == true, "真机 14/02 回 E0（无传感器参数）")
+let hwMacro = AW558Reply.parse([0x05, 0xA5, 0x21, 0x01, 0xE0, 0x5A, 0x00], expectCommand: 0x21, expectSub: 0x01)
+check(hwMacro?.isUnsupported == true, "真机 21/01 回 E0（宏不可回读）")
+let hwCalib = AW558Reply.parse([0x05, 0xA5, 0x14, 0x00, 0xE0, 0x5A, 0x00], expectCommand: 0x14, expectSub: 0x00)
+check(hwCalib?.isUnsupported == true, "真机 14/00 回 E0（无表面校准）")
+
+check(AW558Capability.classify(nil, devicePresent: false) == .notConnected, "枚举不到设备 → 未连接")
+check(AW558Capability.classify(nil, devicePresent: true) == .noReply, "设备在但不回话 → 无回包")
+check(AW558CapabilityStatus.notConnected.title == "未连接", "未连接文案")
+let hwRows = [
+    AW558CapabilityRow(name: "读按键状态", command: 0x17, subCommand: 0x00, status: .supported, detail: ""),
+    AW558CapabilityRow(name: "读传感器参数", command: 0x14, subCommand: 0x02, status: .unsupported, detail: ""),
+    AW558CapabilityRow(name: "读宏（前进键）", command: 0x21, subCommand: 0x01, status: .unsupported, detail: ""),
+    AW558CapabilityRow(name: "表面校准", command: 0x14, subCommand: 0x00, status: .unsupported, detail: "")
+]
+check(AW558Capability.summary(hwRows) == "4 项：1 支持 · 3 不支持", "真机四态汇总与实测一致")
+let offRows = hwRows.map { row -> AW558CapabilityRow in
+    var copy = row
+    copy.status = .notConnected
+    return copy
+}
+check(AW558Capability.summary(offRows) == "4 项：设备未连接", "设备拔掉时汇总不逐条刷屏")
+
 // MARK: - 能力体检（v2.20.8）
 
 check(AW558Capability.probes.count == 4, "体检固定 4 条只读命令")

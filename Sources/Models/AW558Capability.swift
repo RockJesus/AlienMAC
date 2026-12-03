@@ -14,7 +14,8 @@ enum AW558CapabilityStatus: String, Equatable {
     case supported      // 41
     case unsupported    // E0：设备没有这条命令
     case failed         // 其它状态字节
-    case noReply        // 超时 / 通道打不开
+    case noReply        // 设备在，但这条命令没回话
+    case notConnected   // 总线上根本没有这台设备
 
     var title: String {
         switch self {
@@ -22,6 +23,7 @@ enum AW558CapabilityStatus: String, Equatable {
         case .unsupported: return "不支持"
         case .failed:      return "失败"
         case .noReply:     return "无回包"
+        case .notConnected: return "未连接"
         }
     }
 
@@ -31,6 +33,7 @@ enum AW558CapabilityStatus: String, Equatable {
         case .unsupported: return "minus.circle"
         case .failed:      return "exclamationmark.triangle.fill"
         case .noReply:     return "questionmark.circle"
+        case .notConnected: return "cable.connector.slash"
         }
     }
 }
@@ -76,8 +79,9 @@ enum AW558Capability {
     ]
 
     /// 回包 → 结论
-    static func classify(_ reply: AW558Reply?) -> AW558CapabilityStatus {
-        guard let reply else { return .noReply }
+    /// - Parameter devicePresent: 总线上是否枚举到设备；没枚举到就不该说成「设备不回话」
+    static func classify(_ reply: AW558Reply?, devicePresent: Bool = true) -> AW558CapabilityStatus {
+        guard let reply else { return devicePresent ? .noReply : .notConnected }
         if reply.isOK { return .supported }
         if reply.isUnsupported { return .unsupported }
         return .failed
@@ -94,6 +98,7 @@ enum AW558Capability {
         if count(.unsupported) > 0 { parts.append("\(count(.unsupported)) 不支持") }
         if count(.failed) > 0 { parts.append("\(count(.failed)) 失败") }
         if count(.noReply) > 0 { parts.append("\(count(.noReply)) 无回包") }
+        if count(.notConnected) > 0 { parts.append("设备未连接") }
         return "\(rows.count) 项：" + parts.joined(separator: " · ")
     }
 

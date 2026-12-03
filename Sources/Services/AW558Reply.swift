@@ -94,6 +94,8 @@ struct AW558Reply: Equatable {
     var activeDPISlot: Int? {
         guard command == 0x17, subCommand == 0x00 else { return nil }
         // 实测 00 09 A5 17 00 41 01 01 → payload = [01, 01]
+        // payload[1] 是 0 基档位索引：两台机器（Windows AWCC 机、本机 iMac）都回 01 → 第 2 档；
+        // 待用鼠标 DPI 键切换后复读做交叉验证（Tools/aw558probe --watch 就是为此留的）
         guard payload.count >= 2 else { return nil }
         return Int(payload[1]) + 1
     }

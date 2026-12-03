@@ -246,6 +246,8 @@ enum AW558Console {
     /// 能力体检：按顺序跑一组只读命令，逐条给结论（不改设备状态）
     static func probeCapabilities(vid: Int, pid: Int) -> (rows: [AW558CapabilityRow], lines: [String]) {
         var rows: [AW558CapabilityRow] = []
+        // 先看一眼设备在不在：决定「没插好」还是「插好了但没人应」
+        let present = PeripheralLightSender.isPresent(vid: vid, pid: pid)
         for probe in AW558Capability.probes {
             let read = PeripheralLightSender.readInterrupt(
                 payload: probe.payload, vid: vid, pid: pid,
@@ -253,8 +255,10 @@ enum AW558Console {
             let reply = read.bytes.flatMap {
                 AW558Reply.parse($0, expectCommand: probe.command, expectSub: probe.subCommand)
             }
-            let status = AW558Capability.classify(reply)
-            var detail = reply.map { $0.statusText } ?? read.message
+            let status = AW558Capability.classify(reply, devicePresent: present)
+            var detail = reply.map { $0.statusText } ?? (present
+                ? "设备在总线上，这条命令 \(read.message)"
+                : "没有枚举到 \(String(format: "%04X:%04X", vid, pid))，先检查数据线/接收器")
             if let extra = reply.map({ probe.detail($0) }), !extra.isEmpty { detail += " · \(extra)" }
             if status == .unsupported,
                let note = AW558Capability.unsupportedNotes[String(format: "%02X/%02X", probe.command, probe.subCommand)] {
