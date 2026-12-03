@@ -82,14 +82,14 @@ if CommandLine.arguments.contains("--keys") {
     let seconds = idx ?? 30
     print("\n按键标志学习 \(seconds) 秒：现在把 13 个键挨个按一遍…")
     var watch = AW558KeyWatch()
-    let samples = max(seconds * 3, 10)
+    let samples = max(seconds * 50, 10)
     for i in 0..<samples {
         let read = PeripheralLightSender.readInterrupt(
             payload: FXMouseCodec.buttonState(), vid: vid, pid: pid,
             accept: { AW558Reply.parse($0, expectCommand: 0x17, expectSub: 0x00) != nil })
         let reply = read.bytes.flatMap { AW558Reply.parse($0, expectCommand: 0x17, expectSub: 0x00) }
         watch.record(reply?.isOK == true ? reply?.buttonFlag : nil)
-        if i < samples - 1 { usleep(300_000) }
+        if i < samples - 1 { usleep(20_000) }
     }
     print(watch.table().joined(separator: "\n"))
     print(watch.summary())

@@ -371,11 +371,12 @@ check(kw.hint().contains("在线"), "空窗口提示先看设备在线")
 
 kw.record(0x01); kw.record(0x01); kw.record(0x01)
 check(kw.samples == 3 && kw.distinctFlags == [0x01], "同一取值只算一种")
-check(kw.hint().contains("只出现一种取值"), "单一取值时提示换键再试")
+check(kw.hint().contains("采样点太少"), "低采样数时先怀疑采样率，不急着下结论")
 
 kw.record(0x03)
 check(kw.distinctFlags == [0x01, 0x03], "多取值按首次出现顺序排")
-check(kw.summary() == "2 种取值 · 有效采样 4 次", "汇总计数正确")
+check(kw.summary() == "2 种取值 · 变化 1 次 · 有效采样 4 次", "汇总计数与变化次数正确")
+check(kw.transitions.count == 1 && kw.transitions[0].to == 0x03, "记录到 01→03 的变化")
 check(kw.table().first?.hasPrefix("0x01  出现 3 次") == true, "表格首行是首次出现的取值")
 
 kw.record(nil); kw.record(nil)

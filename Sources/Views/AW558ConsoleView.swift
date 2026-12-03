@@ -793,9 +793,9 @@ struct AW558ConsoleView: View {
             }
 
             sectionCard(title: "按键标志学习",
-                        subtitle: "17/00 回包的 payload[0] 官方没公开含义。点开始后 18 秒内把 13 个键挨个按一遍，看这个字节变成什么") {
+                        subtitle: "17/00 回包的 payload[0] 官方没公开含义。每 20 ms 采一次（18 秒约 900 点），点开始后把 13 个键各按几下") {
                 HStack(spacing: 10) {
-                    primaryButton(keyWatchRunning ? "学习中…" : "开始学习（18 秒）", icon: "hand.tap") {
+                    primaryButton(keyWatchRunning ? "学习中…" : "开始学习（18 秒 · 20 ms）", icon: "hand.tap") {
                         guard remote == nil else {
                             statusLine = "按键学习只在本机执行（对端不采样）"
                             statusOK = false
@@ -809,7 +809,7 @@ struct AW558ConsoleView: View {
                         Task {
                             let watch = await AW558Console.watchButtonFlagsAsync(
                                 vid: device.vendorID, pid: device.productID,
-                                samples: 60, interval: 0.3) { snapshot in
+                                samples: 900, interval: 0.02) { snapshot in
                                     keyWatchSummary = snapshot.summary()
                                 }
                             keyWatchLines = watch.table()

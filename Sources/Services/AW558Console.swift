@@ -260,8 +260,8 @@ enum AW558Console {
     /// 按键标志学习：在一段时间内反复读 17/00，把出现过的不同取值记下来。
     /// 只采样、不写设备；progress 用来把中间结果推给界面。
     static func watchButtonFlags(vid: Int, pid: Int,
-                                 samples: Int = 30,
-                                 interval: TimeInterval = 0.3,
+                                 samples: Int = 900,
+                                 interval: TimeInterval = 0.02,
                                  progress: ((AW558KeyWatch) -> Void)? = nil) -> AW558KeyWatch {
         var watch = AW558KeyWatch()
         for index in 0..<samples {
@@ -279,8 +279,8 @@ enum AW558Console {
     /// 版给界面用：每采一次就 await 一下，界面才不会卡住 30 秒
     @MainActor
     static func watchButtonFlagsAsync(vid: Int, pid: Int,
-                                      samples: Int = 60,
-                                      interval: TimeInterval = 0.3,
+                                      samples: Int = 900,
+                                      interval: TimeInterval = 0.02,
                                       progress: ((AW558KeyWatch) -> Void)? = nil) async -> AW558KeyWatch {
         var watch = AW558KeyWatch()
         for index in 0..<samples {
