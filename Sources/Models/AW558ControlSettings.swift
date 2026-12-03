@@ -2,7 +2,7 @@
 //  AW558ControlSettings.swift
 //  AlienMAC
 //
-//  AW558 全功能控制台的设置模型：灯效 / 亮度 / DPI 五档 / 回报率 / 睡眠 /
+//  AW558 全功能控制台的设置模型：灯效 / 亮度 / DPI 三档 / 回报率 / 睡眠 /
 //  开机灯效 / 宏功能码。按 VID:PID 各存一份，插拔、重启后仍回到用户上次的配置。
 //
 
@@ -122,15 +122,16 @@ struct AW558ControlSettings: Codable, Equatable {
     var brightness: Int = 100
     var tempo: Int = 1                     // 0 慢 / 1 中 / 2 快
 
-    var dpiValues: [Int] = [800, 1600, 3200, 9000, 12000]
-    var dpiYValues: [Int] = [800, 1600, 3200, 9000, 12000]
-    var dpiEnabled: [Bool] = [true, true, true, true, true]
+    // AW558 只有 3 档可用（官方元数据 DPI_1…3）；4/5 号槽位留给 Blackhand，默认关闭
+    var dpiValues: [Int] = [800, 1600, 3200, 3200, 3200]
+    var dpiYValues: [Int] = [800, 1600, 3200, 3200, 3200]
+    var dpiEnabled: [Bool] = [true, true, true, false, false]
     var separateXY: Bool = false
 
     var reportRateIndex: Int = 0            // 0…7 → 1…8 ms
     var sleepTimerIndex: Int = 0            // 0 关 / 1 10 / … / 6 90 分
     var sleepBreathing: Bool = true         // true 呼吸 / false 熄灭
-    var welcomeMode: Int = 0                // 0 光谱 / 1 关闭
+    var welcomeMode: Int = 0                // 0 光谱 / 1 关闭 / 2 保持固件默认
 
     var macroSwitch: [Int] = Array(repeating: 0, count: 13)
     var macroSequences: [Int: [AW558MacroStep]] = [:]
@@ -152,10 +153,14 @@ struct AW558ControlSettings: Codable, Equatable {
             enabled = Array(repeating: true, count: 5)
         }
         enabled[0] = true                    // 官方 DPI1 固定启用
+        // 超出本机型档位数的槽位一律关掉：AW558 只有 3 档，写 4/5 只会在循环里跳过
+        if AW558Profile.dpiSlotCount < enabled.count {
+            for i in AW558Profile.dpiSlotCount..<enabled.count { enabled[i] = false }
+        }
         s.dpiEnabled = enabled
         s.reportRateIndex = min(max(s.reportRateIndex, 0), 7)
         s.sleepTimerIndex = min(max(s.sleepTimerIndex, 0), 6)
-        s.welcomeMode = min(max(s.welcomeMode, 0), 1)
+        s.welcomeMode = min(max(s.welcomeMode, 0), 2)
         if s.macroSwitch.count != 13 {
             var fixed = Array(repeating: 0, count: 13)
             for (i, v) in s.macroSwitch.prefix(13).enumerated() { fixed[i] = min(max(v, 0), 2) }
@@ -224,6 +229,9 @@ struct AW558ControlSettings: Codable, Equatable {
     var effect: AW558Profile.Effect {
         AW558Profile.Effect(rawValue: effectRaw) ?? .color
     }
+
+    /// 生效的 DPI 档数（AW558 = 3；Blackhand 系为 5）
+    var dpiSlotCount: Int { min(AW558Profile.dpiSlotCount, dpiValues.count) }
 }
 
 /// 按设备存的偏好（UserDefaults + JSON）

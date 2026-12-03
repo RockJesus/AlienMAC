@@ -253,6 +253,77 @@ let reread = PeripheralLastColor.Store(defaults: defaultsA)
 check(reread.entry(vid: 0x04CA, pid: 0x00A5) == .init(r: 1, g: 2, b: 3, brightness: 100), "颜色跨启动持久化")
 check(PeripheralLastColor.Store(defaults: defaultsB).entry(vid: 0x04CA, pid: 0x00A5) == nil, "不同偏好库不串号")
 
+// MARK: - AWCC 提取数据：官方灯效 / DPI / 回包（v2.20.7）
+
+// 8 个官方预设 → wire mode（取自 Alienware_Peripherals_Metadata.dll 的 0x00A5_Guldan 资源）
+let modeMap: [Int: Int] = AW558Profile.Effect.allCases.reduce(into: [:]) { $0[$1.rawValue] = $1.mode }
+check(modeMap[1] == 3, "Morph(1) → Morphing 3")
+check(modeMap[2] == 1, "Pulse(2) → Pulsing 1")
+check(modeMap[4] == 9, "Color(4) → Color 9")
+check(modeMap[7] == 2, "Breathing(7) → Breathing 2")
+check(modeMap[8] == 4, "Spectrum(8) → Spectrum 4")
+check(modeMap[14] == 6, "Fireworks(14) → FireWork 6")
+check(modeMap[19] == 9, "Static Default Blue(19) → Color 9")
+check(modeMap[27] == 8, "Rotary(27) → RotaryRainbow 8（元数据修正）")
+check(AW558Profile.Effect.spectrum.backlitColor == 3, "Spectrum 用 Rainbow 颜色类型")
+check(AW558Profile.Effect.rotary.backlitColor == 3, "Rotary 也用 Rainbow 颜色类型")
+check(AW558Profile.rainbowPalette.count == 7, "官方七彩 7 色")
+check(AW558Profile.rainbowPalette[1] == (255, 165, 0), "第二色是官方橙 FF A500")
+
+let rotaryFrames = AW558Profile.frames(effect: .rotary, colors: [], tempo: 1, brightness: 100)
+check(rotaryFrames.count == 2, "Rotary 一帧七彩 + 一帧模式")
+check(Array(rotaryFrames[0].1.prefix(4)) == [0x19, 0x5A, 0x03, 0x03], "Rotary 先发七彩帧 19 5A 03 03")
+check(Array(rotaryFrames[1].1.prefix(7)) == [0x0A, 0x5A, 0x03, 0x04, 0x08, 0x00, 0x03],
+      "Rotary 模式帧 mode=8 color=3")
+
+check(AW558Profile.dpiSlotCount == 3, "AW558 只有 3 档 DPI")
+check(AW558Profile.dpiStages == [800, 1600, 3200], "三档默认 800/1600/3200")
+check(AW558Profile.dpiCode(800) == 18, "800 → 码 18")
+check(AW558Profile.dpiCode(3200) == 73, "3200 → 码 73")
+check(AW558Profile.dpiCode(5000) == 115, "5000 → 表末码 115")
+check(AW558Profile.dpiCode(12000) == 115, "超出码表按 115 下发")
+
+var freshSettings = AW558ControlSettings()
+check(freshSettings.welcomeMode == 0, "开机灯效默认光谱")
+check(freshSettings.dpiEnabled == [true, true, true, false, false], "默认只启用 3 档")
+check(freshSettings.dpiSlotCount == 3, "设置里的有效档数 3")
+var dirtySettings = freshSettings
+dirtySettings.welcomeMode = 5
+dirtySettings.dpiEnabled = [true, true, true, true, true]
+dirtySettings.dpiValues = [800, 1600, 3200, 9000, 12000]
+let cleanSettings = dirtySettings.sanitized()
+check(cleanSettings.welcomeMode == 2, "开机灯效越界收到 2")
+check(cleanSettings.dpiEnabled == [true, true, true, false, false], "脏配置里 4/5 档被强制关掉")
+
+// 回包解析：真机三段实测样例
+let okReply: [UInt8] = [0x00, 0x09, 0xA5, 0x17, 0x00, 0x41, 0x01, 0x01, 0x00, 0xA5]
+let parsedOK = AW558Reply.parse(okReply, expectCommand: 0x17, expectSub: 0x00)
+check(parsedOK?.isOK == true, "23/0 回包判成功（41）")
+check(parsedOK?.activeDPISlot == 2, "当前 DPI 档读到 2")
+check(parsedOK?.buttonFlag == 1, "按键标志原值透出（不推断键数）")
+check(AW558Reply.parse(okReply, expectCommand: 0x14, expectSub: 0x02) == nil, "cmd/sub 不匹配时不误认")
+
+let unsupported: [UInt8] = [0x00, 0x05, 0xA5, 0x21, 0x01, 0xE0, 0x00, 0x00, 0x00, 0xA5]
+let parsedUnsupported = AW558Reply.parse(unsupported, expectCommand: 0x21, expectSub: 0x01)
+check(parsedUnsupported?.isUnsupported == true, "33/1 宏读回判不支持（E0）")
+check(parsedUnsupported?.isOK == false, "E0 不算成功")
+check(parsedUnsupported?.statusText == "设备不支持 E0", "E0 文案")
+
+// 去掉 report id 的回包（IOHID 回调可能不带 ID）
+let noID: [UInt8] = [0x09, 0xA5, 0x14, 0x02, 0xE0]
+check(AW558Reply.parse(noID, expectCommand: 0x14, expectSub: 0x02)?.isUnsupported == true,
+      "剥掉 report id 的回包也能解析")
+check(AW558Reply.parse([0x00, 0x01], expectCommand: 0x17, expectSub: 0x00) == nil, "过短回包返回 nil")
+
+// 校准帧与宏上限
+check(Array(FXMouseCodec.calibration().prefix(5)) == [0x04, 0x5A, 0x14, 0x00, 0xA5], "校准帧 04 5A 14 00 A5")
+check(FXMouseCodec.macroMaxBytes == 600 && FXMouseCodec.macroMaxEvents == 200, "宏上限 600B / 200 事件")
+check(FXMouseCodec.macroChunkBytes == 57, "宏单帧 57B")
+let chunkFrame = FXMouseCodec.macroKeySetChunk(seq: 3, bytes: Array(repeating: 0x11, count: 57))
+check(chunkFrame.count == 64, "宏数据帧补零到 64")
+check(Array(chunkFrame.prefix(5)) == [0x3E, 0x5A, 0x21, 0x00, 0x03], "宏数据帧头长度 3E + seq")
+check(Array(FXMouseCodec.bootLight(option: 2).prefix(5)) == [0x05, 0x5A, 0x01, 0x00, 0x02], "开机灯效第三态 02")
+
 print("")
 print(failed == 0 ? "ALL \(passed) PASS" : "\(failed) FAILED / \(passed) PASS")
 exit(failed == 0 ? 0 : 1)

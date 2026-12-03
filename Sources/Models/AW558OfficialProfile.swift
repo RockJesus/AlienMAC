@@ -58,6 +58,11 @@ enum AW558Profile {
             }
         }
 
+        /// 是否用固定 7 色彩虹（Spectrum / Rotary 都走 03/03 七彩帧）
+        var usesRainbowPalette: Bool {
+            self == .spectrum || self == .rotary
+        }
+
         /// BacklitMode / BacklitColor 枚举值
         var mode: Int {
             switch self {
@@ -66,7 +71,8 @@ enum AW558Profile {
             case .breathing:   return 2
             case .spectrum:    return 4
             case .fireworks:   return 6
-            case .rotary:      return 5
+            // AWCC 元数据：预设 27「Rotary」实际下发 wire mode 8 = RotaryRainbow
+            case .rotary:      return 8
             case .defaultBlue, .color: return 9
             }
         }
@@ -74,12 +80,17 @@ enum AW558Profile {
         var backlitColor: Int {   // 0 Off / 1 Single / 2 TwoColor / 3 Rainbow
             switch self {
             case .morph: return 2
-            case .spectrum: return 3
-            case .rotary: return 0
+            case .spectrum, .rotary: return 3
             default: return 1
             }
         }
     }
+
+    /// 官方 Spectrum / Rotary 固定七彩（元数据 0xFFFF0000 … 0xFF800080）
+    static let rainbowPalette: [(Int, Int, Int)] = [
+        (255, 0, 0), (255, 165, 0), (255, 255, 0), (0, 128, 0),
+        (0, 192, 255), (0, 0, 255), (128, 0, 128)
+    ]
 
     /// 官方 12 预设色（界面「预设颜色 ×12」）
     static let presetColors: [(String, Int, Int, Int)] = [
@@ -91,8 +102,14 @@ enum AW558Profile {
         ("#B400B4", 0xB4, 0x00, 0xB4), ("#3200F0", 0x32, 0x00, 0xF0)
     ]
 
-    /// 官方五档 DPI（界面三档 800/1600/3200，二进制默认表另有 9000/12000）
-    static let dpiStages = [800, 1600, 3200, 9000, 12000]
+    /// AW558 只有 3 档 DPI（官方元数据 DPI_1…DPI_3，默认 800/1600/3200）。
+    /// 协议里仍有 5 个槽位，DPI4/DPI5 是 Blackhand（AW958/959）的 12000 档，本机不下发不显示。
+    static let dpiSlotCount = 3
+
+    static let dpiStages = [800, 1600, 3200]
+
+    /// Blackhand 才用到的高档位，AI 面板只用于给 AW558 标注「不适用」
+    static let otherDeviceDPIStages = [9000, 12000]
 
     /// Guldan 的 DPI 码表：200…5000 每 100 一档，映射到 1 字节码；
     /// 官方默认里的 9000/12000 超出这张表，按表末码 115 下发（UI 会给出提示）
@@ -146,12 +163,9 @@ enum AW558Profile {
             let a = colors.first ?? (240, 0, 240)
             let b = colors.count > 1 ? colors[1] : (0, 0, 255)
             out.append(("双色", FXMouseCodec.dualColor(a, b, brightness: brightness)))
-        case .spectrum:
-            let rainbow = [(255, 0, 0), (255, 128, 0), (255, 255, 0), (0, 255, 0),
-                           (0, 200, 255), (0, 0, 255), (160, 0, 255)]
-            out.append(("七彩", FXMouseCodec.sevenColor(rainbow, brightness: brightness)))
-        case .rotary:
-            break
+        case .spectrum, .rotary:
+            // 官方元数据固定 7 色（ARGB）：红 / 橙 / 黄 / 绿 / 青 / 蓝 / 紫
+            out.append(("七彩", FXMouseCodec.sevenColor(rainbowPalette, brightness: brightness)))
         case .defaultBlue:
             out.append(("官方蓝", FXMouseCodec.singleColor(r: 0, g: 240, b: 240, brightness: brightness)))
         default:

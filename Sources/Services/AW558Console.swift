@@ -2,7 +2,7 @@
 //  AW558Console.swift
 //  AlienMAC
 //
-//  AW558 全功能下发：8 灯效 / 亮度节奏 / 五档 DPI / X-Y 分离 / 回报率 /
+//  AW558 全功能下发：8 灯效 / 亮度节奏 / 三档 DPI / X-Y 分离 / 回报率 /
 //  睡眠计时器与睡眠灯效 / 开机灯效 / 宏功能码与宏序列 / 按键状态读取 / 恢复出厂。
 //  全部帧取自 AWCC 6 Guldan 驱动反编译（Guldan_VID_04CA_PID_00A5）。
 //
@@ -67,11 +67,11 @@ enum AW558Console {
         return Report(lines: ["关灯 · \(outcome.message)"], ok: outcome.ok)
     }
 
-    /// 五档 DPI + 启用位（官方顺序：先写各档，再写启用）
+    /// 有效档位 DPI + 启用位（官方顺序：先写各档，再写启用；AW558 = 3 档）
     static func applyDPI(_ settings: AW558ControlSettings, vid: Int, pid: Int) -> Report {
         var lines: [String] = []
         var allOK = true
-        for i in 0..<5 {
+        for i in 0..<settings.dpiSlotCount {
             let x = settings.dpiValues[i]
             let y = settings.separateXY ? settings.dpiYValues[i] : x
             let frame = FXMouseCodec.dpi(index: i,
@@ -86,7 +86,9 @@ enum AW558Console {
             let axis = settings.separateXY ? "X\(x)/Y\(y)" : "\(x)"
             lines.append("DPI\(i + 1) \(axis) 码 \(AW558Profile.dpiCode(x))/\(AW558Profile.dpiCode(y))\(note) · \(outcome.message)")
         }
-        let enable = FXMouseCodec.dpiEnable(settings.dpiEnabled)
+        var enableFlags = settings.dpiEnabled
+        while enableFlags.count < 5 { enableFlags.append(false) }
+        let enable = FXMouseCodec.dpiEnable(enableFlags)
         let enableOutcome = send(payload: enable, vid: vid, pid: pid)
         allOK = allOK && enableOutcome.ok
         lines.append("DPI 启用 \(settings.dpiEnabled.map { $0 ? "1" : "0" }.joined(separator: "/")) · \(enableOutcome.message)")
@@ -115,7 +117,8 @@ enum AW558Console {
         let welcome = FXMouseCodec.bootLight(option: settings.welcomeMode)
         let welcomeOutcome = send(payload: welcome, vid: vid, pid: pid)
         allOK = allOK && welcomeOutcome.ok
-        lines.append("开机灯效 \(settings.welcomeMode == 0 ? "光谱" : "关闭") · \(welcomeOutcome.message)")
+        let welcomeText = ["光谱", "关闭", "保持固件默认"][min(max(settings.welcomeMode, 0), 2)]
+        lines.append("开机灯效 \(welcomeText) · \(welcomeOutcome.message)")
         return Report(lines: lines, ok: allOK)
     }
 
@@ -140,6 +143,12 @@ enum AW558Console {
             sequence.append(AW558MacroStep(kind: .end, data0: 0, data1: 0))
         }
         let bytes = sequence.flatMap { [UInt8($0.kind.rawValue), $0.data0, $0.data1] }
+        guard bytes.count <= FXMouseCodec.macroMaxBytes else {
+            return Report(lines: ["宏序列 \(bytes.count)B 超出上限 \(FXMouseCodec.macroMaxBytes)B（\(FXMouseCodec.macroMaxEvents) 事件），未下发"], ok: false)
+        }
+        guard sequence.count <= FXMouseCodec.macroMaxEvents else {
+            return Report(lines: ["宏序列 \(sequence.count) 个事件超出上限 \(FXMouseCodec.macroMaxEvents)，未下发"], ok: false)
+        }
         var lines: [String] = []
         var allOK = true
 
@@ -151,7 +160,7 @@ enum AW558Console {
         var offset = 0
         var seq = 0
         while offset < bytes.count {
-            let chunk = Array(bytes[offset..<min(offset + 57, bytes.count)])
+            let chunk = Array(bytes[offset..<min(offset + FXMouseCodec.macroChunkBytes, bytes.count)])
             let frame = FXMouseCodec.macroKeySetChunk(seq: seq, bytes: chunk)
             let outcome = send(payload: frame, vid: vid, pid: pid)
             allOK = allOK && outcome.ok
@@ -177,25 +186,60 @@ enum AW558Console {
     }
 
     /// 读按键状态（23/0）：返回是否 6 键版与当前 DPI 档
+    /// - Note: 走中断 IN 回调（AWCC 在 Windows 侧就是 ReadFile 输入管道），
+    ///   旧的 GetReport(Input) 在 macOS 上读不到中断数据，会一直「读失败」。
     static func readButtonStatus(vid: Int, pid: Int) -> Report {
-        let read = PeripheralLightSender.read(payload: FXMouseCodec.buttonState(), vid: vid, pid: pid)
-        guard let bytes = read.bytes, bytes.count >= 9 else {
-            return Report(lines: ["读按键状态 · \(read.message)"], ok: false)
+        request(cmd: 0x17, sub: 0x00,
+                payload: FXMouseCodec.buttonState(),
+                label: "读按键状态", vid: vid, pid: pid) { reply in
+            let flag = reply.buttonFlag.map { "按键标志 \($0)" } ?? "按键标志 —"
+            let dpi = reply.activeDPISlot.map { "当前 DPI\($0)" } ?? "当前 DPI 未知"
+            return "\(flag) · \(dpi) · \(reply.hex)"
         }
-        let is6 = bytes[6] == 1
-        let dpiNo = Int(bytes[7]) + 1
-        let raw = bytes.prefix(10).map { String(format: "%02X", $0) }.joined(separator: " ")
-        return Report(lines: ["按键状态 · \(is6 ? "6 键版" : "13 键版") · 当前 DPI\(dpiNo) · \(raw)"], ok: true)
     }
 
-    /// 读传感器参数（20/2）：AW558 官方界面不展示，仅保留原始回包
+    /// 读传感器参数（20/2）：AW558 实测回 0xE0，这里只是把"不支持"说清楚
     static func readSensorParams(vid: Int, pid: Int) -> Report {
-        let read = PeripheralLightSender.read(payload: FXMouseCodec.sensorParamRead(), vid: vid, pid: pid)
-        guard let bytes = read.bytes, bytes.count >= 9 else {
-            return Report(lines: ["读传感器参数 · \(read.message)"], ok: false)
+        request(cmd: 0x14, sub: 0x02,
+                payload: FXMouseCodec.sensorParamRead(),
+                label: "读传感器参数", vid: vid, pid: pid) { reply in
+            reply.hex
         }
-        let raw = bytes.prefix(10).map { String(format: "%02X", $0) }.joined(separator: " ")
-        return Report(lines: ["传感器参数 · \(raw)"], ok: true)
+    }
+
+    /// 读某键已存的宏（33/1）：AW558 实测全部回 0xE0（宏只能主机侧保存）
+    static func readMacroKey(buttonId: Int, vid: Int, pid: Int) -> Report {
+        request(cmd: 0x21, sub: 0x01,
+                payload: FXMouseCodec.macroKeyRead(buttonId: buttonId),
+                label: "读宏 键\(buttonId)", vid: vid, pid: pid) { reply in
+            reply.hex
+        }
+    }
+
+    /// 表面校准（20/0）：AW558 官方不提供，预期 0xE0
+    static func calibrate(vid: Int, pid: Int) -> Report {
+        request(cmd: 0x14, sub: 0x00,
+                payload: FXMouseCodec.calibration(),
+                label: "表面校准", vid: vid, pid: pid) { reply in
+            reply.hex
+        }
+    }
+
+    /// 一条「写请求 + 等应答」的统一路径：按 cmd/sub 匹配回包，把 41 / E0 讲明白
+    private static func request(cmd: UInt8, sub: UInt8,
+                                payload: [UInt8],
+                                label: String,
+                                vid: Int, pid: Int,
+                                detail: (AW558Reply) -> String) -> Report {
+        let read = PeripheralLightSender.readInterrupt(
+            payload: payload, vid: vid, pid: pid,
+            accept: { AW558Reply.parse($0, expectCommand: cmd, expectSub: sub) != nil })
+        guard read.ok, let bytes = read.bytes,
+              let reply = AW558Reply.parse(bytes, expectCommand: cmd, expectSub: sub) else {
+            return Report(lines: ["\(label) · \(read.message)"], ok: false)
+        }
+        let body = "\(label) · \(reply.statusText) · \(detail(reply))"
+        return Report(lines: [body], ok: reply.isOK)
     }
 
     /// 把设置里的灯效/DPI/性能一次性下发（「全套应用」按钮）

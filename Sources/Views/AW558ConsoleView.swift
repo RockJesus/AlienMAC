@@ -3,7 +3,7 @@
 //  AlienMAC
 //
 //  AW558 全功能控制台：左侧分类导航 + 右侧操作区，跑在独立 sheet 里，
-//  不再把八种灯效、五档 DPI、宏和续航设置全挤在外设列表的一行里。
+//  不再把八种灯效、三档 DPI、宏和续航设置全挤在外设列表的一行里。
 //
 
 import SwiftUI
@@ -441,15 +441,16 @@ struct AW558ConsoleView: View {
     private var dpiTab: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text("五档 DPI · X/Y \(settings.separateXY ? "分离" : "同值")")
+                Text("三档 DPI · X/Y \(settings.separateXY ? "分离" : "同值")")
                     .font(.system(size: 10.5 * AppTheme.fontScale))
                     .foregroundColor(Color.secondary.opacity(0.7))
                 Spacer(minLength: 0)
                 primaryButton("应用 DPI", icon: "scope") { applyDPI() }
             }
-            sectionCard(title: "五档 DPI",
-                        subtitle: "官方界面只开 800 / 1600 / 3200；码表到 \(AW558Profile.dpiMaxSupported)，更高值按表末码下发") {
+            sectionCard(title: "三档 DPI",
+                        subtitle: "AW558 官方元数据只有 DPI_1…3（默认 800/1600/3200）；DPI4/5 是 Blackhand(AW958/959) 的档位，这里不参与下发") {
                 ForEach(0..<5, id: \.self) { i in
+                    let usable = i < settings.dpiSlotCount
                     HStack(spacing: 10) {
                         Toggle("", isOn: Binding(
                             get: { settings.dpiEnabled[i] },
@@ -459,8 +460,8 @@ struct AW558ConsoleView: View {
                         .controlSize(.mini)
                         .labelsHidden()
                         .frame(width: 30)
-                        .disabled(i == 0)
-                        .help(i == 0 ? "官方 DPI1 固定启用" : "这一档是否参与循环切换")
+                        .disabled(i == 0 || !usable)
+                        .help(i == 0 ? "官方 DPI1 固定启用" : (usable ? "这一档是否参与循环切换" : "AW558 无此档位"))
 
                         Text("DPI\(i + 1)")
                             .font(.system(size: 11.5 * AppTheme.fontScale, weight: .medium))
@@ -473,6 +474,7 @@ struct AW558ConsoleView: View {
                         .textFieldStyle(.roundedBorder)
                         .font(.system(size: 11 * AppTheme.fontScale, design: .monospaced))
                         .frame(width: 70)
+                        .disabled(!usable)
 
                         Stepper("", value: Binding(
                             get: { settings.dpiValues[i] },
@@ -480,6 +482,7 @@ struct AW558ConsoleView: View {
                         ), in: 200...12000, step: 100)
                         .labelsHidden()
                         .controlSize(.mini)
+                        .disabled(!usable)
 
                         if settings.separateXY {
                             Text("Y")
@@ -496,7 +499,15 @@ struct AW558ConsoleView: View {
 
                         Text("码 \(AW558Profile.dpiCode(settings.dpiValues[i]))")
                             .font(.system(size: 10 * AppTheme.fontScale, design: .monospaced))
-                            .foregroundColor(Color.cyan.opacity(0.75))
+                            .foregroundColor(Color.cyan.opacity(usable ? 0.75 : 0.3))
+
+                        if !usable {
+                            Text("Blackhand 专属")
+                                .font(.system(size: 9.5 * AppTheme.fontScale))
+                                .padding(.horizontal, 5).padding(.vertical, 1)
+                                .background(Color.secondary.opacity(0.14), in: Capsule())
+                                .foregroundColor(.secondary)
+                        }
 
                         if AW558Profile.dpiExceedsTable(settings.dpiValues[i]) {
                             Text("超出码表")
@@ -585,14 +596,15 @@ struct AW558ConsoleView: View {
             }
 
             sectionCard(title: "开机灯效",
-                        subtitle: "上电 / 唤醒时的一次性灯效") {
+                        subtitle: "上电 / 唤醒时的一次性灯效（官方 WelcomeMode 三态）") {
                 Picker("", selection: $settings.welcomeMode) {
                     Text("光谱 Spectrum").tag(0)
                     Text("关闭").tag(1)
+                    Text("保持固件默认").tag(2)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .frame(width: 250)
+                .frame(width: 340)
             }
 
             sectionCard(title: "macOS 系统项",
@@ -727,13 +739,22 @@ struct AW558ConsoleView: View {
             }
 
             sectionCard(title: "诊断",
-                        subtitle: "读回包需要输入监控权限；失败不影响灯效下发") {
+                        subtitle: "走中断 IN 回调（AWCC 同款通道），需要输入监控权限；E0 表示设备不支持该命令，不是读取失败") {
                 HStack(spacing: 10) {
                     plainButton("读传感器参数（20/2）") {
                         run("传感器参数") { AW558Console.readSensorParams(vid: device.vendorID, pid: device.productID) }
                     }
                     plainButton("读按键状态（23/0）") {
                         run("按键状态") { AW558Console.readButtonStatus(vid: device.vendorID, pid: device.productID) }
+                    }
+                    plainButton("读宏 前进键（33/1）") {
+                        run("读宏") {
+                            AW558Console.readMacroKey(buttonId: AW558Button.forward.rawValue,
+                                                      vid: device.vendorID, pid: device.productID)
+                        }
+                    }
+                    plainButton("表面校准（20/0）") {
+                        run("表面校准") { AW558Console.calibrate(vid: device.vendorID, pid: device.productID) }
                     }
                     Spacer(minLength: 0)
                 }

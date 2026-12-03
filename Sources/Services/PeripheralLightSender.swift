@@ -315,6 +315,16 @@ enum PeripheralLightSender {
         var message: String
     }
 
+    /// 输入报告回调的持有者（回调是 C 函数指针，拿不到 Swift 闭包，只能靠 context 带过去）
+    final class InterruptReportBox {
+        let accept: ([UInt8]) -> Bool
+        var result: [UInt8]?
+
+        init(accept: @escaping ([UInt8]) -> Bool) {
+            self.accept = accept
+        }
+    }
+
     static func read(payload: [UInt8],
                      vid: Int,
                      pid: Int,
@@ -378,6 +388,100 @@ enum PeripheralLightSender {
                 lastError = "\(channelText) 读失败 \(IOReturnText.code(readResult))（\(IOReturnText.describe(readResult))）"
                 Thread.sleep(forTimeInterval: 0.02)
             }
+        }
+        return ReadOutcome(ok: false, bytes: nil, message: lastError)
+    }
+
+    /// 中断读回：AWCC 在 Windows 侧是对输入管道 ReadFile，macOS 上对应的不是
+    /// `IOHIDDeviceGetReport(kIOHIDReportTypeInput)`（那个只拿 Feature/缓存，读不到中断 IN），
+    /// 必须注册输入报告回调再跑 runloop。轮询节奏对齐 Guldan 驱动：200 次 × 10 ms。
+    ///
+    /// - Parameters:
+    ///   - accept: 收到一帧就交给它判断是不是要的那条应答（按 cmd/sub 匹配）；返回 false 继续等
+    /// - Returns: 命中即为 ok=true，bytes 是原始回包（可能带 report id）
+    static func readInterrupt(payload: [UInt8],
+                              vid: Int,
+                              pid: Int,
+                              reportID: Int = 0,
+                              bufferLength: Int = 65,
+                              maxPolls: Int = 200,
+                              interval: TimeInterval = 0.01,
+                              accept: @escaping ([UInt8]) -> Bool = { _ in true }) -> ReadOutcome {
+        let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
+        let matches: [[String: Any]] = [[kIOHIDVendorIDKey: vid, kIOHIDProductIDKey: pid]]
+        IOHIDManagerSetDeviceMatchingMultiple(manager, matches as CFArray)
+        IOHIDManagerScheduleWithRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
+        defer {
+            IOHIDManagerClose(manager, IOOptionBits(kIOHIDOptionsTypeNone))
+            IOHIDManagerUnscheduleFromRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
+        }
+        guard let set = IOHIDManagerCopyDevices(manager) as? Set<IOHIDDevice>, !set.isEmpty else {
+            return ReadOutcome(ok: false, bytes: nil,
+                               message: "没有匹配到 \(String(format: "%04X:%04X", vid, pid))")
+        }
+
+        // 命令通道固定是 0x0C/0x01；把它排到最前
+        let candidates = Array(set).sorted { lhs, rhs in
+            let lp = intProp(lhs, kIOHIDPrimaryUsagePageKey), rp = intProp(rhs, kIOHIDPrimaryUsagePageKey)
+            let lPref = (lp == 0x0C) ? 0 : 1, rPref = (rp == 0x0C) ? 0 : 1
+            if lPref != rPref { return lPref < rPref }
+            return intProp(lhs, kIOHIDMaxInputReportSizeKey) > intProp(rhs, kIOHIDMaxInputReportSizeKey)
+        }
+
+        var lastError = "未找到可读接口"
+        for device in candidates {
+            let channelText = String(format: "%04X/%02X",
+                                     intProp(device, kIOHIDPrimaryUsagePageKey),
+                                     intProp(device, kIOHIDPrimaryUsageKey))
+
+            let open = IOHIDDeviceOpen(device, IOOptionBits(kIOHIDOptionsTypeNone))
+            guard open == kIOReturnSuccess else {
+                lastError = "\(channelText) 打不开 \(IOReturnText.code(open))（\(IOReturnText.describe(open))）"
+                continue
+            }
+
+            let box = InterruptReportBox(accept: accept)
+            let bufferSize = max(bufferLength, 64)
+            let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: bufferSize)
+            buffer.initialize(repeating: 0, count: bufferSize)
+
+            IOHIDDeviceRegisterInputReportCallback(
+                device, buffer, CFIndex(bufferSize),
+                { context, result, _, _, _, report, length in
+                    guard let context, result == kIOReturnSuccess, length > 0 else { return }
+                    let box = Unmanaged<InterruptReportBox>.fromOpaque(context).takeUnretainedValue()
+                    guard box.result == nil else { return }
+                    let bytes = Array(UnsafeBufferPointer(start: report, count: Int(length)))
+                    if box.accept(bytes) { box.result = bytes }
+                },
+                Unmanaged.passUnretained(box).toOpaque())
+            IOHIDDeviceScheduleWithRunLoop(device, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
+
+            defer {
+                IOHIDDeviceUnscheduleFromRunLoop(device, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
+                IOHIDDeviceClose(device, IOOptionBits(kIOHIDOptionsTypeNone))
+            }
+
+            // 先把请求写出去（请求帧和灯效帧同一条 output 通道）
+            let writeResult = payload.withUnsafeBufferPointer { ptr -> IOReturn in
+                guard let base = ptr.baseAddress else { return kIOReturnError }
+                return IOHIDDeviceSetReport(device, kIOHIDReportTypeOutput, CFIndex(reportID), base, payload.count)
+            }
+            guard writeResult == kIOReturnSuccess else {
+                lastError = "\(channelText) 请求写出失败 \(IOReturnText.code(writeResult))"
+                continue
+            }
+
+            let deadline = Date().addingTimeInterval(Double(max(maxPolls, 1)) * interval)
+            while Date() < deadline, box.result == nil {
+                RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(interval))
+            }
+
+            if let bytes = box.result {
+                return ReadOutcome(ok: true, bytes: bytes,
+                                   message: "\(channelText) 中断读回 \(bytes.count)B")
+            }
+            lastError = "\(channelText) \(maxPolls) 次轮询（每次 10 ms）内没有收到匹配的输入报告"
         }
         return ReadOutcome(ok: false, bytes: nil, message: lastError)
     }

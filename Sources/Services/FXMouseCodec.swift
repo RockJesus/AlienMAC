@@ -12,6 +12,12 @@ enum FXMouseCodec {
     static let defaultPayloadLength = 64
     static let terminator: UInt8 = 0xA5
 
+    /// 宏容量硬上限（官方驱动 600 B / 200 事件，超出直接拒绝而不是截断）
+    static let macroMaxBytes = 600
+    static let macroMaxEvents = 200
+    /// 每帧能带的数据字节：64 - len(1) - 5A/CMD/SUB(3) - seq(1) - A5(1)
+    static let macroChunkBytes = 57
+
     /// 组装：[len][0x5A]…[0xA5]，补 0 到 payloadLength
     static func frame(_ body: [UInt8], payloadLength: Int = defaultPayloadLength) -> [UInt8] {
         // body 形状：0x5A, cmd, subcmd, 数据…（不含 len 与 A5）
@@ -61,7 +67,8 @@ enum FXMouseCodec {
                UInt8(clamping: tempo), UInt8(clamping: duration), UInt8(clamping: option)])
     }
 
-    /// 开机灯效：05 5A 01 00 option A5（0 光谱 / 1 关闭 / 2 无）
+    /// 开机灯效（1/0）：05 5A 01 00 option A5
+    /// official WelcomeMode：0 Spectrum（彩虹扫过）/ 1 Disable（不上电灯效）/ 2 None（保持固件默认）
     static func bootLight(option: Int = 0) -> [UInt8] {
         frame([0x5A, 0x01, 0x00, UInt8(clamping: option)])
     }
@@ -83,10 +90,10 @@ enum FXMouseCodec {
                       UInt8(count & 0xFF), UInt8((count >> 8) & 0xFF)])
     }
 
-    /// 宏序列数据帧（33/0 续）：[LEN] 5A 21 00 seq data… A5
+    /// 宏序列数据帧（33/0 续）：[LEN] 5A 21 00 seq data… A5，单帧最多 57 B
     static func macroKeySetChunk(seq: Int, bytes: [UInt8]) -> [UInt8] {
         var body: [UInt8] = [0x5A, 0x21, 0x00, UInt8(clamping: seq)]
-        body += bytes.prefix(57)
+        body += bytes.prefix(macroChunkBytes)
         return frame(body)
     }
 
@@ -103,6 +110,10 @@ enum FXMouseCodec {
         }
         return frame(body)
     }
+
+    /// 表面校准（20/0）：04 5A 14 00 A5
+    /// AW558 官方界面不提供，实测回 0xE0（不支持）；保留帧给 Blackhand 与诊断用
+    static func calibration() -> [UInt8] { frame([0x5A, 0x14, 0x00]) }
 
     /// 传感器参数读（20/2）：04 5A 14 02 A5
     static func sensorParamRead() -> [UInt8] { frame([0x5A, 0x14, 0x02]) }

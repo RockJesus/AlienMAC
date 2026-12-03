@@ -396,7 +396,7 @@ struct PeripheralPanel: View {
                                 .foregroundColor(.cyan)
                             }
                             .buttonStyle(.plain)
-                            .help("亮度/节奏、五档 DPI、回报率、睡眠、开机灯效、13 键宏与恢复出厂")
+                            .help("亮度/节奏、三档 DPI、回报率、睡眠、开机灯效、13 键宏与恢复出厂")
                             }
                         }
 
