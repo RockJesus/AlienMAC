@@ -55,6 +55,7 @@ struct AW558ConsoleView: View {
     @State private var macroButton: AW558Button = .forward
     @State private var macroScript: String = "KEY 04\nDELAY 120\nKEY 05"
     @State private var confirmReset = false
+    @State private var capabilityRows: [AW558CapabilityRow] = []
     @State private var showAdvancedMacro = false
     @State private var remoteLoaded = false
     @State private var remoteLoading = false
@@ -738,6 +739,68 @@ struct AW558ConsoleView: View {
                 infoRow("不支持", value: "LOD / 表面校准 / 按住重复")
             }
 
+            sectionCard(title: "能力体检",
+                        subtitle: "四条只读命令跑一遍，41 = 支持、E0 = 设备不支持（不是读失败）；不改任何设备状态") {
+                HStack(spacing: 10) {
+                    primaryButton("开始体检", icon: "stethoscope") {
+                        if remote != nil {
+                            statusLine = "体检只在本机执行（对端不跑只读探测）"
+                            statusOK = false
+                            return
+                        }
+                        let result = AW558Console.probeCapabilities(vid: device.vendorID, pid: device.productID)
+                        capabilityRows = result.rows
+                        log.append(contentsOf: result.lines)
+                        if log.count > 40 { log.removeFirst(log.count - 40) }
+                        let supported = result.rows.filter { $0.status == .supported }.count
+                        statusOK = supported > 0
+                        statusLine = AW558Capability.summary(result.rows)
+                    }
+                    if !capabilityRows.isEmpty {
+                        Text(AW558Capability.summary(capabilityRows))
+                            .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
+                            .foregroundColor(Color.secondary.opacity(0.75))
+                    }
+                    Spacer(minLength: 0)
+                }
+
+                if capabilityRows.isEmpty {
+                    Text("点「开始体检」读取设备实际支持的命令；结果只反映这只鼠标，不写配置。")
+                        .font(.system(size: 10 * AppTheme.fontScale))
+                        .foregroundColor(Color.secondary.opacity(0.55))
+                } else {
+                    VStack(spacing: 0) {
+                        ForEach(capabilityRows) { row in
+                            HStack(alignment: .top, spacing: 8) {
+                                Image(systemName: row.status.symbol)
+                                    .font(.system(size: 10 * AppTheme.fontScale))
+                                    .foregroundColor(capabilityColor(row.status))
+                                    .frame(width: 14)
+                                Text(row.name)
+                                    .font(.system(size: 11 * AppTheme.fontScale))
+                                    .frame(width: 104, alignment: .leading)
+                                Text(row.commandText)
+                                    .font(.system(size: 10 * AppTheme.fontScale, design: .monospaced))
+                                    .foregroundColor(Color.secondary.opacity(0.6))
+                                    .frame(width: 52, alignment: .leading)
+                                Text(row.status.title)
+                                    .font(.system(size: 9.5 * AppTheme.fontScale, weight: .medium))
+                                    .padding(.horizontal, 6).padding(.vertical, 1)
+                                    .background(capabilityColor(row.status).opacity(0.16), in: Capsule())
+                                    .foregroundColor(capabilityColor(row.status))
+                                Text(row.detail)
+                                    .font(.system(size: 9.5 * AppTheme.fontScale))
+                                    .foregroundColor(Color.secondary.opacity(0.6))
+                                    .lineLimit(2)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.vertical, 3)
+                            if row.id != capabilityRows.last?.id { Divider().opacity(0.15) }
+                        }
+                    }
+                }
+            }
+
             sectionCard(title: "诊断",
                         subtitle: "走中断 IN 回调（AWCC 同款通道），需要输入监控权限；E0 表示设备不支持该命令，不是读取失败") {
                 HStack(spacing: 10) {
@@ -971,6 +1034,15 @@ struct AW558ConsoleView: View {
                 .font(.system(size: 10 * AppTheme.fontScale))
                 .foregroundColor(Color.secondary.opacity(0.6))
             Spacer(minLength: 0)
+        }
+    }
+
+    private func capabilityColor(_ status: AW558CapabilityStatus) -> Color {
+        switch status {
+        case .supported: return .green
+        case .unsupported: return .secondary
+        case .failed: return .orange
+        case .noReply: return .yellow
         }
     }
 

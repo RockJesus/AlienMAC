@@ -29,6 +29,7 @@ swiftc -O \
     Sources/Services/MouseCyclePlan.swift \
     Sources/Services/FXMouseCodec.swift \
     Sources/Services/AW558Reply.swift \
+    Sources/Models/AW558Capability.swift \
     Sources/Models/AW558OfficialProfile.swift \
     Sources/Models/AW558ControlSettings.swift \
     Tools/selfcheck/main.swift \

@@ -324,6 +324,37 @@ check(chunkFrame.count == 64, "宏数据帧补零到 64")
 check(Array(chunkFrame.prefix(5)) == [0x3E, 0x5A, 0x21, 0x00, 0x03], "宏数据帧头长度 3E + seq")
 check(Array(FXMouseCodec.bootLight(option: 2).prefix(5)) == [0x05, 0x5A, 0x01, 0x00, 0x02], "开机灯效第三态 02")
 
+// MARK: - 能力体检（v2.20.8）
+
+check(AW558Capability.probes.count == 4, "体检固定 4 条只读命令")
+check(AW558Capability.probes.map(\.name) == ["读按键状态", "读传感器参数", "读宏（前进键）", "表面校准"],
+      "体检顺序：按键 → 传感器 → 宏 → 校准")
+check(AW558Capability.probes.allSatisfy { $0.payload.count == 64 }, "体检请求帧都补零到 64")
+
+let okProbe = AW558Reply.parse([0x00, 0x09, 0xA5, 0x17, 0x00, 0x41, 0x01, 0x02, 0x00, 0xA5],
+                               expectCommand: 0x17, expectSub: 0x00)
+check(AW558Capability.classify(okProbe) == .supported, "41 → 支持")
+check(okProbe.flatMap { AW558Capability.probes[0].detail($0) } == "当前 DPI3", "体检详情带出当前 DPI 档")
+let e0Probe = AW558Reply.parse([0x00, 0x05, 0xA5, 0x21, 0x01, 0xE0, 0x00, 0x00, 0x00, 0xA5],
+                               expectCommand: 0x21, expectSub: 0x01)
+check(AW558Capability.classify(e0Probe) == .unsupported, "E0 → 设备不支持")
+check(AW558Capability.classify(nil) == .noReply, "没有回包 → 无回包")
+let badProbe = AW558Reply.parse([0x00, 0x05, 0xA5, 0x17, 0x00, 0x02, 0x00, 0x00, 0x00, 0xA5],
+                                expectCommand: 0x17, expectSub: 0x00)
+check(AW558Capability.classify(badProbe) == .failed, "其它状态字节 → 失败")
+
+let rows = [
+    AW558CapabilityRow(name: "读按键状态", command: 0x17, subCommand: 0x00, status: .supported, detail: ""),
+    AW558CapabilityRow(name: "读传感器参数", command: 0x14, subCommand: 0x02, status: .unsupported, detail: ""),
+    AW558CapabilityRow(name: "读宏（前进键）", command: 0x21, subCommand: 0x01, status: .unsupported, detail: ""),
+    AW558CapabilityRow(name: "表面校准", command: 0x14, subCommand: 0x00, status: .noReply, detail: "")
+]
+check(AW558Capability.summary(rows) == "4 项：1 支持 · 2 不支持 · 1 无回包", "体检汇总文案")
+check(AW558Capability.summary([]) == "未体检", "空结果不冒充通过")
+check(rows[0].commandText == "17/00", "命令短名格式 17/00")
+check(AW558Capability.unsupportedNotes["21/01"]?.contains("回读") == true, "宏读回有官方解释")
+check(AW558CapabilityStatus.supported.title == "支持" && AW558CapabilityStatus.noReply.title == "无回包", "结论文案")
+
 print("")
 print(failed == 0 ? "ALL \(passed) PASS" : "\(failed) FAILED / \(passed) PASS")
 exit(failed == 0 ? 0 : 1)

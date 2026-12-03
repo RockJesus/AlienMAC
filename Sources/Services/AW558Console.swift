@@ -242,6 +242,42 @@ enum AW558Console {
         return Report(lines: [body], ok: reply.isOK)
     }
 
+
+    /// 能力体检：按顺序跑一组只读命令，逐条给结论（不改设备状态）
+    static func probeCapabilities(vid: Int, pid: Int) -> (rows: [AW558CapabilityRow], lines: [String]) {
+        var rows: [AW558CapabilityRow] = []
+        for probe in AW558Capability.probes {
+            let read = PeripheralLightSender.readInterrupt(
+                payload: probe.payload, vid: vid, pid: pid,
+                accept: { AW558Reply.parse($0, expectCommand: probe.command, expectSub: probe.subCommand) != nil })
+            let reply = read.bytes.flatMap {
+                AW558Reply.parse($0, expectCommand: probe.command, expectSub: probe.subCommand)
+            }
+            let status = AW558Capability.classify(reply)
+            var detail = reply.map { $0.statusText } ?? read.message
+            if let extra = reply.map({ probe.detail($0) }), !extra.isEmpty { detail += " · \(extra)" }
+            if status == .unsupported,
+               let note = AW558Capability.unsupportedNotes[String(format: "%02X/%02X", probe.command, probe.subCommand)] {
+                detail += " · \(note)"
+            }
+            rows.append(AW558CapabilityRow(name: probe.name,
+                                           command: probe.command,
+                                           subCommand: probe.subCommand,
+                                           status: status,
+                                           detail: detail))
+        }
+        let lines = rows.map { "\($0.name)（\($0.commandText)）· \($0.status.title) · \($0.detail)" }
+        return (rows, lines)
+    }
+
+    /// 把体检结果塞进统一日志结构
+    static func probeReport(vid: Int, pid: Int) -> Report {
+        let result = probeCapabilities(vid: vid, pid: pid)
+        let supported = result.rows.filter { $0.status == .supported }.count
+        let headline = AW558Capability.summary(result.rows) + "（成功 \(supported)）"
+        return Report(lines: result.lines + [headline], ok: supported > 0)
+    }
+
     /// 把设置里的灯效/DPI/性能一次性下发（「全套应用」按钮）
     static func applyAll(_ settings: AW558ControlSettings, vid: Int, pid: Int) -> Report {
         let lighting = applyLighting(settings, vid: vid, pid: pid)

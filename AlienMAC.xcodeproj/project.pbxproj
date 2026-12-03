@@ -21,6 +21,7 @@
 		0FC5FD6978BFB96F660556D8 /* AW558GLBModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D65A51C0A5704095D0B1E49 /* AW558GLBModel.swift */; };
 		0FEDFF6FE870D15B9E65467C /* LanPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF1419E5986F224204BFD59C /* LanPanel.swift */; };
 		0FFA36EFBC4F59D2B37E8E57 /* sticker_glyph_apple.png in Resources */ = {isa = PBXBuildFile; fileRef = EB5E42F77720038A0801BD46 /* sticker_glyph_apple.png */; };
+		126B419C712ACB271834AEDD /* AW558Capability.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45306FAE36E14BC863D4F920 /* AW558Capability.swift */; };
 		14B2E4E089283B490042F29B /* PeripheralKnownGood.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0458E890A6E767DF579617E8 /* PeripheralKnownGood.swift */; };
 		1545AE7F4497A7EA47424A52 /* awcc-generation-models.json in Resources */ = {isa = PBXBuildFile; fileRef = 8C0ACED5C2C28B8551070610 /* awcc-generation-models.json */; };
 		15F158C469021D6717488E8A /* PeripheralDiagnosticReport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DFD5A2F7D321BD02387F6ED /* PeripheralDiagnosticReport.swift */; };
@@ -206,6 +207,7 @@
 		42F27B831199364AA160E925 /* AW558MouseModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AW558MouseModel.swift; sourceTree = "<group>"; };
 		43BDF394B27B4154B44156C0 /* Port80Bridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Port80Bridge.swift; sourceTree = "<group>"; };
 		448754A5B181E08C6F4FA4E1 /* AW558OfficialProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AW558OfficialProfile.swift; sourceTree = "<group>"; };
+		45306FAE36E14BC863D4F920 /* AW558Capability.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AW558Capability.swift; sourceTree = "<group>"; };
 		482495FAC44A8FFBE702A48E /* FXMockRunView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FXMockRunView.swift; sourceTree = "<group>"; };
 		48E73C71BE87960ECF2FFA1E /* ModelCatalogExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelCatalogExport.swift; sourceTree = "<group>"; };
 		4C002B1FE5827B47D7A2D2CC /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
@@ -475,6 +477,7 @@
 				A73E1D20D6BF1AFEA63B5527 /* AlienModule.swift */,
 				57CCA44253146629922C6253 /* AlienwareModels.swift */,
 				804431C9C419CB869965044F /* AppTheme.swift */,
+				45306FAE36E14BC863D4F920 /* AW558Capability.swift */,
 				970B510DF4B11B311478DB79 /* AW558ControlSettings.swift */,
 				448754A5B181E08C6F4FA4E1 /* AW558OfficialProfile.swift */,
 				5787EE94FA63347571C93576 /* AWCC6Presets.swift */,
@@ -661,6 +664,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				AE5575B1B89C794341C44240 /* ATHThemeImporter.swift in Sources */,
+				126B419C712ACB271834AEDD /* AW558Capability.swift in Sources */,
 				25AA04C9ACE4F8F6BC5A9EF9 /* AW558Console.swift in Sources */,
 				A492563CEB386EC95FC87AC6 /* AW558ConsoleView.swift in Sources */,
 				6B19FDB1C847FE5B33B33BD3 /* AW558ControlSettings.swift in Sources */,
