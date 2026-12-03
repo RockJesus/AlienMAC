@@ -32,6 +32,7 @@
 		1C9135E4ED4CCB9968709334 /* TriggerEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA331434B6BCB3606A79E6AC /* TriggerEngine.swift */; };
 		1D70F5B79AA92942E63B48DA /* FXMockDevice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 259DD21A2A01635AAC9739F4 /* FXMockDevice.swift */; };
 		25AA04C9ACE4F8F6BC5A9EF9 /* AW558Console.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0713205E6D99DC856FB86488 /* AW558Console.swift */; };
+		25E58E89427FE7465019FF84 /* AW558MouseButtons.swift in Sources */ = {isa = PBXBuildFile; fileRef = 779367CF255E5E1CEA483E90 /* AW558MouseButtons.swift */; };
 		26316D136C01382082850D5E /* PeripheralMouseRestore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39540C2E49CAEC2D9966C5B1 /* PeripheralMouseRestore.swift */; };
 		26C9E8F69023FD12608E555B /* LaunchAtLogin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AE1E1916665C8152160205D /* LaunchAtLogin.swift */; };
 		2742F34D6BFD83C61A5792A3 /* ScheduleController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41BC51A7B7AFAE6E326FB255 /* ScheduleController.swift */; };
@@ -236,6 +237,7 @@
 		74F50E07AFB371C2A21B63C5 /* awcc-device-init.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "awcc-device-init.json"; sourceTree = "<group>"; };
 		75FDC1531E69CEAACD76A5A6 /* sticker_glyph_alien.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = sticker_glyph_alien.png; sourceTree = "<group>"; };
 		77032B8F548BBCA8EFF36633 /* PowerStateWatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PowerStateWatcher.swift; sourceTree = "<group>"; };
+		779367CF255E5E1CEA483E90 /* AW558MouseButtons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AW558MouseButtons.swift; sourceTree = "<group>"; };
 		7AE1E1916665C8152160205D /* LaunchAtLogin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchAtLogin.swift; sourceTree = "<group>"; };
 		7E67A3FB58A2A62F836C715E /* LightingViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LightingViewModel.swift; sourceTree = "<group>"; };
 		7F72C85AB904F72088CD4ECF /* FXKeyboardZoneRule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FXKeyboardZoneRule.swift; sourceTree = "<group>"; };
@@ -484,6 +486,7 @@
 				45306FAE36E14BC863D4F920 /* AW558Capability.swift */,
 				970B510DF4B11B311478DB79 /* AW558ControlSettings.swift */,
 				8619D3B7E11616D20EDA301B /* AW558KeyWatch.swift */,
+				779367CF255E5E1CEA483E90 /* AW558MouseButtons.swift */,
 				448754A5B181E08C6F4FA4E1 /* AW558OfficialProfile.swift */,
 				4FF472B80CFD52818B2FA0BF /* AW558Snapshot.swift */,
 				5787EE94FA63347571C93576 /* AWCC6Presets.swift */,
@@ -676,6 +679,7 @@
 				6B19FDB1C847FE5B33B33BD3 /* AW558ControlSettings.swift in Sources */,
 				0FC5FD6978BFB96F660556D8 /* AW558GLBModel.swift in Sources */,
 				375DA77AE2A772893A91B4A1 /* AW558KeyWatch.swift in Sources */,
+				25E58E89427FE7465019FF84 /* AW558MouseButtons.swift in Sources */,
 				17F8E05175FD16BA1A1368A6 /* AW558MouseModel.swift in Sources */,
 				DAC1EF844DD8A3BE28F61220 /* AW558OfficialProfile.swift in Sources */,
 				EB857D3E05F0FF403F8FF3B9 /* AW558Reply.swift in Sources */,

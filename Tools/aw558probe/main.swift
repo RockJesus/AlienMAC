@@ -95,3 +95,13 @@ if CommandLine.arguments.contains("--keys") {
     print(watch.summary())
     print(watch.hint())
 }
+
+// --mouse：标准 HID 鼠标接口按键监听（默认 8 秒）
+if CommandLine.arguments.contains("--mouse") {
+    let idx = CommandLine.arguments.firstIndex(of: "--mouse").flatMap { $0 + 1 < CommandLine.arguments.count ? Double(CommandLine.arguments[$0 + 1]) : nil }
+    let seconds = idx ?? 8
+    print("\n标准 HID 按键监听 \(Int(seconds)) 秒：现在按左右中键和侧键…")
+    let watch = PeripheralLightSender.watchMouseButtons(seconds: seconds, vid: vid, pid: pid)
+    print(watch.table().joined(separator: "\n"))
+    print(watch.summary())
+}

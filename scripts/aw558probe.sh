@@ -20,6 +20,7 @@ swiftc -O -target "x86_64-apple-macos13.0" -framework IOKit \
     Sources/Models/AW558Capability.swift \
     Sources/Models/AW558Snapshot.swift \
     Sources/Models/AW558KeyWatch.swift \
+    Sources/Models/AW558MouseButtons.swift \
     Sources/Models/AW558OfficialProfile.swift \
     Sources/Models/AW558ControlSettings.swift \
     Tools/aw558probe/main.swift \

@@ -63,6 +63,9 @@ struct AW558ConsoleView: View {
     @State private var keyWatchSummary: String = ""
     @State private var keyWatchHint: String = ""
     @State private var keyWatchRunning = false
+    @State private var mouseWatchLines: [String] = []
+    @State private var mouseWatchSummary: String = ""
+    @State private var mouseWatchRunning = false
     @State private var showAdvancedMacro = false
     @State private var remoteLoaded = false
     @State private var remoteLoading = false
@@ -793,7 +796,7 @@ struct AW558ConsoleView: View {
             }
 
             sectionCard(title: "按键标志学习",
-                        subtitle: "17/00 回包的 payload[0] 官方没公开含义。每 20 ms 采一次（18 秒约 900 点），点开始后把 13 个键各按几下") {
+                        subtitle: "17/00 回包的 payload[0] 实测 12000 点恒为 01（20 ms 间隔、按键全程无变化），该字节不承载按键状态；此处保留复测") {
                 HStack(spacing: 10) {
                     primaryButton(keyWatchRunning ? "学习中…" : "开始学习（18 秒 · 20 ms）", icon: "hand.tap") {
                         guard remote == nil else {
@@ -846,6 +849,57 @@ struct AW558ConsoleView: View {
                 Text("只采样不写设备；同一取值反复出现说明这个字节与按键无关，映射需要另找证据。")
                     .font(.system(size: 9.5 * AppTheme.fontScale))
                     .foregroundColor(Color.secondary.opacity(0.45))
+            }
+
+            sectionCard(title: "按键通道（标准 HID）",
+                        subtitle: "按键真正的出处：标准鼠标接口的按键位图。首次使用需在 系统设置 › 隐私与安全性 › 输入监控 勾选 AlienMAC") {
+                HStack(spacing: 10) {
+                    primaryButton(mouseWatchRunning ? "监听中…" : "监听 10 秒", icon: "cursorarrow.click") {
+                        guard remote == nil else {
+                            statusLine = "按键监听只在本机执行（对端不采样）"
+                            statusOK = false
+                            return
+                        }
+                        guard !mouseWatchRunning else { return }
+                        mouseWatchRunning = true
+                        mouseWatchLines = []
+                        mouseWatchSummary = "监听中…（现在按左/右/中键和侧键）"
+                        Task {
+                            let watch = await AW558Console.watchMouseButtonsAsync(
+                                seconds: 10, vid: device.vendorID, pid: device.productID) { result in
+                                    mouseWatchSummary = result.summary()
+                                }
+                            mouseWatchLines = watch.table()
+                            mouseWatchSummary = watch.summary()
+                            mouseWatchRunning = false
+                            statusOK = !watch.pressedMasks.isEmpty
+                            statusLine = watch.summary()
+                            log.append("按键监听 · \(watch.summary())")
+                            if log.count > 40 { log.removeFirst(log.count - 40) }
+                        }
+                    }
+                    if !mouseWatchSummary.isEmpty {
+                        Text(mouseWatchSummary)
+                            .font(.system(size: 10 * AppTheme.fontScale))
+                            .foregroundColor(isPermissionError(mouseWatchSummary) ? Color.orange.opacity(0.9) : Color.secondary.opacity(0.75))
+                            .lineLimit(2)
+                    }
+                    Spacer(minLength: 0)
+                }
+                if !mouseWatchLines.isEmpty {
+                    VStack(alignment: .leading, spacing: 3) {
+                        ForEach(mouseWatchLines, id: \.self) { line in
+                            Text(line)
+                                .font(.system(size: 10 * AppTheme.fontScale, design: .monospaced))
+                                .foregroundColor(Color.cyan.opacity(0.8))
+                        }
+                    }
+                }
+                if isPermissionError(mouseWatchSummary) {
+                    Text("打不开不是设备问题：系统拒绝了 HID 读取。到 系统设置 › 隐私与安全性 › 输入监控 勾选 AlienMAC，然后重启 App 再试。")
+                        .font(.system(size: 9.5 * AppTheme.fontScale))
+                        .foregroundColor(.orange.opacity(0.85))
+                }
             }
 
             sectionCard(title: "能力体检",
@@ -1156,6 +1210,11 @@ struct AW558ConsoleView: View {
                 .foregroundColor(Color.secondary.opacity(0.6))
             Spacer(minLength: 0)
         }
+    }
+
+    /// 权限类失败与设备类失败分开显示
+    private func isPermissionError(_ text: String) -> Bool {
+        text.contains("权限") || text.contains("E00002E2") || text.contains("打不开")
     }
 
     private func capabilityColor(_ status: AW558CapabilityStatus) -> Color {

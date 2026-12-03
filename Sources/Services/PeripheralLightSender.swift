@@ -254,6 +254,79 @@ enum PeripheralLightSender {
                        fromMemory: memoryHit)
     }
 
+    /// 在标准 HID 鼠标接口上监听按键位图（Usage Page 0x01 / Usage 0x02）。
+    /// 与厂商通道无关：这是系统里鼠标真正用来上报左右中键的那条路。
+    /// - Note: 必须在有 runloop 的线程上调用；界面侧放到后台线程跑，别卡主线程。
+    static func watchMouseButtons(seconds: TimeInterval, vid: Int, pid: Int) -> AW558MouseButtonWatch {
+        var watch = AW558MouseButtonWatch()
+        let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
+        let matches: [[String: Any]] = [[
+            kIOHIDDeviceUsagePageKey: 0x01,
+            kIOHIDDeviceUsageKey: 0x02,
+            kIOHIDVendorIDKey: vid,
+            kIOHIDProductIDKey: pid
+        ]]
+        IOHIDManagerSetDeviceMatchingMultiple(manager, matches as CFArray)
+        IOHIDManagerScheduleWithRunLoop(manager, CFRunLoopGetCurrent(), CFRunLoopMode.defaultMode.rawValue)
+        defer {
+            IOHIDManagerClose(manager, IOOptionBits(kIOHIDOptionsTypeNone))
+            IOHIDManagerUnscheduleFromRunLoop(manager, CFRunLoopGetCurrent(), CFRunLoopMode.defaultMode.rawValue)
+        }
+
+        guard let set = IOHIDManagerCopyDevices(manager) as? Set<IOHIDDevice>, !set.isEmpty else {
+            return watch
+        }
+        watch.matchedDevices = set.count
+
+        let box = MouseButtonBox()
+        var buffers: [(UnsafeMutablePointer<UInt8>, Int)] = []
+        for device in set {
+            let open = IOHIDDeviceOpen(device, IOOptionBits(kIOHIDOptionsTypeNone))
+            guard open == kIOReturnSuccess else {
+                if watch.openErrorCode.isEmpty {
+                    watch.openErrorCode = "\(IOReturnText.code(open))（\(IOReturnText.describe(open))）"
+                }
+                continue
+            }
+            let size = 64
+            let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: size)
+            buffer.initialize(repeating: 0, count: size)
+            buffers.append((buffer, size))
+            IOHIDDeviceRegisterInputReportCallback(
+                device, buffer, CFIndex(size),
+                { context, result, _, _, _, report, length in
+                    guard let context, result == kIOReturnSuccess, length >= 1 else { return }
+                    let box = Unmanaged<MouseButtonBox>.fromOpaque(context).takeUnretainedValue()
+                    box.masks.append(report[0])
+                },
+                Unmanaged.passUnretained(box).toOpaque())
+            IOHIDDeviceScheduleWithRunLoop(device, CFRunLoopGetCurrent(), CFRunLoopMode.defaultMode.rawValue)
+        }
+        watch.openedDevices = buffers.count
+        guard !buffers.isEmpty else { return watch }
+
+        let deadline = Date().addingTimeInterval(seconds)
+        while Date() < deadline {
+            let slice = min(0.05, deadline.timeIntervalSinceNow)
+            if slice <= 0 { break }
+            CFRunLoopRunInMode(CFRunLoopMode.defaultMode, slice, true)
+        }
+
+        for device in set {
+            IOHIDDeviceUnscheduleFromRunLoop(device, CFRunLoopGetCurrent(), CFRunLoopMode.defaultMode.rawValue)
+            IOHIDDeviceClose(device, IOOptionBits(kIOHIDOptionsTypeNone))
+        }
+        for (buffer, _) in buffers { buffer.deallocate() }
+
+        for mask in box.masks { watch.record(mask) }
+        return watch
+    }
+
+    /// 按键位图回调的持有者（C 回调拿不到 Swift 闭包，只能用 context 带过去）
+    final class MouseButtonBox {
+        var masks: [UInt8] = []
+    }
+
     /// 设备是否在总线上：只枚举、不打开、不写字节。
     /// 用来把「没插好」和「插好了但没回话」区分开——后者通常是驱动/AWCC 占着接口。
     static func isPresent(vid: Int, pid: Int) -> Bool {

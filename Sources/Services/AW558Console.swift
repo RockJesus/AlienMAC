@@ -298,6 +298,20 @@ enum AW558Console {
         return watch
     }
 
+    /// 监听标准鼠标接口的按键位图。放到后台线程跑自己的 runloop，界面不卡。
+    static func watchMouseButtonsAsync(seconds: TimeInterval, vid: Int, pid: Int,
+                                       progress: @escaping (AW558MouseButtonWatch) -> Void) async -> AW558MouseButtonWatch {
+        await withCheckedContinuation { continuation in
+            let thread = Thread {
+                let result = PeripheralLightSender.watchMouseButtons(seconds: seconds, vid: vid, pid: pid)
+                DispatchQueue.main.async { progress(result) }
+                continuation.resume(returning: result)
+            }
+            thread.stackSize = 1 << 20
+            thread.start()
+        }
+    }
+
     /// 生成一段可直接粘贴的状态快照：能读的标 [设备]，只能配的标 [配置]
     static func snapshotText(vid: Int, pid: Int,
                              settings: AW558ControlSettings,

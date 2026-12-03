@@ -363,6 +363,32 @@ let offRows = hwRows.map { row -> AW558CapabilityRow in
 }
 check(AW558Capability.summary(offRows) == "4 项：设备未连接", "设备拔掉时汇总不逐条刷屏")
 
+// MARK: - 标准 HID 按键位图（v2.21.4）
+
+check(AW558MouseButtons.names(for: 0x00).isEmpty, "0x00 没有按键")
+check(AW558MouseButtons.names(for: 0x01) == ["左键"], "0x01 是左键")
+check(AW558MouseButtons.names(for: 0x05) == ["左键", "中键"], "位图可组合，按位解析而非枚举值")
+check(AW558MouseButtons.names(for: 0xFF).count == 8, "八位全开就是八个键")
+check(AW558MouseButtons.describe(0x00) == "0x00 无按键", "空闲态文案")
+check(AW558MouseButtons.describe(0x03) == "0x03 左键+右键", "组合文案")
+
+var mbw = AW558MouseButtonWatch()
+mbw.matchedDevices = 1; mbw.openedDevices = 1
+mbw.record(0x00); mbw.record(0x01); mbw.record(0x00); mbw.record(0x01); mbw.record(0x04)
+check(mbw.reports == 5, "报告计数")
+check(mbw.pressedMasks == [0x01, 0x04], "空闲态不算按下，按下组合按顺序排")
+check(mbw.summary() == "采集 5 份报告 · 检出 2 种按键组合", "汇总文案")
+check(mbw.table().count == 3, "表格按出现的取值逐行给出")
+
+var mbwIdle = AW558MouseButtonWatch()
+mbwIdle.matchedDevices = 1; mbwIdle.openedDevices = 1
+mbwIdle.record(0x00)
+check(mbwIdle.summary() == "收到 1 份报告，但全程没有按键按下", "只移动不按键时说明清楚")
+check(AW558MouseButtonWatch().summary().contains("没匹配到鼠标接口"), "没匹配到接口时说明清楚")
+var mbwLocked = AW558MouseButtonWatch()
+mbwLocked.matchedDevices = 2
+check(mbwLocked.summary().contains("都打不开"), "接口打不开时提示被占用")
+
 // MARK: - 按键标志学习（v2.21.2）
 
 var kw = AW558KeyWatch()
