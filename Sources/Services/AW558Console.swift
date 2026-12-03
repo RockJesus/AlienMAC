@@ -257,6 +257,47 @@ enum AW558Console {
         return (reply.activeDPISlot, reply.buttonFlag, "成功 41")
     }
 
+    /// 按键标志学习：在一段时间内反复读 17/00，把出现过的不同取值记下来。
+    /// 只采样、不写设备；progress 用来把中间结果推给界面。
+    static func watchButtonFlags(vid: Int, pid: Int,
+                                 samples: Int = 30,
+                                 interval: TimeInterval = 0.3,
+                                 progress: ((AW558KeyWatch) -> Void)? = nil) -> AW558KeyWatch {
+        var watch = AW558KeyWatch()
+        for index in 0..<samples {
+            let read = PeripheralLightSender.readInterrupt(
+                payload: FXMouseCodec.buttonState(), vid: vid, pid: pid,
+                accept: { AW558Reply.parse($0, expectCommand: 0x17, expectSub: 0x00) != nil })
+            let reply = read.bytes.flatMap { AW558Reply.parse($0, expectCommand: 0x17, expectSub: 0x00) }
+            watch.record(reply?.isOK == true ? reply?.buttonFlag : nil)
+            progress?(watch)
+            if index < samples - 1 { Thread.sleep(forTimeInterval: interval) }
+        }
+        return watch
+    }
+
+    /// 版给界面用：每采一次就 await 一下，界面才不会卡住 30 秒
+    @MainActor
+    static func watchButtonFlagsAsync(vid: Int, pid: Int,
+                                      samples: Int = 60,
+                                      interval: TimeInterval = 0.3,
+                                      progress: ((AW558KeyWatch) -> Void)? = nil) async -> AW558KeyWatch {
+        var watch = AW558KeyWatch()
+        for index in 0..<samples {
+            if Task.isCancelled { break }
+            let read = PeripheralLightSender.readInterrupt(
+                payload: FXMouseCodec.buttonState(), vid: vid, pid: pid,
+                accept: { AW558Reply.parse($0, expectCommand: 0x17, expectSub: 0x00) != nil })
+            let reply = read.bytes.flatMap { AW558Reply.parse($0, expectCommand: 0x17, expectSub: 0x00) }
+            watch.record(reply?.isOK == true ? reply?.buttonFlag : nil)
+            progress?(watch)
+            if index < samples - 1 {
+                try? await Task.sleep(nanoseconds: UInt64(max(interval, 0.05) * 1_000_000_000))
+            }
+        }
+        return watch
+    }
+
     /// 生成一段可直接粘贴的状态快照：能读的标 [设备]，只能配的标 [配置]
     static func snapshotText(vid: Int, pid: Int,
                              settings: AW558ControlSettings,

@@ -75,3 +75,23 @@ let snapshot = AW558Snapshot(vidPid: String(format: "%04X:%04X", vid, pid),
                              capabilitySummary: AW558Capability.summary(rows))
 print("\n" + String(repeating: "─", count: 64))
 print(snapshot.render())
+
+// --keys：按键标志学习窗口（默认 30 秒），期间把键挨个按一遍
+if CommandLine.arguments.contains("--keys") {
+    let idx = CommandLine.arguments.firstIndex(of: "--keys").flatMap { $0 + 1 < CommandLine.arguments.count ? Int(CommandLine.arguments[$0 + 1]) : nil }
+    let seconds = idx ?? 30
+    print("\n按键标志学习 \(seconds) 秒：现在把 13 个键挨个按一遍…")
+    var watch = AW558KeyWatch()
+    let samples = max(seconds * 3, 10)
+    for i in 0..<samples {
+        let read = PeripheralLightSender.readInterrupt(
+            payload: FXMouseCodec.buttonState(), vid: vid, pid: pid,
+            accept: { AW558Reply.parse($0, expectCommand: 0x17, expectSub: 0x00) != nil })
+        let reply = read.bytes.flatMap { AW558Reply.parse($0, expectCommand: 0x17, expectSub: 0x00) }
+        watch.record(reply?.isOK == true ? reply?.buttonFlag : nil)
+        if i < samples - 1 { usleep(300_000) }
+    }
+    print(watch.table().joined(separator: "\n"))
+    print(watch.summary())
+    print(watch.hint())
+}

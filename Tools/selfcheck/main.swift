@@ -363,6 +363,30 @@ let offRows = hwRows.map { row -> AW558CapabilityRow in
 }
 check(AW558Capability.summary(offRows) == "4 项：设备未连接", "设备拔掉时汇总不逐条刷屏")
 
+// MARK: - 按键标志学习（v2.21.2）
+
+var kw = AW558KeyWatch()
+check(kw.isEmpty && kw.summary() == "没有采样", "空学习窗口不冒充有数据")
+check(kw.hint().contains("在线"), "空窗口提示先看设备在线")
+
+kw.record(0x01); kw.record(0x01); kw.record(0x01)
+check(kw.samples == 3 && kw.distinctFlags == [0x01], "同一取值只算一种")
+check(kw.hint().contains("只出现一种取值"), "单一取值时提示换键再试")
+
+kw.record(0x03)
+check(kw.distinctFlags == [0x01, 0x03], "多取值按首次出现顺序排")
+check(kw.summary() == "2 种取值 · 有效采样 4 次", "汇总计数正确")
+check(kw.table().first?.hasPrefix("0x01  出现 3 次") == true, "表格首行是首次出现的取值")
+
+kw.record(nil); kw.record(nil)
+check(kw.missed == 2 && kw.samples == 4, "无回包不进分布")
+check(kw.summary().contains("无回包 2 次"), "汇总带出无回包次数")
+
+var kwOff = AW558KeyWatch()
+kwOff.record(nil)
+check(kwOff.summary() == "没读到回包 1 次（设备没响应）", "全程无回包时说明设备没响应")
+check(kwOff.table().isEmpty, "没有有效样本时不产出取值表")
+
 // MARK: - 状态快照（v2.21.1）
 
 let snap = AW558Snapshot(vidPid: "04CA:00A5", present: true, activeSlot: 3,

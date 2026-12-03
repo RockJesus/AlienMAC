@@ -59,6 +59,10 @@ struct AW558ConsoleView: View {
     @State private var liveDPISlot: Int? = nil
     @State private var liveDPIDetail: String = "未读取"
     @State private var devicePresent: Bool = true
+    @State private var keyWatchLines: [String] = []
+    @State private var keyWatchSummary: String = ""
+    @State private var keyWatchHint: String = ""
+    @State private var keyWatchRunning = false
     @State private var showAdvancedMacro = false
     @State private var remoteLoaded = false
     @State private var remoteLoading = false
@@ -786,6 +790,62 @@ struct AW558ConsoleView: View {
                 infoRow("固件", value: "0000h（已是最新）")
                 infoRow("宏能力", value: "SupportedActions=31 · 13 键 · Delay 0–1000 ms")
                 infoRow("不支持", value: "LOD / 表面校准 / 按住重复")
+            }
+
+            sectionCard(title: "按键标志学习",
+                        subtitle: "17/00 回包的 payload[0] 官方没公开含义。点开始后 18 秒内把 13 个键挨个按一遍，看这个字节变成什么") {
+                HStack(spacing: 10) {
+                    primaryButton(keyWatchRunning ? "学习中…" : "开始学习（18 秒）", icon: "hand.tap") {
+                        guard remote == nil else {
+                            statusLine = "按键学习只在本机执行（对端不采样）"
+                            statusOK = false
+                            return
+                        }
+                        guard !keyWatchRunning else { return }
+                        keyWatchRunning = true
+                        keyWatchLines = []
+                        keyWatchSummary = "采样中…"
+                        keyWatchHint = "现在开始按键：左/右/中/前进/后退/Game1–4/Game9/Game10/左右倾"
+                        Task {
+                            let watch = await AW558Console.watchButtonFlagsAsync(
+                                vid: device.vendorID, pid: device.productID,
+                                samples: 60, interval: 0.3) { snapshot in
+                                    keyWatchSummary = snapshot.summary()
+                                }
+                            keyWatchLines = watch.table()
+                            keyWatchSummary = watch.summary()
+                            keyWatchHint = watch.hint()
+                            keyWatchRunning = false
+                            statusOK = !watch.isEmpty
+                            statusLine = "按键学习完成 · \(watch.summary())"
+                            log.append("按键学习 · \(watch.summary())")
+                            if log.count > 40 { log.removeFirst(log.count - 40) }
+                        }
+                    }
+                    if !keyWatchSummary.isEmpty {
+                        Text(keyWatchSummary)
+                            .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
+                            .foregroundColor(Color.secondary.opacity(0.75))
+                    }
+                    Spacer(minLength: 0)
+                }
+                if !keyWatchLines.isEmpty {
+                    VStack(alignment: .leading, spacing: 3) {
+                        ForEach(keyWatchLines, id: \.self) { line in
+                            Text(line)
+                                .font(.system(size: 10 * AppTheme.fontScale, design: .monospaced))
+                                .foregroundColor(Color.cyan.opacity(0.8))
+                        }
+                    }
+                }
+                if !keyWatchHint.isEmpty {
+                    Text(keyWatchHint)
+                        .font(.system(size: 10 * AppTheme.fontScale))
+                        .foregroundColor(Color.secondary.opacity(0.6))
+                }
+                Text("只采样不写设备；同一取值反复出现说明这个字节与按键无关，映射需要另找证据。")
+                    .font(.system(size: 9.5 * AppTheme.fontScale))
+                    .foregroundColor(Color.secondary.opacity(0.45))
             }
 
             sectionCard(title: "能力体检",
