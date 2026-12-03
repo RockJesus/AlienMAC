@@ -26,6 +26,7 @@
 		1545AE7F4497A7EA47424A52 /* awcc-generation-models.json in Resources */ = {isa = PBXBuildFile; fileRef = 8C0ACED5C2C28B8551070610 /* awcc-generation-models.json */; };
 		15F158C469021D6717488E8A /* PeripheralDiagnosticReport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DFD5A2F7D321BD02387F6ED /* PeripheralDiagnosticReport.swift */; };
 		17F8E05175FD16BA1A1368A6 /* AW558MouseModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42F27B831199364AA160E925 /* AW558MouseModel.swift */; };
+		1929634385D70DCDEFD5B719 /* AW558Snapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FF472B80CFD52818B2FA0BF /* AW558Snapshot.swift */; };
 		1A5BA811BE4BE1B41C6C668E /* MacroBinding.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C89DB67B9FC8924E384AE42 /* MacroBinding.swift */; };
 		1BC3443B45983ED95D7D08E8 /* UpdateChecker.swift in Sources */ = {isa = PBXBuildFile; fileRef = F253FD17BB68E1FDEEF57695 /* UpdateChecker.swift */; };
 		1C9135E4ED4CCB9968709334 /* TriggerEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA331434B6BCB3606A79E6AC /* TriggerEngine.swift */; };
@@ -212,6 +213,7 @@
 		48E73C71BE87960ECF2FFA1E /* ModelCatalogExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelCatalogExport.swift; sourceTree = "<group>"; };
 		4C002B1FE5827B47D7A2D2CC /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
 		4D65A51C0A5704095D0B1E49 /* AW558GLBModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AW558GLBModel.swift; sourceTree = "<group>"; };
+		4FF472B80CFD52818B2FA0BF /* AW558Snapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AW558Snapshot.swift; sourceTree = "<group>"; };
 		53D4A8AF4CA5C45CD7898C08 /* PeripheralDiagnosticReportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeripheralDiagnosticReportTests.swift; sourceTree = "<group>"; };
 		5787EE94FA63347571C93576 /* AWCC6Presets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AWCC6Presets.swift; sourceTree = "<group>"; };
 		578F712336C1911CC935C790 /* HotKeyCenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotKeyCenter.swift; sourceTree = "<group>"; };
@@ -480,6 +482,7 @@
 				45306FAE36E14BC863D4F920 /* AW558Capability.swift */,
 				970B510DF4B11B311478DB79 /* AW558ControlSettings.swift */,
 				448754A5B181E08C6F4FA4E1 /* AW558OfficialProfile.swift */,
+				4FF472B80CFD52818B2FA0BF /* AW558Snapshot.swift */,
 				5787EE94FA63347571C93576 /* AWCC6Presets.swift */,
 				D0D5E2F1C00308A85D942D3A /* AWCCExtension.swift */,
 				309A6724C130F7C47A665872 /* AWCCGenerationLibrary.swift */,
@@ -672,6 +675,7 @@
 				17F8E05175FD16BA1A1368A6 /* AW558MouseModel.swift in Sources */,
 				DAC1EF844DD8A3BE28F61220 /* AW558OfficialProfile.swift in Sources */,
 				EB857D3E05F0FF403F8FF3B9 /* AW558Reply.swift in Sources */,
+				1929634385D70DCDEFD5B719 /* AW558Snapshot.swift in Sources */,
 				5B2DA7416924355B1A63EC05 /* AW558Sync.swift in Sources */,
 				82D6038E46D2A78451F3F0BE /* AWCC6Presets.swift in Sources */,
 				36EBDCC2D986122CB8D2C893 /* AWCCCatalog.swift in Sources */,

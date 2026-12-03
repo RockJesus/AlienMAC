@@ -363,6 +363,30 @@ let offRows = hwRows.map { row -> AW558CapabilityRow in
 }
 check(AW558Capability.summary(offRows) == "4 项：设备未连接", "设备拔掉时汇总不逐条刷屏")
 
+// MARK: - 状态快照（v2.21.1）
+
+let snap = AW558Snapshot(vidPid: "04CA:00A5", present: true, activeSlot: 3,
+                         buttonFlag: 1, configuredStages: [800, 1600, 3200, 3200, 3200],
+                         enabledStages: [true, true, true, false, false],
+                         capabilitySummary: "4 项：1 支持 · 3 不支持")
+let snapText = snap.render()
+check(snapText.contains("当前档位 [设备] 第 3 档（3200 DPI）"), "快照带出设备档位与对应配置值")
+check(snapText.contains("按键标志 [设备] 0x01"), "快照按键标志按原值给出")
+check(snapText.contains("档位配置 [配置] DPI1=800 · DPI2=1600 · DPI3=3200 · DPI4=3200(关)"), "快照区分配置来源并标出关闭档")
+check(snap.conflictNote() == nil, "设备档位在配置里启用时不报不一致")
+
+var snapConflict = snap
+snapConflict.activeSlot = 4
+check(snapConflict.conflictNote()?.contains("第 4 档") == true, "设备停在关闭档位时报不一致")
+check(snapConflict.render().contains("不一致"), "不一致写进快照文本")
+
+var snapOff = snap
+snapOff.present = false
+snapOff.activeSlot = nil
+snapOff.buttonFlag = nil
+check(snapOff.render().contains("当前档位 [设备] 读不到"), "设备断开时快照不编造档位")
+check(snapOff.render().contains("未连接"), "设备断开时快照标明未连接")
+
 // MARK: - 能力体检（v2.20.8）
 
 check(AW558Capability.probes.count == 4, "体检固定 4 条只读命令")

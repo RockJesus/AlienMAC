@@ -120,6 +120,12 @@ struct AW558ConsoleView: View {
         .onAppear {
             if let remote, !remoteLoaded { loadRemote(remote) }
             devicePresent = PeripheralLightSender.isPresent(vid: device.vendorID, pid: device.productID)
+            // 面板一打开就静默读一次真实档位，省得用户以为高亮是配置值
+            if remote == nil, devicePresent {
+                let live = AW558Console.readActiveDPISlot(vid: device.vendorID, pid: device.productID)
+                liveDPISlot = live.slot
+                liveDPIDetail = live.detail
+            }
         }
         .task(id: device.vidPid) {
             // 设备插拔只在本地看得到，远程面板不做这个轮询
@@ -798,6 +804,18 @@ struct AW558ConsoleView: View {
                         let supported = result.rows.filter { $0.status == .supported }.count
                         statusOK = supported > 0
                         statusLine = AW558Capability.summary(result.rows)
+                    }
+                    plainButton("复制状态快照") {
+                        let text = AW558Console.snapshotText(
+                            vid: device.vendorID, pid: device.productID,
+                            settings: settings,
+                            capabilitySummary: capabilityRows.isEmpty ? "未体检" : AW558Capability.summary(capabilityRows))
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(text, forType: .string)
+                        log.append("状态快照已复制（\(text.split(separator: "\n").count) 行）")
+                        if log.count > 40 { log.removeFirst(log.count - 40) }
+                        statusOK = devicePresent
+                        statusLine = devicePresent ? "状态快照已复制到剪贴板" : "快照已复制，但设备未连接"
                     }
                     if !capabilityRows.isEmpty {
                         Text(AW558Capability.summary(capabilityRows))

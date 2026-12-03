@@ -59,3 +59,19 @@ if CommandLine.arguments.contains("--watch") {
         usleep(500_000)
     }
 }
+
+// 顺便打一份状态快照样例，核对 [设备] / [配置] 标注
+let defaults = AW558ControlSettings()
+let live = PeripheralLightSender.readInterrupt(
+    payload: FXMouseCodec.buttonState(), vid: vid, pid: pid,
+    accept: { AW558Reply.parse($0, expectCommand: 0x17, expectSub: 0x00) != nil })
+let liveReply = live.bytes.flatMap { AW558Reply.parse($0, expectCommand: 0x17, expectSub: 0x00) }
+let snapshot = AW558Snapshot(vidPid: String(format: "%04X:%04X", vid, pid),
+                             present: present,
+                             activeSlot: liveReply?.activeDPISlot,
+                             buttonFlag: liveReply?.buttonFlag,
+                             configuredStages: defaults.dpiValues,
+                             enabledStages: defaults.dpiEnabled,
+                             capabilitySummary: AW558Capability.summary(rows))
+print("\n" + String(repeating: "─", count: 64))
+print(snapshot.render())

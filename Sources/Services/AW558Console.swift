@@ -257,6 +257,22 @@ enum AW558Console {
         return (reply.activeDPISlot, reply.buttonFlag, "成功 41")
     }
 
+    /// 生成一段可直接粘贴的状态快照：能读的标 [设备]，只能配的标 [配置]
+    static func snapshotText(vid: Int, pid: Int,
+                             settings: AW558ControlSettings,
+                             capabilitySummary: String) -> String {
+        let present = PeripheralLightSender.isPresent(vid: vid, pid: pid)
+        let live = present ? readActiveDPISlot(vid: vid, pid: pid) : (slot: nil, flag: nil, detail: "未连接")
+        let snapshot = AW558Snapshot(vidPid: String(format: "%04X:%04X", vid, pid),
+                                     present: present,
+                                     activeSlot: live.slot,
+                                     buttonFlag: live.flag,
+                                     configuredStages: settings.dpiValues,
+                                     enabledStages: settings.dpiEnabled,
+                                     capabilitySummary: capabilitySummary)
+        return snapshot.render()
+    }
+
     /// 能力体检：按顺序跑一组只读命令，逐条给结论（不改设备状态）
     static func probeCapabilities(vid: Int, pid: Int) -> (rows: [AW558CapabilityRow], lines: [String]) {
         var rows: [AW558CapabilityRow] = []
