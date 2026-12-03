@@ -332,6 +332,11 @@ let hwButton = AW558Reply.parse([0x09, 0xA5, 0x17, 0x00, 0x41, 0x01, 0x01, 0x00,
 check(hwButton != nil, "真机 17/00 回包可解析")
 check(hwButton?.isOK == true && hwButton?.status == 0x41, "真机 17/00 状态 41")
 check(hwButton?.activeDPISlot == 2, "真机 17/00 payload[1]=01 → 第 2 档（0 基 +1）")
+// 交叉验证：按鼠标 DPI 键后抓到的 01 02，档位应当走到 3（0 基定论）
+let hwButton3 = AW558Reply.parse([0x09, 0xA5, 0x17, 0x00, 0x41, 0x01, 0x02, 0x00, 0x00, 0x5A, 0x00],
+                                 expectCommand: 0x17, expectSub: 0x00)
+check(hwButton3?.activeDPISlot == 3, "真机按 DPI 键后 payload[1]=02 → 第 3 档（证明 0 基）")
+check(hwButton3?.buttonFlag == 1, "按键标志位与档位变化无关")
 check(hwButton?.buttonFlag == 1, "真机 17/00 按键标志位 01")
 
 let hwSensor = AW558Reply.parse([0x05, 0xA5, 0x14, 0x02, 0xE0, 0x5A, 0x00], expectCommand: 0x14, expectSub: 0x02)

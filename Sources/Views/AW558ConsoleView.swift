@@ -56,6 +56,9 @@ struct AW558ConsoleView: View {
     @State private var macroScript: String = "KEY 04\nDELAY 120\nKEY 05"
     @State private var confirmReset = false
     @State private var capabilityRows: [AW558CapabilityRow] = []
+    @State private var liveDPISlot: Int? = nil
+    @State private var liveDPIDetail: String = "未读取"
+    @State private var devicePresent: Bool = true
     @State private var showAdvancedMacro = false
     @State private var remoteLoaded = false
     @State private var remoteLoading = false
@@ -116,6 +119,16 @@ struct AW558ConsoleView: View {
         }
         .onAppear {
             if let remote, !remoteLoaded { loadRemote(remote) }
+            devicePresent = PeripheralLightSender.isPresent(vid: device.vendorID, pid: device.productID)
+        }
+        .task(id: device.vidPid) {
+            // 设备插拔只在本地看得到，远程面板不做这个轮询
+            guard remote == nil else { return }
+            while !Task.isCancelled {
+                let now = PeripheralLightSender.isPresent(vid: device.vendorID, pid: device.productID)
+                if now != devicePresent { devicePresent = now }
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+            }
         }
         .task(id: remote?.id) {
             guard let remote else { return }
@@ -445,7 +458,17 @@ struct AW558ConsoleView: View {
                 Text("三档 DPI · X/Y \(settings.separateXY ? "分离" : "同值")")
                     .font(.system(size: 10.5 * AppTheme.fontScale))
                     .foregroundColor(Color.secondary.opacity(0.7))
+                Text("设备实际：\(liveDPISlot.map { "第 \($0) 档" } ?? liveDPIDetail)")
+                    .font(.system(size: 10 * AppTheme.fontScale, design: .monospaced))
+                    .foregroundColor(liveDPISlot == nil ? Color.secondary.opacity(0.6) : Color.cyan.opacity(0.85))
                 Spacer(minLength: 0)
+                plainButton("读取实际档位") {
+                    let live = AW558Console.readActiveDPISlot(vid: device.vendorID, pid: device.productID)
+                    liveDPISlot = live.slot
+                    liveDPIDetail = live.detail
+                    statusLine = live.slot.map { "设备当前第 \($0) 档" } ?? live.detail
+                    statusOK = live.slot != nil
+                }
                 primaryButton("应用 DPI", icon: "scope") { applyDPI() }
             }
             sectionCard(title: "三档 DPI",
@@ -465,8 +488,18 @@ struct AW558ConsoleView: View {
                         .help(i == 0 ? "官方 DPI1 固定启用" : (usable ? "这一档是否参与循环切换" : "AW558 无此档位"))
 
                         Text("DPI\(i + 1)")
-                            .font(.system(size: 11.5 * AppTheme.fontScale, weight: .medium))
+                            .font(.system(size: 11.5 * AppTheme.fontScale,
+                                          weight: liveDPISlot == i + 1 ? .bold : .medium))
+                            .foregroundColor(liveDPISlot == i + 1 ? Color.cyan : .primary)
                             .frame(width: 46, alignment: .leading)
+
+                        if liveDPISlot == i + 1 {
+                            Text("当前")
+                                .font(.system(size: 9 * AppTheme.fontScale, weight: .semibold))
+                                .padding(.horizontal, 5).padding(.vertical, 1)
+                                .background(Color.cyan.opacity(0.18), in: Capsule())
+                                .foregroundColor(Color.cyan)
+                        }
 
                         TextField("", value: Binding(
                             get: { settings.dpiValues[i] },
@@ -731,6 +764,16 @@ struct AW558ConsoleView: View {
         VStack(alignment: .leading, spacing: 14) {
             sectionCard(title: "设备信息",
                         subtitle: "只读；固件版本 AW558 回包恒为 0000h，官方即显示「已是最新」") {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(devicePresent ? Color.green : Color.secondary.opacity(0.5))
+                        .frame(width: 7, height: 7)
+                    Text(devicePresent ? "在线 · 已枚举到 \(device.vidPid)" : "未连接 · 总线上没有 \(device.vidPid)")
+                        .font(.system(size: 10.5 * AppTheme.fontScale))
+                        .foregroundColor(devicePresent ? Color.green.opacity(0.85) : .secondary)
+                    Spacer(minLength: 0)
+                }
+                .padding(.bottom, 4)
                 infoRow("型号", value: "AW558 · 0x00A5_Guldan")
                 infoRow("VID / PID", value: device.vidPid)
                 infoRow("灯区", value: "Mouse Top · LED 1 · 单区")

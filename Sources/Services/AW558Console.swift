@@ -243,6 +243,20 @@ enum AW558Console {
     }
 
 
+    /// 读设备当前实际档位（17/00），给界面做「实际状态」高亮用。
+    /// - Note: 档位是 0 基索引，真机按 DPI 键切换实测 01→第 2 档、02→第 3 档。
+    static func readActiveDPISlot(vid: Int, pid: Int) -> (slot: Int?, flag: UInt8?, detail: String) {
+        let read = PeripheralLightSender.readInterrupt(
+            payload: FXMouseCodec.buttonState(), vid: vid, pid: pid,
+            accept: { AW558Reply.parse($0, expectCommand: 0x17, expectSub: 0x00) != nil })
+        guard let bytes = read.bytes,
+              let reply = AW558Reply.parse(bytes, expectCommand: 0x17, expectSub: 0x00) else {
+            return (nil, nil, read.message)
+        }
+        guard reply.isOK else { return (nil, reply.buttonFlag, reply.statusText) }
+        return (reply.activeDPISlot, reply.buttonFlag, "成功 41")
+    }
+
     /// 能力体检：按顺序跑一组只读命令，逐条给结论（不改设备状态）
     static func probeCapabilities(vid: Int, pid: Int) -> (rows: [AW558CapabilityRow], lines: [String]) {
         var rows: [AW558CapabilityRow] = []
