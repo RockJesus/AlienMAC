@@ -9,6 +9,7 @@ import SwiftUI
 struct ModelCatalogPanel: View {
     @ObservedObject private var catalog = ModelCatalog.shared
     @ObservedObject private var monitor = PeripheralMonitor.shared
+    @ObservedObject private var official = AWCC6Zones.shared
     @Environment(\.dismiss) private var dismiss
 
     @State private var keyword = ""
@@ -16,6 +17,8 @@ struct ModelCatalogPanel: View {
     @State private var selectedName: String?
     @State private var selectedKeyIDs: Set<Int> = []
     @State private var toast: String?
+    /// 灯区列表看社区表还是官方 6.x 原文（官方有数据时默认官方）
+    @State private var officialOnly = true
 
     private var rows: [ModelEntry] {
         let all = catalog.search(keyword)
@@ -35,6 +38,16 @@ struct ModelCatalogPanel: View {
     /// 本机正在连接的 Alienware/Dell 设备（优先取设备库里的整机控制器）
     private var localDevice: PeripheralDevice? {
         monitor.devices.first { $0.vendorID == 0x187C || $0.vendorID == 0x0D62 }
+    }
+
+    /// 选中机型对应的 AWCC 6.x 官方灯表：整机码优先，退回 VID:PID
+    private func officialDevice(for m: ModelEntry) -> AWCC6Device? {
+        let vp = m.controllers.first.flatMap { c -> (UInt32, UInt32)? in
+            guard let v = UInt32(c.vid, radix: 16), let p = UInt32(c.pid, radix: 16) else { return nil }
+            return (v, p)
+        }
+        return official.device(forChassis: m.chassisCode, variants: m.chassisVariants,
+                               vid: vp?.0, pid: vp?.1)
     }
 
     var body: some View {
@@ -81,6 +94,12 @@ struct ModelCatalogPanel: View {
             Text(verbatim: "6.x 整机码 \(catalog.chassisCodeCount) · AWCC 5 世代 \(catalog.chassisLegacyCount)")
                 .font(.system(size: 10 * AppTheme.fontScale, design: .monospaced))
                 .foregroundColor(.purple.opacity(0.85))
+            if official.isAvailable {
+                Text(verbatim: "官方灯区名 \(official.ledTotal) @ \(official.deviceCount) 台")
+                    .font(.system(size: 10 * AppTheme.fontScale, design: .monospaced))
+                    .foregroundColor(.green.opacity(0.9))
+                    .help("AWCC 6.x 服务端元数据原文：灯珠名 / 灯组 / 动画能力 / 宏键")
+            }
             Spacer()
             if let m = selected {
                 Button("导出 JSON") { exportJSON(m) }
@@ -175,6 +194,7 @@ struct ModelCatalogPanel: View {
         return Button {
             selectedName = m.name
             selectedKeyIDs = []
+            officialOnly = true
         } label: {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
@@ -323,37 +343,39 @@ struct ModelCatalogPanel: View {
                             .font(.system(size: 10.5 * AppTheme.fontScale))
                             .foregroundColor(.orange)
                     }
+                    Spacer(minLength: 0)
+                    if let d = officialDevice(for: m) {
+                        Text(verbatim: "官方 \(d.leds.count) 灯珠 · \(d.groups.count) 组 · \(d.animations.count) 动画"
+                             + (d.keys.isEmpty ? "" : " · \(d.keys.count) 宏键"))
+                            .font(.system(size: 9.5 * AppTheme.fontScale, design: .monospaced))
+                            .foregroundColor(.green.opacity(0.9))
+                        Picker("", selection: $officialOnly) {
+                            Text("官方 6.x").tag(true)
+                            Text("社区表").tag(false)
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .frame(width: 132)
+                    }
+                }
+
+                if officialOnly, let d = officialDevice(for: m) {
+                    officialHeader(d)
                 }
 
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 2) {
-                        ForEach(m.zones, id: \.self) { z in
-                            HStack(spacing: 8) {
-                                Text(String(format: "%03d", z.index))
-                                    .font(.system(size: 9.5 * AppTheme.fontScale, design: .monospaced))
-                                    .foregroundColor(.secondary)
-                                    .frame(width: 28, alignment: .trailing)
-                                Text(z.name)
-                                    .font(.system(size: 11 * AppTheme.fontScale))
-                                    .lineLimit(1)
-                                Spacer(minLength: 4)
-                                Text(verbatim: "\(z.leds) LED")
-                                    .font(.system(size: 9.5 * AppTheme.fontScale, design: .monospaced))
-                                    .foregroundColor(z.leds > 0 ? .secondary : .secondary.opacity(0.5))
-                                Text(z.controller)
-                                    .font(.system(size: 8.5 * AppTheme.fontScale))
-                                    .foregroundColor(.secondary.opacity(0.7))
-                                    .lineLimit(1)
-                                    .frame(width: 120, alignment: .trailing)
-                            }
-                            .padding(.vertical, 1)
-                        }
+                    if officialOnly, let d = officialDevice(for: m) {
+                        officialZoneList(d)
+                    } else {
+                        communityZoneList(m)
                     }
                 }
                 .frame(maxHeight: .infinity)
 
                 if m.hasPerKey {
                     perKeySection(m)
+                } else if let d = officialDevice(for: m), d.isKeyboardLayout, !d.leds.isEmpty {
+                    officialKeyGrid(d)
                 } else {
                     Text("这款机型在 v3 表里只有灯区级 LED 数，没有逐键 LED 索引 —— 不画假的键位，等下一版数据。")
                         .font(.system(size: 10 * AppTheme.fontScale))
@@ -382,6 +404,161 @@ struct ModelCatalogPanel: View {
         }
         .padding(.horizontal, 6).padding(.vertical, 2)
         .background(RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(0.05)))
+    }
+
+    // MARK: - 官方 6.x 灯区
+
+    private func officialHeader(_ d: AWCC6Device) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Text(verbatim: d.model)
+                    .font(.system(size: 9.5 * AppTheme.fontScale, design: .monospaced))
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(RoundedRectangle(cornerRadius: 5).fill(Color.green.opacity(0.14)))
+                    .foregroundColor(.green)
+                Text(d.name)
+                    .font(.system(size: 10 * AppTheme.fontScale))
+                    .foregroundColor(.primary)
+                    .lineLimit(1)
+                Text(d.deviceTypeText)
+                    .font(.system(size: 9 * AppTheme.fontScale))
+                    .padding(.horizontal, 5).padding(.vertical, 1)
+                    .background(Capsule().fill(Color.cyan.opacity(0.15)))
+                    .foregroundColor(.cyan)
+                if let v = d.version {
+                    Text(verbatim: "元数据 \(v)")
+                        .font(.system(size: 9 * AppTheme.fontScale, design: .monospaced))
+                        .foregroundColor(.secondary)
+                }
+                if let m = d.mainLedID {
+                    Text(verbatim: "主灯区 #\(m)")
+                        .font(.system(size: 9 * AppTheme.fontScale, design: .monospaced))
+                        .foregroundColor(.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: 6) {
+                Text(d.caps?.summary ?? "官方未给全局能力字段")
+                    .font(.system(size: 9 * AppTheme.fontScale, design: .monospaced))
+                    .foregroundColor(.secondary)
+                Text(verbatim: "· 灯组 " + d.groups.map { "\($0.name)(\($0.leds.count))" }.joined(separator: " / "))
+                    .font(.system(size: 9 * AppTheme.fontScale))
+                    .foregroundColor(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Spacer(minLength: 0)
+            }
+            if !d.animations.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 4) {
+                        ForEach(d.animations) { a in
+                            Text(a.name)
+                                .font(.system(size: 8.5 * AppTheme.fontScale))
+                                .padding(.horizontal, 5).padding(.vertical, 1.5)
+                                .background(Capsule().fill(Color.purple.opacity(0.14)))
+                                .foregroundColor(.purple)
+                                .help("ID \(a.animID.map(String.init) ?? "-") · \(a.capabilityText)")
+                        }
+                    }
+                }
+                .frame(height: 18)
+            }
+        }
+    }
+
+    private func officialZoneList(_ d: AWCC6Device) -> some View {
+        LazyVStack(alignment: .leading, spacing: 2) {
+            ForEach(d.groupedLeds, id: \.0) { group in
+                HStack(spacing: 6) {
+                    Text(group.0)
+                        .font(.system(size: 9.5 * AppTheme.fontScale, weight: .medium))
+                        .foregroundColor(.green)
+                    Text(verbatim: "\(group.1.count) 灯珠")
+                        .font(.system(size: 8.5 * AppTheme.fontScale, design: .monospaced))
+                        .foregroundColor(.secondary)
+                    Rectangle().fill(Color.green.opacity(0.18)).frame(height: 1)
+                }
+                .padding(.top, 4)
+                ForEach(group.1) { z in
+                    HStack(spacing: 8) {
+                        Text(String(format: "%03d", z.index))
+                            .font(.system(size: 9.5 * AppTheme.fontScale, design: .monospaced))
+                            .foregroundColor(.secondary)
+                            .frame(width: 28, alignment: .trailing)
+                        Text(z.name)
+                            .font(.system(size: 11 * AppTheme.fontScale))
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                        if !z.flagsText.isEmpty {
+                            Text(z.flagsText)
+                                .font(.system(size: 8.5 * AppTheme.fontScale))
+                                .foregroundColor(z.fixed == true ? .orange : .secondary)
+                        }
+                    }
+                    .padding(.vertical, 1)
+                }
+            }
+        }
+    }
+
+    private func communityZoneList(_ m: ModelEntry) -> some View {
+        LazyVStack(alignment: .leading, spacing: 2) {
+            ForEach(m.zones, id: \.self) { z in
+                HStack(spacing: 8) {
+                    Text(String(format: "%03d", z.index))
+                        .font(.system(size: 9.5 * AppTheme.fontScale, design: .monospaced))
+                        .foregroundColor(.secondary)
+                        .frame(width: 28, alignment: .trailing)
+                    Text(z.name)
+                        .font(.system(size: 11 * AppTheme.fontScale))
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text(verbatim: "\(z.leds) LED")
+                        .font(.system(size: 9.5 * AppTheme.fontScale, design: .monospaced))
+                        .foregroundColor(z.leds > 0 ? .secondary : .secondary.opacity(0.5))
+                    Text(z.controller)
+                        .font(.system(size: 8.5 * AppTheme.fontScale))
+                        .foregroundColor(.secondary.opacity(0.7))
+                        .lineLimit(1)
+                        .frame(width: 120, alignment: .trailing)
+                }
+                .padding(.vertical, 1)
+            }
+        }
+    }
+
+    /// 键盘类官方表：一颗灯就是一颗键，按官方顺序铺成键位格
+    private func officialKeyGrid(_ d: AWCC6Device) -> some View {
+        let cols = [GridItem(.adaptive(minimum: 40 * AppTheme.fontScale), spacing: 3)]
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Text("官方键位（一颗灯一颗键）")
+                    .font(.system(size: 10.5 * AppTheme.fontScale, weight: .medium))
+                Text(verbatim: "\(d.leds.count) 键 · 索引即官方 LED 号")
+                    .font(.system(size: 9.5 * AppTheme.fontScale, design: .monospaced))
+                    .foregroundColor(.secondary)
+                Spacer(minLength: 0)
+            }
+            ScrollView {
+                LazyVGrid(columns: cols, alignment: .leading, spacing: 3) {
+                    ForEach(d.leds) { z in
+                        VStack(spacing: 0) {
+                            Text(z.name)
+                                .font(.system(size: 8 * AppTheme.fontScale))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                            Text("\(z.index)")
+                                .font(.system(size: 7 * AppTheme.fontScale, design: .monospaced))
+                                .foregroundColor(.secondary)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 2)
+                        .background(RoundedRectangle(cornerRadius: 3).fill(Color.green.opacity(0.10)))
+                    }
+                }
+            }
+            .frame(maxHeight: 96)
+        }
     }
 
     // MARK: - 逐键 LED
@@ -566,7 +743,7 @@ struct ModelCatalogPanel: View {
 
     private var footer: some View {
         HStack(spacing: 8) {
-            Text("数据源：AWCC 设备库 v3（\(catalog.generatedAt)）· 社区实测，非 Dell 官方；灯区与 LED 索引原表直录")
+            Text("数据源：灯区与 LED 索引来自社区实测表 v3（\(catalog.generatedAt)，非 Dell 官方）；「官方 6.x」视图为 AWCC 服务端元数据原文（\(official.ledTotal) 灯珠 / \(official.groupTotal) 组 / \(official.animationTotal) 动画 @ \(official.deviceCount) 台）")
                 .font(.system(size: 9.5 * AppTheme.fontScale))
                 .foregroundColor(.secondary)
                 .lineLimit(2)

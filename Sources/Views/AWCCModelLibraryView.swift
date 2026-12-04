@@ -14,6 +14,7 @@ struct AWCCModelLibraryView: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var library = AWCCGenerationLibrary.shared
     @ObservedObject private var monitor = PeripheralMonitor.shared
+    @ObservedObject private var official = AWCC6Zones.shared
 
     @State private var selectedID: String?
     @State private var showProtocols = false
@@ -106,6 +107,12 @@ struct AWCCModelLibraryView: View {
                  + (library.accessoryCount > 0 ? " · 配件 \(library.accessoryCount)" : ""))
                 .font(.system(size: 11 * AppTheme.fontScale, design: .monospaced))
                 .foregroundStyle(.secondary)
+            if official.isAvailable {
+                Text(verbatim: "官方灯区名 \(official.ledTotal) @ \(official.deviceCount) 台")
+                    .font(.system(size: 11 * AppTheme.fontScale, design: .monospaced))
+                    .foregroundStyle(.green.opacity(0.9))
+                    .help("AWCC 6.x 服务端元数据原文：灯珠名 / 灯组 / 动画能力 / 宏键")
+            }
             Spacer()
             Button("协议族") { showProtocols.toggle() }
             Button("关闭") { NotificationCenter.default.post(name: .alienClosePanelPage, object: nil); dismiss() }
@@ -114,7 +121,7 @@ struct AWCCModelLibraryView: View {
     }
 
     private var summaryLine: String {
-        "灯表 \(library.withTableCount)/\(models.count) · 4.8 资源 \(library.legacyCount) · 6.x 整机 \(library.chassisCount) · 逐键 \(library.perKeyCount)"
+        "灯表 \(library.withTableCount)/\(models.count) · 4.8 资源 \(library.legacyCount) · 6.x 整机 \(library.chassisCount) · 逐键 \(library.perKeyCount) · 官方灯区名 \(official.ledTotal) / \(official.deviceCount) 台"
     }
 
     // MARK: - 过滤条
@@ -406,10 +413,86 @@ struct AWCCModelLibraryView: View {
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+
+                if let d = officialDevice(for: item) {
+                    officialZoneTable(d)
+                }
             }
             .padding(.trailing, 4)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// 选中机型对应的 AWCC 6.x 官方灯表：整机码优先，退回 VID:PID
+    private func officialDevice(for item: ModelLibraryItem) -> AWCC6Device? {
+        let vp = item.controllers.first.flatMap { c -> (UInt32, UInt32)? in
+            guard let v = UInt32(c.vid, radix: 16), let p = UInt32(c.pid, radix: 16) else { return nil }
+            return (v, p)
+        }
+        return official.device(forChassis: item.chassisCode, variants: item.chassisCodes,
+                               vid: vp?.0, pid: vp?.1)
+    }
+
+    /// 官方 6.x 灯区名：Dell 元数据原文，灯珠 Description / Groups / 动画能力都照抄
+    private func officialZoneTable(_ d: AWCC6Device) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text("官方 6.x 灯区名")
+                    .font(.system(size: 12 * AppTheme.fontScale, weight: .semibold))
+                    .foregroundStyle(.green)
+                Text(verbatim: "\(d.model) · \(d.deviceTypeText) · \(d.leds.count) 灯珠 / \(d.groups.count) 组 / \(d.animations.count) 动画"
+                     + (d.keys.isEmpty ? "" : " / \(d.keys.count) 宏键"))
+                    .font(.system(size: 11 * AppTheme.fontScale, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                Spacer()
+            }
+            if let caps = d.caps {
+                Text(caps.summary)
+                    .font(.system(size: 11 * AppTheme.fontScale, design: .monospaced))
+                    .foregroundStyle(.secondary)
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 0) {
+                    cell("灯组", width: 98, header: true)
+                    cell("#", width: 34, header: true)
+                    cell("官方灯珠名", width: 208, header: true)
+                    cell("标记", width: 72, header: true)
+                    Spacer()
+                }
+                .padding(.vertical, 5)
+                ForEach(Array(d.groupedLeds.enumerated()), id: \.element.0) { gi, group in
+                    let label = group.0 == "未分组" ? "—" : group.0
+                    ForEach(Array(group.1.enumerated()), id: \.element.id) { li, z in
+                        HStack(spacing: 0) {
+                            cell(li == 0 ? label : "", width: 98)
+                            cell("\(z.index)", width: 34, mono: true)
+                            cell(z.name, width: 208)
+                            cell(z.flagsText, width: 72)
+                            Spacer()
+                        }
+                        .padding(.vertical, 2)
+                        .background(li == 0 && gi % 2 == 1 ? Color.white.opacity(0.02) : Color.clear)
+                        Divider().opacity(0.12)
+                    }
+                }
+            }
+            .padding(10)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color.green.opacity(0.05)))
+            if !d.animations.isEmpty {
+                Text("官方动画：" + d.animations.map { "\($0.name)（\($0.capabilityText)）" }.joined(separator: " · "))
+                    .font(.system(size: 11 * AppTheme.fontScale))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if d.isKeyboardLayout {
+                let shown = d.leds.prefix(36)
+                Text("官方键位（一颗灯一颗键，前 \(shown.count)/\(d.leds.count) 键）："
+                     + shown.map { "\($0.name)#\($0.index)" }.joined(separator: " "))
+                    .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 
     private func tag(_ text: String, color: Color) -> some View {
