@@ -367,55 +367,28 @@ struct ContentView: View {
         }
     }
 
-    /// 顶部居中的视角胶囊（正面/俯视/后视 ｜ 合盖 拆解）
+    /// 顶部居中的视角胶囊（正面/俯视/后视 ｜ 合盖 拆解），跟面板胶囊同一套比例
     private var cameraPill: some View {
-            HStack(spacing: 2) {
-                ForEach(ScenePose.allCases) { item in
-                    Button {
-                        pose = item
-                    } label: {
-                        Text(item.label)
-                            .font(.system(size: 15 * AppTheme.fontScale, weight: .medium))
-                            .padding(.horizontal, 9).padding(.vertical, 5)
-                            .background(
-                                Capsule().fill(pose == item ? Color.white.opacity(0.18) : .clear)
-                            )
-                            .foregroundColor(pose == item ? .primary : .secondary)
-                    }
-                    .buttonStyle(.plain)
+        GlassPillGroup {
+            ForEach(ScenePose.allCases) { item in
+                GlassPill(title: item.label, kind: pose == item ? .active : .normal) {
+                    pose = item
                 }
-
-                Rectangle().fill(Color.white.opacity(0.14))
-                    .frame(width: 1, height: 16)
-                    .padding(.horizontal, 4)
-
-                Button {
-                    lidOpen.toggle()
-                } label: {
-                    Text(lidOpen ? "合盖" : "开盖")
-                        .font(.system(size: 15 * AppTheme.fontScale, weight: .medium))
-                        .padding(.horizontal, 9).padding(.vertical, 5)
-                        .background(Capsule().fill(lidOpen ? .clear : Color.white.opacity(0.18)))
-                        .foregroundColor(lidOpen ? .secondary : .primary)
-                }
-                .buttonStyle(.plain)
-                .help(lidOpen ? "合上顶盖" : "打开顶盖")
-
-                Button {
-                    setExploded(!exploded)
-                } label: {
-                    Text("拆解")
-                        .font(.system(size: 15 * AppTheme.fontScale, weight: .medium))
-                        .padding(.horizontal, 9).padding(.vertical, 5)
-                        .background(Capsule().fill(exploded ? Color.cyan.opacity(0.26) : .clear))
-                        .foregroundColor(exploded ? .cyan : .secondary)
-                }
-                .buttonStyle(.plain)
-                .help("把灯区硬件炸开成可看的分层结构")
             }
-            .padding(3)
-            .background(.ultraThinMaterial, in: Capsule())
-            .overlay(Capsule().stroke(Color.white.opacity(0.1), lineWidth: 1))
+
+            Rectangle().fill(Color.white.opacity(0.12))
+                .frame(width: 1, height: 14)
+                .padding(.horizontal, 3)
+
+            GlassPill(title: lidOpen ? "合盖" : "开盖",
+                      kind: lidOpen ? .normal : .active) {
+                lidOpen.toggle()
+            }
+
+            GlassPill(title: "拆解", kind: exploded ? .accent : .normal) {
+                setExploded(!exploded)
+            }
+        }
     }
 
     /// 顶栏版本号：没有新版时显示当前版本，已是最新时带个对勾。
@@ -469,17 +442,16 @@ struct ContentView: View {
     }
 
     private var statusBadge: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 5) {
             Circle()
                 .fill(viewModel.isConnected ? Color(red: 0.2, green: 0.95, blue: 0.6) : Color.red)
-                .frame(width: 7, height: 7)
-                .shadow(color: viewModel.isConnected ? .green : .red, radius: 4)
+                .frame(width: 6, height: 6)
+                .shadow(color: viewModel.isConnected ? .green : .red, radius: 3)
             Text(viewModel.isConnected ? "已连接" : "未连接")
-                .font(.system(size: 15 * AppTheme.fontScale, weight: .medium))
+                .font(.system(size: 11.5 * AppTheme.fontScale, weight: .medium))
                 .foregroundColor(.secondary)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
+        .padding(.horizontal, 9).padding(.vertical, 5)
         .background(.ultraThinMaterial, in: Capsule())
         .overlay(Capsule().stroke(Color.white.opacity(0.08), lineWidth: 1))
     }
@@ -487,11 +459,10 @@ struct ContentView: View {
     private func glassButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 5) {
-                Image(systemName: icon).font(.system(size: 15.5 * AppTheme.fontScale, weight: .medium))
-                Text(title).font(.system(size: 14 * AppTheme.fontScale, weight: .medium))
+                Image(systemName: icon).font(.system(size: 11 * AppTheme.fontScale, weight: .medium))
+                Text(title).font(.system(size: 11.5 * AppTheme.fontScale, weight: .medium))
             }
-            .padding(.horizontal, 11)
-            .padding(.vertical, 7)
+            .padding(.horizontal, 9).padding(.vertical, 5)
             .background(.ultraThinMaterial, in: Capsule())
             .overlay(Capsule().stroke(Color.white.opacity(0.1), lineWidth: 1))
         }
@@ -1537,21 +1508,13 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Spacer(minLength: 8)
-                Button("全选") { viewModel.selectedZones = Set(LightZone.allIndividual) }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11.5 * AppTheme.fontScale))
-                    .padding(.horizontal, 8).padding(.vertical, 4)
-                    .background(Color.white.opacity(0.06), in: Capsule())
-                Button("清空") {
+                PanelPillButton(title: "全选") { viewModel.selectedZones = Set(LightZone.allIndividual) }
+                PanelPillButton(title: "清空") {
                     viewModel.selectedZones.removeAll()
                     viewModel.selectedKeys.removeAll()
                 }
-                .buttonStyle(.plain)
-                .font(.system(size: 11.5 * AppTheme.fontScale))
-                .padding(.horizontal, 8).padding(.vertical, 4)
-                .background(Color.white.opacity(0.06), in: Capsule())
             }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 92), spacing: 7, alignment: .leading)],
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 7, alignment: .leading)],
                       alignment: .leading, spacing: 7) {
                 ForEach(LightZone.allIndividual) { zone in
                     ZonePill(zone: zone,
@@ -1568,16 +1531,7 @@ struct ContentView: View {
                 }
             }
         }
-        .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Color.white.opacity(0.035))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .stroke(Color.white.opacity(0.07), lineWidth: 1)
-        )
         .help(statusLine + " · 拖动旋转 · 滚轮缩放 · 点按键上色 · 点屏幕开官网")
     }
 
@@ -2929,8 +2883,10 @@ struct ZonePill: View {
         HStack(spacing: 7) {
             ZoneCheckbox(color: color, selected: selected, hovered: hovered)
             Text(zone.displayName)
-                .font(.system(size: 12.5 * AppTheme.fontScale, weight: selected ? .semibold : .regular))
+                .font(.system(size: 12 * AppTheme.fontScale, weight: selected ? .semibold : .regular))
                 .foregroundColor(selected ? .primary : .secondary)
+                .lineLimit(1)
+                .fixedSize()
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)

@@ -97,6 +97,65 @@ struct PanelSectionLabel: View {
     }
 }
 
+/// 浮层胶囊（顶栏 / 视角组 / 底部状态条）：跟面板胶囊同一套比例，只是垫了毛玻璃
+struct GlassPill: View {
+    enum Kind { case normal, active, accent }
+    let title: String
+    var icon: String? = nil
+    var kind: Kind = .normal
+    var action: (() -> Void)? = nil
+
+    var body: some View {
+        let content = HStack(spacing: 5) {
+            if let icon {
+                Image(systemName: icon).font(.system(size: 10 * AppTheme.fontScale))
+            }
+            if !title.isEmpty {
+                Text(title).font(.system(size: 11.5 * AppTheme.fontScale, weight: kind == .normal ? .regular : .medium))
+            }
+        }
+        .padding(.horizontal, 9).padding(.vertical, 5)
+        .background(fill, in: Capsule())
+        .foregroundColor(foreground)
+
+        if let action {
+            Button(action: action) { content }
+                .buttonStyle(.plain)
+                .help(title)
+        } else {
+            content.help(title)
+        }
+    }
+
+    private var fill: Color {
+        switch kind {
+        case .normal: return Color.white.opacity(0.05)
+        case .active: return Color.white.opacity(0.16)
+        case .accent: return Color.cyan.opacity(0.22)
+        }
+    }
+
+    private var foreground: Color {
+        switch kind {
+        case .normal: return Color.secondary.opacity(0.9)
+        case .active: return .primary
+        case .accent: return .cyan
+        }
+    }
+}
+
+/// 一组浮层胶囊：一个毛玻璃外壳，里面按顺序排胶囊
+struct GlassPillGroup<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        HStack(spacing: 2) { content }
+            .padding(3)
+            .background(.ultraThinMaterial, in: Capsule())
+            .overlay(Capsule().stroke(Color.white.opacity(0.08), lineWidth: 1))
+    }
+}
+
 /// 带标题的分组卡片：外设页每块都是这个形状
 @ViewBuilder
 func sectionCard<Content: View>(_ title: String, _ subtitle: String = "",
