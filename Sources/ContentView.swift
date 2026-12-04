@@ -766,7 +766,7 @@ struct ContentView: View {
     /// 竖排一级入口：原顶栏那一排按钮，挪到面板左缘
     private var sidebarRail: some View {
         VStack(spacing: 4) {
-            ForEach(SidebarPage.allCases) { item in
+            ForEach(SidebarPage.allCases.filter { $0 != .presets }) { item in
                 Button {
                     handleSidebarTap(item)
                 } label: {
@@ -820,11 +820,8 @@ struct ContentView: View {
                     switch module {
                     case .fx:
                         panelContent.padding(18)
-                    case .fusion:
-                        FusionPanel()
-                    case .adrenaline:
-                        AdrenalinePanel(onManageTriggers: { showTriggers = true })
-                            .environmentObject(viewModel)
+                    case .presets:
+                        presetsPane(inline: true)
                     }
                 }
             }
@@ -834,7 +831,7 @@ struct ContentView: View {
                 case .keys:
                     keyMapSheet
                 case .presets:
-                    presetsSheet
+                    presetsPane(inline: false)
                 case .models:
                     AWCCModelLibraryView()
                 case .phone:
@@ -1833,13 +1830,16 @@ struct ContentView: View {
 
     // MARK: - 预设弹窗
 
-    private var presetsSheet: some View {
+    /// 预设面板：既能作为左侧一级页（inline=false，带关闭），也能作为灯效页的二级 tab 内嵌
+    private func presetsPane(inline: Bool) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
                 Text("预设主题").font(.system(size: 17.5 * AppTheme.fontScale, weight: .semibold))
                 Spacer()
-                Button("关闭") { page = .light; showPresets = false }
-                    .keyboardShortcut(.cancelAction)
+                if !inline {
+                    Button("关闭") { page = .light; showPresets = false }
+                        .keyboardShortcut(.cancelAction)
+                }
             }
 
             ScrollView {
@@ -1959,7 +1959,7 @@ struct ContentView: View {
                 .background(Color.green.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
             }
         }
-        .padding(22)
+        .padding(inline ? 18 : 22)
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
