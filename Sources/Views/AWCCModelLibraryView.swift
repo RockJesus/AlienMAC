@@ -103,26 +103,24 @@ struct AWCCModelLibraryView: View {
     // MARK: - 头部
 
     private var header: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            PanelPageHeader(title: "机型总库",
-                            subtitle: "\(models.count) 款 · 笔记 \(library.notebookCount) · 台机 \(library.desktopCount)") {
-                EmptyView()
-            }
-            Text(verbatim: "笔记 \(library.notebookCount) · 台机 \(library.desktopCount)"
-                 + (library.accessoryCount > 0 ? " · 配件 \(library.accessoryCount)" : ""))
-                .font(.system(size: 11 * AppTheme.fontScale, design: .monospaced))
-                .foregroundStyle(.secondary)
+        PanelPageHeader(title: "机型总库",
+                        subtitle: "\(models.count) 款 · 笔记 \(library.notebookCount) · 台机 \(library.desktopCount)"
+                            + (library.accessoryCount > 0 ? " · 配件 \(library.accessoryCount)" : "")) {
             if official.isAvailable {
-                Text(verbatim: "官方灯区名 \(official.ledTotal) @ \(official.deviceCount) 台")
-                    .font(.system(size: 11 * AppTheme.fontScale, design: .monospaced))
+                Text(verbatim: "官方灯区 \(official.ledTotal)/\(official.deviceCount)")
+                    .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
                     .foregroundStyle(.green.opacity(0.9))
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(Color.green.opacity(0.10), in: Capsule())
+                    .overlay(Capsule().stroke(Color.green.opacity(0.22), lineWidth: 1))
                     .help("AWCC 6.x 服务端元数据原文：灯珠名 / 灯组 / 动画能力 / 宏键")
             }
-            Spacer()
-            Button("协议族") { showProtocols.toggle() }
+            PanelPillButton(title: "协议族", icon: "list.bullet.rectangle") { showProtocols.toggle() }
             if !inline {
-                Button("关闭") { NotificationCenter.default.post(name: .alienClosePanelPage, object: nil); dismiss() }
-                    .keyboardShortcut(.cancelAction)
+                PanelPillButton(title: "关闭", icon: "xmark") {
+                    NotificationCenter.default.post(name: .alienClosePanelPage, object: nil)
+                    dismiss()
+                }
             }
         }
     }
@@ -135,26 +133,7 @@ struct AWCCModelLibraryView: View {
 
     private var filterBar: some View {
         VStack(spacing: 8) {
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 11 * AppTheme.fontScale))
-                    .foregroundStyle(.secondary)
-                TextField("搜机型 / 资源 id / 整机码 / VID:PID / 灯珠名", text: $keyword)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 12 * AppTheme.fontScale))
-                    .contentShape(Rectangle())
-                if !keyword.isEmpty {
-                    Button { keyword = "" } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 10 * AppTheme.fontScale))
-                            .foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
-            .background(RoundedRectangle(cornerRadius: 7).fill(Color.white.opacity(0.06)))
+            PanelSearchField(placeholder: "搜机型 / 资源 id / 整机码 / VID:PID / 灯珠名", text: $keyword)
 
             HStack(spacing: 6) {
                 ForEach(kinds, id: \.self) { kind in

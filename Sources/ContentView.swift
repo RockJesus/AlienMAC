@@ -358,9 +358,9 @@ struct ContentView: View {
                 Image(nsImage: AppLogo.headerIcon)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("AlienMAC")
-                        .font(.system(size: 18.5 * AppTheme.fontScale, weight: .semibold))
+                        .font(.system(size: 17 * AppTheme.fontScale, weight: .semibold))
                     Text("Alienware \(viewModel.controller.model.shortName)")
-                        .font(.system(size: 12.5 * AppTheme.fontScale))
+                        .font(.system(size: 11.5 * AppTheme.fontScale))
                         .foregroundColor(.secondary)
                 }
             }
@@ -1709,6 +1709,7 @@ struct ContentView: View {
                     }
                 }
                 .padding(.vertical, 4)
+                .panelScrollGutter()
             }
 
             HStack(spacing: 8) {
@@ -1935,6 +1936,7 @@ struct ContentView: View {
                     }
                     }
                 }
+                .panelScrollGutter()
             }
 
             if showImportResult && !importResult.isEmpty {
@@ -2680,6 +2682,7 @@ struct ContentView: View {
                 .padding(.horizontal, PanelMetrics.pagePadding)
                 .padding(.top, 2)
                 .padding(.bottom, PanelMetrics.bottomInset + 8)
+                .panelScrollGutter()
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)

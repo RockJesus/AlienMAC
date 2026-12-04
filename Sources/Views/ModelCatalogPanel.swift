@@ -139,31 +139,13 @@ struct ModelCatalogPanel: View {
     private var list: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 11 * AppTheme.fontScale))
-                    .foregroundColor(.secondary)
-                TextField("搜机型 / VID:PID / 协议 / 灯珠名", text: $keyword)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 12 * AppTheme.fontScale))
+                PanelSearchField(placeholder: "搜机型 / VID:PID / 协议 / 灯珠名", text: $keyword)
                 Picker("", selection: $kindFilter) {
                     ForEach(kindOptions, id: \.self) { Text($0).tag($0) }
                 }
                 .labelsHidden()
                 .frame(maxWidth: 96)
-                if !keyword.isEmpty {
-                    Button {
-                        keyword = ""
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 10 * AppTheme.fontScale))
-                            .foregroundColor(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                }
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
-            .background(RoundedRectangle(cornerRadius: 7).fill(Color.white.opacity(0.06)))
 
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 4) {
@@ -178,6 +160,7 @@ struct ModelCatalogPanel: View {
                     }
                 }
                 .padding(.bottom, 12)
+                .panelScrollGutter()
             }
         }
         .padding(.horizontal, 14)

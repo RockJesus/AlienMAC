@@ -35,6 +35,7 @@ struct LanPanel: View {
                 }
             }
             .padding(18)
+            .panelScrollGutter()
         }
     }
 

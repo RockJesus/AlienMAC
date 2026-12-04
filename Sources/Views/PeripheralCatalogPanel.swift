@@ -71,12 +71,7 @@ struct PeripheralCatalogPanel: View {
             .padding(.bottom, 10)
 
             HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 11 * AppTheme.fontScale))
-                    .foregroundColor(.secondary)
-                TextField("搜型号 / 类别 / VID:PID", text: $keyword)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 12 * AppTheme.fontScale))
+                PanelSearchField(placeholder: "搜型号 / 类别 / VID:PID", text: $keyword)
                 Picker("", selection: $category) {
                     ForEach(categories, id: \.self) { Text($0).tag($0) }
                 }
@@ -114,6 +109,7 @@ struct PeripheralCatalogPanel: View {
                 }
                 .padding(.horizontal, 18)
                 .padding(.vertical, 10)
+                .panelScrollGutter()
             }
             }
 

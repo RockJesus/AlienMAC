@@ -68,6 +68,7 @@ struct TriggerSettingsView: View {
                 }
                 .padding(.horizontal, 18)
                 .padding(.vertical, 12)
+                .panelScrollGutter()
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)

@@ -17,6 +17,8 @@ struct PanelPageHeader<Trailing: View>: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(title)
                 .font(.system(size: 15 * AppTheme.fontScale, weight: .semibold))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
             if !subtitle.isEmpty {
                 Text(subtitle)
                     .font(.system(size: 10.5 * AppTheme.fontScale))
@@ -48,6 +50,8 @@ enum PanelMetrics {
     static let innerSpacing: CGFloat = 10
     /// 滚动内容底部留白（交给底栏呼吸，不被切掉）
     static let bottomInset: CGFloat = 12
+    /// 滚动内容右侧留白：让系统滚动条不压在卡片描边上
+    static let scrollGutter: CGFloat = 6
 }
 
 /// 胶囊小按钮：主操作青色底、次操作白底（与外设页「全套应用」「关灯」一致）
@@ -88,6 +92,11 @@ extension View {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .stroke(Color.white.opacity(0.06), lineWidth: 1)
             )
+    }
+
+    /// 滚动内容右侧留白：系统滚动条落在留白里，不压卡片描边
+    func panelScrollGutter() -> some View {
+        self.padding(.trailing, PanelMetrics.scrollGutter)
     }
 }
 
@@ -191,6 +200,36 @@ struct GlassPillGroup<Content: View>: View {
             .padding(3)
             .background(.ultraThinMaterial, in: Capsule())
             .overlay(Capsule().stroke(Color.white.opacity(0.08), lineWidth: 1))
+    }
+}
+
+/// 搜索框：胶囊形，和胶囊按钮同一套底与描边（机型库 / 外设库等列表页共用）
+struct PanelSearchField: View {
+    let placeholder: String
+    @Binding var text: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 10.5 * AppTheme.fontScale))
+                .foregroundColor(Color.secondary.opacity(0.8))
+            TextField(placeholder, text: $text)
+                .textFieldStyle(.plain)
+                .font(.system(size: 11.5 * AppTheme.fontScale))
+            if !text.isEmpty {
+                Button { text = "" } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 10 * AppTheme.fontScale))
+                        .foregroundColor(Color.secondary.opacity(0.7))
+                }
+                .buttonStyle(.plain)
+                .help("清空搜索")
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(Color.white.opacity(0.06), in: Capsule())
+        .overlay(Capsule().stroke(Color.white.opacity(0.08), lineWidth: 1))
     }
 }
 
