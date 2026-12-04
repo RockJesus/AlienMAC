@@ -136,19 +136,32 @@ struct AWCCModelLibraryView: View {
             PanelSearchField(placeholder: "搜机型 / 资源 id / 整机码 / VID:PID / 灯珠名", text: $keyword)
 
             HStack(spacing: 6) {
+                filterCaption("类型")
                 ForEach(kinds, id: \.self) { kind in
                     chipButton(kind, active: kindFilter == kind) { kindFilter = kind }
                 }
-                Divider().frame(height: 14).opacity(0.3)
-                ForEach(generations, id: \.self) { gen in
-                    chipButton(gen, active: generationFilter == gen) { generationFilter = gen }
-                }
-                Spacer()
+                Spacer(minLength: 0)
                 Text(verbatim: "\(rows.count)")
                     .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
                     .foregroundStyle(.secondary)
             }
+
+            HStack(spacing: 6) {
+                filterCaption("代际")
+                ForEach(generations, id: \.self) { gen in
+                    chipButton(gen, active: generationFilter == gen) { generationFilter = gen }
+                }
+                Spacer(minLength: 0)
+            }
         }
+    }
+
+    /// 两排筛选的小标题（类型 / 代际），避免两个「全部」分不清
+    private func filterCaption(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 10 * AppTheme.fontScale))
+            .foregroundStyle(Color.secondary.opacity(0.6))
+            .frame(width: 24, alignment: .leading)
     }
 
     private func chipButton(_ title: String, active: Bool, action: @escaping () -> Void) -> some View {
@@ -258,20 +271,7 @@ struct AWCCModelLibraryView: View {
                     }
                 }
                 Spacer(minLength: 4)
-                if item.perKeyCount > 0 {
-                    Text(verbatim: "逐键 \(item.perKeyCount)")
-                        .font(.system(size: 10 * AppTheme.fontScale, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                }
-                if item.hasLightingTable {
-                    Text(verbatim: "\(item.zoneCount) 区")
-                        .font(.system(size: 10 * AppTheme.fontScale, design: .monospaced))
-                        .foregroundStyle(.cyan.opacity(0.8))
-                } else {
-                    Text("待补")
-                        .font(.system(size: 10 * AppTheme.fontScale))
-                        .foregroundStyle(.orange.opacity(0.8))
-                }
+                rowTrailing(item)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
@@ -284,8 +284,30 @@ struct AWCCModelLibraryView: View {
         .buttonStyle(.plain)
     }
 
-    private func subtitle(_ item: ModelLibraryItem) -> String {
-        var parts: [String] = []
+    /// 行尾两个数字列：固定宽度右对齐，整列数字上下成一条竖线
+    private func rowTrailing(_ item: ModelLibraryItem) -> some View {
+        HStack(spacing: 8) {
+            Text(verbatim: item.perKeyCount > 0 ? "逐键 \(item.perKeyCount)" : "")
+                .font(.system(size: 10 * AppTheme.fontScale, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .frame(width: 52, alignment: .trailing)
+
+            Group {
+                if item.hasLightingTable {
+                    Text(verbatim: "\(item.zoneCount) 区")
+                        .foregroundStyle(Color.cyan.opacity(0.8))
+                } else {
+                    Text("待补")
+                        .foregroundStyle(Color.orange.opacity(0.8))
+                }
+            }
+            .font(.system(size: 10 * AppTheme.fontScale, design: .monospaced))
+            .frame(width: 36, alignment: .trailing)
+        }
+        .lineLimit(1)
+    }
+
+    private func subtitle(_ item: ModelLibraryItem) -> String {        var parts: [String] = []
         if item.year > 0 { parts.append("\(item.year)") }
         parts.append(item.generationText)
         if let res = item.record.resource { parts.append("资源 \(res)") }

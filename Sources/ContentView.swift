@@ -588,11 +588,11 @@ struct ContentView: View {
                 } label: {
                     if copyFlash {
                         Text("已复制 ✓")
-                            .font(.system(size: 11 * AppTheme.fontScale, weight: .semibold))
+                            .font(.system(size: 11.5 * AppTheme.fontScale, weight: .semibold))
                             .foregroundColor(Color(red: 0.36, green: 0.95, blue: 0.58))
                     } else {
                         Text((viewModel.isConnected ? viewModel.controller.model.shortName : "未连接") + " \u{2304}")
-                            .font(.system(size: 11 * AppTheme.fontScale, weight: .medium))
+                            .font(.system(size: 11.5 * AppTheme.fontScale, weight: .medium))
                             .foregroundColor(.secondary)
                     }
                 }
@@ -602,7 +602,7 @@ struct ContentView: View {
                 .help("设备菜单：机型库 / 重新检测 / 复制设备信息")
                 Circle().fill(Color.white.opacity(0.12)).frame(width: 2.5, height: 2.5)
                 Text(page.title)
-                    .font(.system(size: 11 * AppTheme.fontScale))
+                    .font(.system(size: 11.5 * AppTheme.fontScale))
                     .foregroundColor(.secondary.opacity(0.85))
                 Circle().fill(Color.white.opacity(0.12)).frame(width: 2.5, height: 2.5)
                 writeStatusLabel
@@ -612,7 +612,7 @@ struct ContentView: View {
                 if page == .light || page == .touchpad {
                     Spacer(minLength: 10)
                     Text("\(viewModel.currentEffect.rawValue) · \(Int(viewModel.brightness.rounded()))%")
-                        .font(.system(size: 11 * AppTheme.fontScale, design: .monospaced))
+                        .font(.system(size: 11.5 * AppTheme.fontScale, design: .monospaced))
                         .foregroundColor(.secondary.opacity(0.9))
                 }
                 Spacer(minLength: 10)
@@ -648,8 +648,8 @@ struct ContentView: View {
                 .buttonStyle(.plain)
                 .help(updateEntryHelp)
             }
-            .padding(.horizontal, 14)
-            .frame(height: 42)
+            .padding(.horizontal, 16)
+            .frame(height: 44)
         }
     }
 
@@ -683,7 +683,7 @@ struct ContentView: View {
                 .frame(width: 5, height: 5)
                 .shadow(color: tint.opacity(written ? 0.7 : 0), radius: 3)
             Text(viewModel.lastWriteAt.map { Self.clock.string(from: $0) } ?? "未写入")
-                .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
+                .font(.system(size: 11.5 * AppTheme.fontScale, design: .monospaced))
                 .foregroundColor(tint.opacity(written ? 0.95 : 0.4))
                 .shadow(color: tint.opacity(written ? 0.55 : 0), radius: 3)
         }
@@ -709,9 +709,9 @@ struct ContentView: View {
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: icon)
-                        .font(.system(size: 10.5, weight: .semibold))
+                        .font(.system(size: 11, weight: .semibold))
                     Text(label)
-                        .font(.system(size: 10.5 * AppTheme.fontScale, weight: .medium))
+                        .font(.system(size: 11.5 * AppTheme.fontScale, weight: .medium))
                 }
                 .foregroundColor(tint.opacity(hover ? 1 : 0.95))
                 .padding(.horizontal, 9)
