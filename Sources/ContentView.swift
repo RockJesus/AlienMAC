@@ -78,11 +78,19 @@ struct ContentView: View {
         }
     }()
     @State private var page: SidebarPage = {
-        if let raw = ProcessInfo.processInfo.environment["ALIENMAC_PAGE"],
-           let p = SidebarPage(rawValue: raw) { return p }
+        if let raw = ProcessInfo.processInfo.environment["ALIENMAC_PAGE"] {
+            // 机型已并入调试页，旧入口回落到调试页
+            if raw == "models" { return .debug }
+            if let p = SidebarPage(rawValue: raw) { return p }
+        }
         return .light
     }()
-    @State private var debugSection: Int = 0
+    @State private var debugSection: Int = {
+        if let raw = ProcessInfo.processInfo.environment["ALIENMAC_PAGE"], raw == "models" { return 0 }
+        if let raw = ProcessInfo.processInfo.environment["ALIENMAC_DEBUG_SECTION"],
+           let n = Int(raw), (0...2).contains(n) { return n }
+        return 1
+    }()
     @State private var showPresets = false
     @State private var showModels = false
     @State private var showSettings = false
@@ -766,7 +774,7 @@ struct ContentView: View {
     /// 竖排一级入口：原顶栏那一排按钮，挪到面板左缘
     private var sidebarRail: some View {
         VStack(spacing: 4) {
-            ForEach(SidebarPage.allCases.filter { $0 != .presets }) { item in
+            ForEach(SidebarPage.allCases.filter { $0 != .presets && $0 != .models }) { item in
                 Button {
                     handleSidebarTap(item)
                 } label: {
@@ -852,21 +860,25 @@ struct ContentView: View {
                     VStack(spacing: 0) {
                         HStack {
                             Picker("", selection: $debugSection) {
-                                Text("外设调试").tag(0)
-                                Text("主机日志").tag(1)
+                                Text("机型").tag(0)
+                                Text("外设调试").tag(1)
+                                Text("主机日志").tag(2)
                             }
                             .pickerStyle(.segmented)
                             .labelsHidden()
-                            .frame(width: 220)
+                            .frame(width: 300)
                             Spacer()
                         }
                         .padding(.horizontal, 18)
                         .padding(.top, 10)
                         .padding(.bottom, 8)
                         Divider().opacity(0.35)
-                        if debugSection == 0 {
+                        switch debugSection {
+                        case 0:
+                            AWCCModelLibraryView(inline: true)
+                        case 1:
                             PeripheralPanel(startPage: .debug)
-                        } else {
+                        default:
                             debugSheet
                         }
                     }

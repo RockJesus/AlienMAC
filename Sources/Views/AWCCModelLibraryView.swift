@@ -11,6 +11,9 @@ import SwiftUI
 
 struct AWCCModelLibraryView: View {
 
+    /// 内嵌在别的页面里时不显示「关闭」
+    var inline: Bool = false
+
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var library = AWCCGenerationLibrary.shared
     @ObservedObject private var monitor = PeripheralMonitor.shared
@@ -117,8 +120,10 @@ struct AWCCModelLibraryView: View {
             }
             Spacer()
             Button("协议族") { showProtocols.toggle() }
-            Button("关闭") { NotificationCenter.default.post(name: .alienClosePanelPage, object: nil); dismiss() }
-                .keyboardShortcut(.cancelAction)
+            if !inline {
+                Button("关闭") { NotificationCenter.default.post(name: .alienClosePanelPage, object: nil); dismiss() }
+                    .keyboardShortcut(.cancelAction)
+            }
         }
     }
 
