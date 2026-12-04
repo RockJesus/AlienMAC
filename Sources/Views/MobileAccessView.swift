@@ -26,15 +26,9 @@ struct MobileAccessView: View {
                     .foregroundStyle(LinearGradient(colors: [Color(red: 0.2, green: 0.9, blue: 1),
                                                              Color(red: 0.8, green: 0.3, blue: 1)],
                                                     startPoint: .topLeading, endPoint: .bottomTrailing))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("手机访问")
-                        .font(.system(size: 17, weight: .semibold))
-                    Text("同一 Wi-Fi 下扫码即开，不用装 App、不用输 IP")
-                        .font(.system(size: 12))
-                        .foregroundColor(.secondary)
+                PanelPageHeader(title: "手机访问", subtitle: "同一 Wi-Fi 下扫码即开，不用装 App、不用输 IP") {
+                    statusPill
                 }
-                Spacer()
-                statusPill
             }
 
             HStack(alignment: .top, spacing: 14) {

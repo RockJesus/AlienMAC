@@ -24,14 +24,10 @@ struct PeripheralDebugPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                Text("调试台")
-                    .font(.system(size: 17.5 * AppTheme.fontScale, weight: .semibold))
-                Text("\(probe.interfaces.count) 接口 · \(probe.reports.count) 报告")
-                    .font(.system(size: 9.5 * AppTheme.fontScale, design: .monospaced))
-                    .foregroundColor(.cyan)
-                    .lineLimit(1)
-                    .fixedSize()
-                Spacer()
+                PanelPageHeader(title: "调试台", subtitle: "\(probe.interfaces.count) 接口 · \(probe.reports.count) 报告 · 自检只读") {
+                    EmptyView()
+                }
+                Spacer(minLength: 8)
                 Button {
                     probe.toggleAutoMonitor()
                 } label: {

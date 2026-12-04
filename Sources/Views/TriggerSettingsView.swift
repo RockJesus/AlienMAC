@@ -33,15 +33,14 @@ struct TriggerSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("触发器")
-                    .font(.system(size: 17.5 * AppTheme.fontScale, weight: .semibold))
-                Spacer()
+            PanelPageHeader(title: "触发器", subtitle: "切到某个 App、插拔电源、到点，就自动套预设") {
                 Text("\(rules.filter { $0.enabled }.count) / \(rules.count) 启用")
-                    .font(.system(size: 12 * AppTheme.fontScale))
+                    .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
                     .foregroundColor(.secondary)
-                Button("关闭") { NotificationCenter.default.post(name: .alienClosePanelPage, object: nil); dismiss() }
-                    .keyboardShortcut(.cancelAction)
+                PanelPillButton(title: "关闭", icon: "xmark") {
+                    NotificationCenter.default.post(name: .alienClosePanelPage, object: nil)
+                    dismiss()
+                }
             }
             .padding(.horizontal, 18)
             .padding(.top, 16)
@@ -50,20 +49,22 @@ struct TriggerSettingsView: View {
             Divider().opacity(0.4)
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
-                    if rules.isEmpty {
-                        Text("还没有触发器。选一个触发源和动作，加一条试试——比如「切到 DaVinci Resolve 就套用剪辑蓝」或「拔掉电源自动省电暖白」。")
-                            .font(.system(size: 12.5 * AppTheme.fontScale))
-                            .foregroundColor(Color.secondary.opacity(0.65))
-                            .padding(.vertical, 10)
-                    }
-                    ForEach(rules) { rule in
-                        ruleRow(rule)
+                VStack(alignment: .leading, spacing: 14) {
+                    sectionCard("触发器规则", rules.isEmpty ? "还没有规则，下面加一条试试" : "\(rules.filter { $0.enabled }.count) / \(rules.count) 启用") {
+                        if rules.isEmpty {
+                            Text("比如「切到 DaVinci Resolve 就套用剪辑蓝」或「拔掉电源自动省电暖白」。")
+                                .font(.system(size: 11.5 * AppTheme.fontScale))
+                                .foregroundColor(Color.secondary.opacity(0.7))
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        ForEach(rules) { rule in
+                            ruleRow(rule)
+                        }
                     }
 
-                    Divider().opacity(0.3).padding(.vertical, 6)
-
-                    newRuleForm
+                    sectionCard("新增触发器", "选触发源和动作，点右上「添加」") {
+                        newRuleForm
+                    }
                 }
                 .padding(.horizontal, 18)
                 .padding(.vertical, 12)
@@ -110,10 +111,6 @@ struct TriggerSettingsView: View {
 
     private var newRuleForm: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("新增触发器")
-                .font(.system(size: 12.5 * AppTheme.fontScale, weight: .medium))
-                .foregroundColor(.secondary)
-
             HStack(spacing: 10) {
                 Picker("触发源", selection: $newSource) {
                     ForEach(TriggerSource.allCases) { s in

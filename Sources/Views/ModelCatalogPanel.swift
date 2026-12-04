@@ -80,11 +80,10 @@ struct ModelCatalogPanel: View {
 
     private var header: some View {
         HStack(spacing: 8) {
-            Text("机型库")
-                .font(.system(size: 17.5 * AppTheme.fontScale, weight: .semibold))
-            Text(verbatim: "\(catalog.modelCount) 机型 / \(catalog.zoneTotal) 灯区 / \(catalog.keyTotal) 逐键 LED")
-                .font(.system(size: 11 * AppTheme.fontScale, design: .monospaced))
-                .foregroundColor(.cyan)
+            PanelPageHeader(title: "机型库",
+                            subtitle: "\(catalog.modelCount) 机型 · \(catalog.zoneTotal) 灯区 · \(catalog.keyTotal) 逐键 LED") {
+                EmptyView()
+            }
             Text(verbatim: catalog.kindCounts.map { "\($0.0) \($0.1)" }.joined(separator: " · "))
                 .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
                 .foregroundColor(.secondary)

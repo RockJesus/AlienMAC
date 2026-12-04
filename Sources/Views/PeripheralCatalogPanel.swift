@@ -41,15 +41,11 @@ struct PeripheralCatalogPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                Text("外设库")
-                    .font(.system(size: 17.5 * AppTheme.fontScale, weight: .semibold))
-                Text("\(catalog.devices.count) 外设 / \(catalog.modelCount) 元数据 / \(catalog.ledCount) 灯区")
-                    .font(.system(size: 11 * AppTheme.fontScale, design: .monospaced))
-                    .foregroundColor(.cyan)
-                Text("整机与内置键盘 \(catalog.chassisCount) 条已并入机型域")
-                    .font(.system(size: 10 * AppTheme.fontScale))
-                    .foregroundColor(.secondary)
-                Spacer()
+                PanelPageHeader(title: "外设库",
+                                subtitle: "\(catalog.devices.count) 外设 · \(catalog.modelCount) 元数据 · \(catalog.ledCount) 灯区 · 整机与内置键盘已并入机型域") {
+                    EmptyView()
+                }
+                Spacer(minLength: 8)
                 if !extensionStore.profiles.isEmpty {
                     Text("6.x 已导入 \(extensionStore.profiles.count)")
                         .font(.system(size: 10.5 * AppTheme.fontScale))

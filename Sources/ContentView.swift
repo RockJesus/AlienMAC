@@ -947,18 +947,16 @@ struct ContentView: View {
     }
 
     private var panelContent: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            // 标题
-            HStack {
-                Text("灯效编辑")
-                    .font(.system(size: 15.5 * AppTheme.fontScale, weight: .semibold))
-                Spacer()
+        VStack(alignment: .leading, spacing: 14) {
+            PanelPageHeader(title: "灯效编辑", subtitle: "调色即时生效") {
                 Text(selectionText)
-                    .font(.system(size: 12.5 * AppTheme.fontScale))
+                    .font(.system(size: 11 * AppTheme.fontScale))
                     .foregroundColor(.secondary)
             }
 
-            zoneChipGrid
+            sectionCard("灯区选择", "选中后只作用于选中的灯区，全不选＝全部灯区") {
+                zoneChipGrid
+            }
 
             if !viewModel.controller.hardwareControllable, let info = viewModel.controller.deviceInfo {
                 HStack(alignment: .top, spacing: 8) {
@@ -980,7 +978,8 @@ struct ContentView: View {
                 .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color.orange.opacity(0.35), lineWidth: 1))
             }
 
-            // 颜色
+            sectionCard("颜色与效果", "主颜色 + 8 种效果，改完即时下发") {
+                VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
                 ColorPicker("", selection: $viewModel.currentColor, supportsOpacity: false)
                     .labelsHidden()
@@ -1024,13 +1023,14 @@ struct ContentView: View {
                 }
             }
 
+                }
+            }
+
             // AWCC 6 官方预设：22 种动画名 + 12 色官方色板
             if !awcc6.animations.isEmpty {
+                sectionCard("AWCC 6 官方预设", "官方色板 12 色 · 22 条动画，选中动画立即套用") {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
-                        Text("AWCC 6 官方预设")
-                            .font(.system(size: 13 * AppTheme.fontScale))
-                            .foregroundColor(.secondary)
                         Spacer()
                         Text(verbatim: "\(awcc6.runnableCount) 可套用 / \(awcc6.animations.count) 条")
                             .font(.system(size: 11 * AppTheme.fontScale, design: .monospaced))
@@ -1141,6 +1141,11 @@ struct ContentView: View {
                 }
             }
 
+            }
+
+            if viewModel.currentEffect.needsSecondaryColor || viewModel.isSoftwareEffect {
+            sectionCard("次颜色与节奏", "需要两种颜色的效果才显示次色；软效果用速度控制") {
+                VStack(alignment: .leading, spacing: 12) {
             if viewModel.currentEffect.needsSecondaryColor {
                 HStack(spacing: 10) {
                     ColorPicker("", selection: $viewModel.secondaryColor, supportsOpacity: false)
@@ -1181,7 +1186,11 @@ struct ContentView: View {
                 }
             }
 
-            // 亮度
+                }
+            }
+            }
+
+            sectionCard("亮度", "全局亮度，0–100%") {
             VStack(alignment: .leading, spacing: 2) {
                 HStack {
                     Text("亮度").font(.system(size: 13 * AppTheme.fontScale)).foregroundColor(.secondary)
@@ -1191,14 +1200,15 @@ struct ContentView: View {
                 Slider(value: $viewModel.brightness, in: 0...100)
             }
 
+            }
+
             if viewModel.selectedZones.contains(.touchpad) {
                 Text("触摸板整面背光与边光的开关、强度在「触摸板」tab 里调。")
                     .font(.system(size: 11.5 * AppTheme.fontScale))
                     .foregroundColor(.secondary)
             }
 
-            Divider().opacity(0.4)
-
+            sectionCard("应用与撤销", "改完即时生效；撤销 / 重做 / 存为预设都在这里") {
             // 操作
             VStack(spacing: 8) {
                 HStack(spacing: 6) {
@@ -1301,6 +1311,7 @@ struct ContentView: View {
                 }
                 .padding(.top, 2)
 
+            }
             }
         }
     }
@@ -1439,20 +1450,15 @@ struct ContentView: View {
     // MARK: - 触摸板页（只放细调，颜色与效果走 AlienFX）
 
     private var touchpadPane: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Text("触摸板")
-                    .font(.system(size: 15.5 * AppTheme.fontScale, weight: .semibold))
-                Spacer()
-                Text("区域 7 · 触摸板")
-                    .font(.system(size: 12.5 * AppTheme.fontScale))
+        VStack(alignment: .leading, spacing: 14) {
+            PanelPageHeader(title: "触摸板", subtitle: "颜色与效果在 AlienFX 里调") {
+                Text(verbatim: "区域 7 · 触摸板")
+                    .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
                     .foregroundColor(.secondary)
             }
-            touchpadDetail
-            Text("触摸板的颜色与效果跟「灯区颜色」走，在 AlienFX tab 里调；这里只管整面背光与边光各自的开关与强度。")
-                .font(.system(size: 11.5 * AppTheme.fontScale))
-                .foregroundColor(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            sectionCard("触摸板细调", "整面背光与边光各自开关、各自亮度") {
+                touchpadDetail
+            }
         }
     }
 
@@ -1461,16 +1467,8 @@ struct ContentView: View {
     private var touchpadDetail: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 6) {
-                Image(systemName: "hand.point.up.left")
-                    .font(.system(size: 10.5 * AppTheme.fontScale))
-                    .foregroundColor(Color(red: 0, green: 0.82, blue: 1))
-                Text("触摸板细调")
-                    .font(.system(size: 13 * AppTheme.fontScale, weight: .semibold))
                 Spacer()
-                Button("恢复默认") { viewModel.resetTouchpad() }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 12 * AppTheme.fontScale))
-                    .foregroundColor(.secondary)
+                PanelPillButton(title: "恢复默认", icon: "arrow.counterclockwise") { viewModel.resetTouchpad() }
             }
 
             touchpadRow(title: "整面背光",
@@ -1538,9 +1536,6 @@ struct ContentView: View {
     private var zoneChipGrid: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                Text("灯区选择")
-                    .font(.system(size: 11.5 * AppTheme.fontScale, weight: .medium))
-                    .foregroundColor(.secondary)
                 Spacer(minLength: 8)
                 Button("全选") { viewModel.selectedZones = Set(LightZone.allIndividual) }
                     .buttonStyle(.plain)
@@ -1696,22 +1691,16 @@ struct ContentView: View {
 
     private var keyMapSheet: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("按键与宏键")
-                    .font(.system(size: 17.5 * AppTheme.fontScale, weight: .semibold))
-                Spacer()
+            PanelPageHeader(title: "按键", subtitle: "点键选中后用主颜色上色") {
                 Text(viewModel.selectedKeys.isEmpty ? "未选按键" : "已选 \(viewModel.selectedKeys.count) 个按键")
-                    .font(.system(size: 13 * AppTheme.fontScale))
+                    .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
                     .foregroundColor(.secondary)
             }
 
-            Text("点按键选中，再用左侧主颜色上色（选中即写为当前色）。17 R4 硬件只有 4 区背光，下发时取该区出现最多的颜色。下半部分是这个键盘的宏键槽位（原 TactX）：定义 Δ1–Δ5 与顶部宏键做什么，改完即时保存。")
-                .font(.system(size: 13 * AppTheme.fontScale))
-                .foregroundColor(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 14) {
+                    sectionCard("键位", "17 R4 硬件只有 4 区背光，下发时取该区出现最多的颜色") {
+                    VStack(alignment: .leading, spacing: 18) {
                     keyRowGroup(title: "主键区")
                     HStack(alignment: .top, spacing: 26) {
                         VStack(alignment: .leading, spacing: 8) {
@@ -1746,39 +1735,29 @@ struct ContentView: View {
                     }
 
                     keymapZoneLegend
+                    }
+                    }
 
-                    Divider().opacity(0.25)
-
+                    sectionCard("宏键槽位（TactX）", "定义 Δ1–Δ5 与顶部宏键做什么，改完即时保存") {
                     TactXPanel()
                         .environmentObject(viewModel)
+                    }
                 }
                 .padding(.vertical, 4)
             }
 
-            Divider().opacity(0.4)
-
-            HStack(spacing: 10) {
-                Button {
+            HStack(spacing: 8) {
+                PanelPillButton(title: "用主颜色填充", icon: "paintbrush.fill", kind: .primary) {
                     viewModel.liveApply()
-                } label: {
-                    Label("用主颜色填充", systemImage: "paintbrush.fill")
                 }
-                .disabled(viewModel.selectedKeys.isEmpty)
-
-                Button {
+                PanelPillButton(title: "清除单键配色", icon: "arrow.uturn.backward") {
                     viewModel.clearKeyCustom()
-                } label: {
-                    Label("清除单键配色", systemImage: "arrow.uturn.backward")
                 }
-                .disabled(viewModel.selectedKeys.isEmpty)
-
                 Spacer()
-
-                Button("全不选") { viewModel.selectedKeys.removeAll() }
-                    .disabled(viewModel.selectedKeys.isEmpty)
+                PanelPillButton(title: "全不选") { viewModel.selectedKeys.removeAll() }
             }
         }
-        .padding(20)
+        .padding(18)
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
@@ -1888,32 +1867,27 @@ struct ContentView: View {
     /// 预设面板：既能作为左侧一级页（inline=false，带关闭），也能作为灯效页的二级 tab 内嵌
     private func presetsPane(inline: Bool) -> some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Text("预设主题").font(.system(size: 17.5 * AppTheme.fontScale, weight: .semibold))
-                Spacer()
+            PanelPageHeader(title: "预设", subtitle: "内置主题 · AWCC 官方主题 · 我的预设") {
                 if !inline {
-                    Button("关闭") { page = .light; showPresets = false }
-                        .keyboardShortcut(.cancelAction)
+                    PanelPillButton(title: "关闭", icon: "xmark") { page = .light; showPresets = false }
+                } else {
+                    Text("\(LightingPreset.allCases.count) 套内置 · \(viewModel.awccThemes.count) 套官方")
+                        .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
+                        .foregroundColor(.secondary)
                 }
             }
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
+                    sectionCard("预设主题", "点卡片立即套到当前灯区") {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
                         ForEach(LightingPreset.allCases) { preset in
                             PresetCard(preset: preset) { viewModel.applyPreset(preset) }
                         }
                     }
-
-                    Divider()
-
-                    HStack {
-                        Text("AWCC 自带主题").font(.system(size: 15.5 * AppTheme.fontScale, weight: .semibold))
-                        Spacer()
-                        Text("\(viewModel.awccThemes.count) 套官方预置 · 来自机型资源")
-                            .font(.system(size: 12 * AppTheme.fontScale))
-                            .foregroundStyle(.secondary)
                     }
+
+                    sectionCard("AWCC 自带主题", "\(viewModel.awccThemes.count) 套官方预置 · 来自机型资源") {
 
                     if viewModel.awccThemes.isEmpty {
                         Text("没读到 awcc-catalog.json，机型资源没有打进包里。")
@@ -1927,11 +1901,10 @@ struct ContentView: View {
                             }
                         }
                     }
+                    }
 
-                    Divider()
-
+                    sectionCard("我的预设", "自定义配色；可导出/导入 JSON，或直接读 AWCC 的 .ath") {
                     HStack {
-                        Text("我的预设").font(.system(size: 15.5 * AppTheme.fontScale, weight: .semibold))
                         Spacer()
                         Button {
                             exportPresetFile()
@@ -1994,6 +1967,7 @@ struct ContentView: View {
                                     }
                             }
                         }
+                    }
                     }
                 }
             }
@@ -2340,12 +2314,10 @@ struct ContentView: View {
 
     private var settingsContent: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("设置").font(.system(size: 17.5 * AppTheme.fontScale, weight: .semibold))
-                Spacer()
-                Button("关闭") { page = .light; showSettings = false }.keyboardShortcut(.cancelAction)
+            PanelPageHeader(title: "设置", subtitle: "机型与协议 · 快捷键 · 启动行为") {
+                PanelPillButton(title: "关闭", icon: "xmark") { page = .light; showSettings = false }
             }
-            .padding(.horizontal, 22).padding(.top, 20).padding(.bottom, 12)
+            .padding(.horizontal, 18).padding(.top, 16).padding(.bottom, 10)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
@@ -2753,12 +2725,16 @@ struct ContentView: View {
 
     private func settingSection<Content: View>(title: String, icon: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label(title, systemImage: icon).font(.system(size: 15.5 * AppTheme.fontScale, weight: .semibold))
+            HStack(spacing: 6) {
+                Image(systemName: icon)
+                    .font(.system(size: 10.5 * AppTheme.fontScale, weight: .semibold))
+                    .foregroundColor(.secondary)
+                Text(title).font(.system(size: 13 * AppTheme.fontScale, weight: .semibold))
+            }
             content()
         }
-        .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.045)))
+        .panelCard(padding: 12)
     }
 
     private func shortcutRow(_ keys: String, _ description: String) -> some View {
@@ -2781,52 +2757,45 @@ struct ContentView: View {
         }
     }
 
+    /// 调试页页头副标题：手动逐灯时的进度提示
+    private var manualTestText: String {
+        guard viewModel.manualTestIndex >= 0,
+              LightZone.orderedHardware.indices.contains(viewModel.manualTestIndex) else {
+            return "逐灯测试 · 手动调试 · 报文收发"
+        }
+        let zone = LightZone.orderedHardware[viewModel.manualTestIndex]
+        return "手动 \(viewModel.manualTestIndex + 1)/\(LightZone.orderedHardware.count) · \(zone.displayName)"
+    }
+
     private var debugSheet: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Text("HID 通信日志").font(.system(size: 17.5 * AppTheme.fontScale, weight: .semibold))
-                if viewModel.manualTestIndex >= 0,
-                   LightZone.orderedHardware.indices.contains(viewModel.manualTestIndex) {
-                    Text("手动 \(viewModel.manualTestIndex + 1)/\(LightZone.orderedHardware.count) \(LightZone.orderedHardware[viewModel.manualTestIndex].displayName)")
-                        .font(.system(size: 11 * AppTheme.fontScale, weight: .medium))
-                        .foregroundColor(.green)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 8)
-                Button("关闭") { page = .light; showDebug = false }.keyboardShortcut(.cancelAction)
+            PanelPageHeader(title: "HID 通信日志", subtitle: manualTestText) {
+                PanelPillButton(title: "关闭", icon: "xmark") { page = .light; showDebug = false }
             }
             .padding(.horizontal, 18)
             .padding(.top, 16)
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    Button(viewModel.isTestingZones ? "停止测试" : "逐灯测试") {
+                    PanelPillButton(title: viewModel.isTestingZones ? "停止测试" : "逐灯测试",
+                                    icon: viewModel.isTestingZones ? "stop.fill" : "light.max",
+                                    kind: .primary) {
                         viewModel.isTestingZones ? viewModel.stopZoneTest() : viewModel.startZoneTest()
                     }
-                    .tint(viewModel.isTestingZones ? .red : .orange)
-                    .controlSize(.small)
-                    Button("上一个灯区") { viewModel.manualPreviousZone() }
-                        .tint(.orange)
-                        .controlSize(.small)
-                        .help("点一次亮上一个灯区，到第一个后从最后一个继续往前")
-                    Button("下一个灯区") { viewModel.manualNextZone() }
-                        .tint(.orange)
-                        .controlSize(.small)
-                        .help("点一次亮下一个灯区，跑完一圈从头开始")
+                    PanelPillButton(title: "上一区", icon: "chevron.left") { viewModel.manualPreviousZone() }
+                    PanelPillButton(title: "下一区", icon: "chevron.right") { viewModel.manualNextZone() }
                     if viewModel.manualTestIndex >= 0 {
-                        Button("恢复配色") { viewModel.endManualZoneTest() }
-                            .tint(.blue)
-                            .controlSize(.small)
+                        PanelPillButton(title: "恢复配色", icon: "arrow.counterclockwise") { viewModel.endManualZoneTest() }
                     }
-                    Button("重新扫描") { viewModel.rescan() }.controlSize(.small)
-                    Button("重置控制器") { viewModel.resetController() }.controlSize(.small)
-                    Button("清空日志") { viewModel.controller.clearLog() }.controlSize(.small)
+                    PanelPillButton(title: "", icon: "arrow.clockwise") { viewModel.rescan() }
+                    PanelPillButton(title: "", icon: "power") { viewModel.resetController() }
+                    PanelPillButton(title: "", icon: "trash") { viewModel.controller.clearLog() }
                 }
                 .padding(.horizontal, 18)
                 .padding(.vertical, 10)
             }
 
-            Divider()
+            Divider().opacity(0.4)
 
             ScrollViewReader { proxy in
                 ScrollView {

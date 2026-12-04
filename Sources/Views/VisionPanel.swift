@@ -10,9 +10,10 @@ struct VisionPanel: View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
-                    Text("视觉与在场")
-                        .font(.system(size: 15.5 * AppTheme.fontScale, weight: .semibold))
-                    Spacer()
+                    PanelPageHeader(title: "视觉与在场", subtitle: "摄像头 · IR 检测 · 在场判定") {
+                        EmptyView()
+                    }
+                    Spacer(minLength: 8)
                     HStack(spacing: 12) {
                         Button {
                             camera.refreshDevices()

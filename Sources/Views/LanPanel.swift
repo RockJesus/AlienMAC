@@ -47,19 +47,14 @@ struct LanPanel: View {
                 .foregroundStyle(LinearGradient(colors: [Color(red: 0.2, green: 0.9, blue: 1),
                                                          Color(red: 0.8, green: 0.3, blue: 1)],
                                                 startPoint: .topLeading, endPoint: .bottomTrailing))
-            VStack(alignment: .leading, spacing: 2) {
-                Text("局域网互控")
-                    .font(.system(size: 17 * AppTheme.fontScale, weight: .semibold))
-                Text("同一网段的两台 AlienMAC 互相发现、互改灯效、双向同步")
-                    .font(.system(size: 12 * AppTheme.fontScale))
-                    .foregroundColor(.secondary)
-            }
+            PanelPageHeader(title: "局域网互控", subtitle: "同一网段的两台 AlienMAC 互相发现、互改灯效、双向同步") {
             Spacer()
             Text(lan.accepting ? "可被控制" : "拒绝控制")
                 .font(.system(size: 10.5 * AppTheme.fontScale, weight: .semibold))
                 .foregroundColor(lan.accepting ? Color(red: 0.2, green: 0.95, blue: 0.6) : .orange)
                 .padding(.horizontal, 8).padding(.vertical, 3)
                 .background(Capsule().fill((lan.accepting ? Color(red: 0.2, green: 0.95, blue: 0.6) : Color.orange).opacity(0.15)))
+            }
         }
     }
 

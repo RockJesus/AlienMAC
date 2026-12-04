@@ -104,10 +104,10 @@ struct AWCCModelLibraryView: View {
 
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text("机型总库").font(.system(size: 17.5 * AppTheme.fontScale, weight: .semibold))
-            Text(verbatim: "\(models.count) 款")
-                .font(.system(size: 12.5 * AppTheme.fontScale, design: .monospaced))
-                .foregroundStyle(.cyan)
+            PanelPageHeader(title: "机型总库",
+                            subtitle: "\(models.count) 款 · 笔记 \(library.notebookCount) · 台机 \(library.desktopCount)") {
+                EmptyView()
+            }
             Text(verbatim: "笔记 \(library.notebookCount) · 台机 \(library.desktopCount)"
                  + (library.accessoryCount > 0 ? " · 配件 \(library.accessoryCount)" : ""))
                 .font(.system(size: 11 * AppTheme.fontScale, design: .monospaced))

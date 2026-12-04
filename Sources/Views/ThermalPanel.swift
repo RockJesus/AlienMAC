@@ -28,12 +28,9 @@ struct ThermalPanel: View {
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 14) {
-                HStack {
-                    Text("散热与传感器")
-                        .font(.system(size: 15.5 * AppTheme.fontScale, weight: .semibold))
-                    Spacer()
+                PanelPageHeader(title: "散热与传感器", subtitle: "SMC 读数 · 2 秒采样") {
                     Text(lastUpdated.formatted(date: .omitted, time: .standard))
-                        .font(.system(size: 11 * AppTheme.fontScale, design: .monospaced))
+                        .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
                         .foregroundColor(.secondary)
                 }
 

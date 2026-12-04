@@ -17,18 +17,11 @@ struct TactXPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("宏键槽位（TactX）")
-                    .font(.system(size: 13.5 * AppTheme.fontScale, weight: .semibold))
                 Spacer()
                 Text("\(boundCount) / \(viewModel.macroBindingList.count) 已绑定")
-                    .font(.system(size: 12 * AppTheme.fontScale))
+                    .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
                     .foregroundColor(.secondary)
             }
-
-            Text("17 R4 左侧 Δ1–Δ5 与顶部宏键。这里定义每个键做什么，改完即时保存。")
-                .font(.system(size: 12 * AppTheme.fontScale))
-                .foregroundColor(Color.secondary.opacity(0.7))
-                .fixedSize(horizontal: false, vertical: true)
 
             ForEach(viewModel.macroBindingList) { binding in
                 macroRow(binding)
