@@ -111,6 +111,28 @@ struct PanelSectionLabel: View {
     }
 }
 
+/// 键值行：左标签 + 右等宽值，各面板统一这一种排法
+struct PanelInfoRow: View {
+    let label: String
+    let value: String
+    var labelWidth: CGFloat = 96
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(label)
+                .font(.system(size: 11.5 * AppTheme.fontScale))
+                .foregroundColor(Color.secondary.opacity(0.85))
+                .frame(width: labelWidth, alignment: .leading)
+                .lineLimit(1)
+            Text(value)
+                .font(.system(size: 11.5 * AppTheme.fontScale, design: .monospaced))
+                .foregroundColor(Color.primary.opacity(0.92))
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+    }
+}
+
 /// 浮层胶囊（顶栏 / 视角组 / 底部状态条）：跟面板胶囊同一套比例，只是垫了毛玻璃
 struct GlassPill: View {
     enum Kind { case normal, active, accent }

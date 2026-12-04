@@ -107,6 +107,8 @@ struct ContentView: View {
         return .fx
     }()
     @State private var showDebug = false
+    /// 侧边栏悬停项（胶囊微亮反馈）
+    @State private var hoveredPage: SidebarPage?
     @State private var showSavePresetSheet = false
     /// 预设面板是二级 sheet，不能再往它上面弹 sheet，改成面板内联命名
     @State private var inlinePresetNaming = false
@@ -480,9 +482,9 @@ struct ContentView: View {
             HStack(spacing: 0) {
                 sidebarRail
                 Rectangle()
-                    .fill(Color.white.opacity(0.07))
+                    .fill(Color.white.opacity(0.05))
                     .frame(width: 1)
-                    .padding(.vertical, 12)
+                    .padding(.vertical, 16)
                 sidebarContent
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
@@ -765,41 +767,52 @@ struct ContentView: View {
         page = item
     }
 
-    /// 竖排一级入口：原顶栏那一排按钮，挪到面板左缘
+    /// 竖排一级入口：与面板同一套胶囊，选中青色、悬停微亮
     private var sidebarRail: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: 3) {
             ForEach(SidebarPage.allCases.filter { $0 != .presets && $0 != .models && $0 != .touchpad && $0 != .keys }) { item in
+                let active = page == item
+                let hovered = hoveredPage == item
                 Button {
                     handleSidebarTap(item)
                 } label: {
                     VStack(spacing: 3) {
                         Image(systemName: item.icon)
-                            .font(.system(size: 15 * AppTheme.fontScale, weight: .medium))
+                            .font(.system(size: 14 * AppTheme.fontScale, weight: active ? .semibold : .regular))
                         Text(item.title)
-                            .font(.system(size: 10.5 * AppTheme.fontScale))
+                            .font(.system(size: 10 * AppTheme.fontScale, weight: active ? .medium : .regular))
+                            .lineLimit(1)
                     }
-                    .frame(width: 64, height: 48)
+                    .frame(width: 58, height: 44)
                     .background(
-                        RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            .fill(page == item
-                                  ? Color(red: 0.10, green: 0.62, blue: 0.85).opacity(0.28)
-                                  : Color.white.opacity(0.04))
+                        Capsule(style: .continuous).fill(
+                            active ? Color.cyan.opacity(0.20)
+                                   : Color.white.opacity(hovered ? 0.09 : 0.04)
+                        )
                     )
                     .overlay(
-                        RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            .stroke(page == item ? Color.cyan.opacity(0.55) : Color.white.opacity(0.06), lineWidth: 1)
+                        Capsule(style: .continuous)
+                            .stroke(active ? Color.cyan.opacity(0.55) : Color.white.opacity(hovered ? 0.14 : 0.06),
+                                    lineWidth: 1)
                     )
-                    .foregroundColor(page == item ? .white : Color.white.opacity(0.62))
-                    .shadow(color: page == item ? Color.cyan.opacity(0.25) : .clear, radius: 6)
+                    .overlay(
+                        Capsule(style: .continuous)
+                            .inset(by: 1.5)
+                            .stroke(Color.cyan.opacity(active ? 0.28 : 0), lineWidth: 1)
+                    )
+                    .foregroundColor(active ? .cyan : Color.white.opacity(hovered ? 0.8 : 0.6))
+                    .shadow(color: active ? Color.cyan.opacity(0.3) : .clear, radius: 6)
+                    .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
+                .onHover { hoveredPage = $0 ? item : (hoveredPage == item ? nil : hoveredPage) }
                 .help(item.title)
             }
             Spacer(minLength: 0)
         }
         .padding(.vertical, 12)
         .padding(.horizontal, 7)
-        .frame(width: 78)
+        .frame(width: 72)
     }
 
     /// 右侧内容：灯效页保留原模块 tab；其它一级入口把原弹窗内容内联
@@ -2987,19 +3000,12 @@ struct PresetCard: View {
 
 // MARK: - 信息行
 
-struct InfoRow: View {    let label: String
+struct InfoRow: View {
+    let label: String
     let value: String
 
     var body: some View {
-        HStack {
-            Text(label)
-                .foregroundColor(.secondary)
-                .frame(width: 104, alignment: .leading)
-            Text(value)
-                .font(.system(.body, design: .monospaced))
-            Spacer()
-        }
-        .font(.system(size: 14 * AppTheme.fontScale))
+        PanelInfoRow(label: label, value: value)
     }
 }
 
