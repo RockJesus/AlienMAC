@@ -15,11 +15,13 @@ struct AWCCModelLibraryView: View {
     @ObservedObject private var library = AWCCGenerationLibrary.shared
     @ObservedObject private var monitor = PeripheralMonitor.shared
     @ObservedObject private var official = AWCC6Zones.shared
+    /// 官方动画一键套用走主灯控模型
+    @EnvironmentObject private var lighting: LightingViewModel
 
-    @State private var selectedID: String?
+    @State private var selectedID: String? = ProcessInfo.processInfo.environment["ALIENMAC_LIBRARY_MODEL"]
     @State private var showProtocols = false
     @State private var protocolNoteOpen = false
-    @State private var keyword = ""
+    @State private var keyword = ProcessInfo.processInfo.environment["ALIENMAC_LIBRARY_KEYWORD"] ?? ""
     @State private var kindFilter = "全部"
     @State private var generationFilter = "全部"
     /// 从详情返回列表时要落回的机型（点开时记下）
@@ -263,6 +265,13 @@ struct AWCCModelLibraryView: View {
                         .font(.system(size: 10.5 * AppTheme.fontScale))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                    let hits = library.officialHits(for: item, keyword: keyword)
+                    if !hits.isEmpty {
+                        Text(verbatim: "官方：" + hits.joined(separator: " · "))
+                            .font(.system(size: 9.5 * AppTheme.fontScale, design: .monospaced))
+                            .foregroundStyle(Color.green.opacity(0.85))
+                            .lineLimit(1)
+                    }
                 }
                 Spacer(minLength: 4)
                 if item.perKeyCount > 0 {
@@ -484,10 +493,41 @@ struct AWCCModelLibraryView: View {
             .padding(10)
             .background(RoundedRectangle(cornerRadius: 10).fill(Color.green.opacity(0.05)))
             if !d.animations.isEmpty {
-                Text("官方动画：" + d.animations.map { "\($0.name)（\($0.capabilityText)）" }.joined(separator: " · "))
-                    .font(.system(size: 11 * AppTheme.fontScale))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("官方动画（点一下套用到本机灯区）")
+                        .font(.system(size: 11 * AppTheme.fontScale))
+                        .foregroundStyle(.secondary)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 108), spacing: 6)], alignment: .leading, spacing: 6) {
+                        ForEach(d.animations) { anim in
+                            if let effect = anim.localEffect {
+                                Button {
+                                    lighting.applyOfficialAnimation(effect, tempo: anim.suggestedTempo, officialName: anim.name)
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Text(anim.name)
+                                            .lineLimit(1)
+                                        Text(effect.rawValue)
+                                            .foregroundStyle(Color.cyan.opacity(0.85))
+                                    }
+                                    .font(.system(size: 10.5 * AppTheme.fontScale))
+                                    .padding(.horizontal, 7).padding(.vertical, 3)
+                                    .background(Capsule().fill(Color.cyan.opacity(0.14)))
+                                    .contentShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+                                .help("套用为 \(effect.rawValue)，节奏 \(Int(anim.suggestedTempo))ms")
+                            } else {
+                                Text(anim.name + "（\(anim.capabilityText)）")
+                                    .font(.system(size: 10.5 * AppTheme.fontScale))
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                    .padding(.horizontal, 7).padding(.vertical, 3)
+                                    .background(Capsule().fill(Color.white.opacity(0.05)))
+                            }
+                        }
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
             }
             if d.isKeyboardLayout {
                 let shown = d.leds.prefix(36)

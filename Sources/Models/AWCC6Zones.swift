@@ -75,6 +75,25 @@ struct AWCC6Anim: Codable, Hashable, Identifiable {
         if angle == true { parts.append("角度") }
         return parts.isEmpty ? "固定" : parts.joined(separator: "·")
     }
+
+    /// 官方动画名 → 本机灯光效果；名字对不上就返回 nil（界面不给「套用」按钮）
+    var localEffect: LightEffect? {
+        let n = name.lowercased()
+        if n.contains("scanner") { return .scanner }
+        if n.contains("rainbow") || n.contains("wave") { return .wave }
+        if n.contains("spectrum") { return .spectrum }
+        if n.contains("breathing") || n.contains("breath") { return .breathing }
+        if n.contains("morph") || n.contains("shift") { return .morph }
+        if n.contains("pulse") { return .pulse }
+        if n.contains("color") || n.contains("static") { return .color }
+        return nil
+    }
+
+    /// 套用时的节奏（毫秒）：官方给了 durations 就取首值，否则按住 2000ms
+    var suggestedTempo: Double {
+        if let d = durations?.first, d > 0 { return Double(d) }
+        return 2000
+    }
 }
 
 /// 官方宏键

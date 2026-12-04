@@ -119,8 +119,10 @@ final class AWCCGenerationLibrary: ObservableObject {
     let file: AWCCGenerationFile?
     let source: String
     let items: [ModelLibraryItem]
-    /// 官方 6.x 元数据检索索引：机型 id → 型号 / 灯珠名 / 灯组名 / 动画名 / 宏键名
+    /// 官方 6.x 元数据检索索引：机型 id → 型号 / 灯珠名 / 灯组名 / 动画名 / 宏键名（已小写拼接）
     private let officialIndex: [String: String]
+    /// 同一份索引的可显示原名，用于「官方：NumPad」这类命中提示
+    private let officialParts: [String: [String]]
 
     /// 列表分组顺序（先笔记本后台式，从老到新）
     static let lineOrder: [String] = [
@@ -134,13 +136,17 @@ final class AWCCGenerationLibrary: ObservableObject {
         source = loaded?.source ?? ""
         let built = Self.buildItems(from: loaded?.models ?? [])
         items = built
-        officialIndex = Self.buildOfficialIndex(items: built)
+        let index = Self.buildOfficialIndex(items: built)
+        officialIndex = index.hay
+        officialParts = index.parts
     }
 
     /// 把每台机型对应的 AWCC 6.x 官方灯珠名/灯组/动画/宏键拼成一段可检索文本
-    private static func buildOfficialIndex(items: [ModelLibraryItem]) -> [String: String] {
+    private static func buildOfficialIndex(items: [ModelLibraryItem])
+        -> (hay: [String: String], parts: [String: [String]]) {
         let zones = AWCC6Zones.shared
-        var out: [String: String] = [:]
+        var hay: [String: String] = [:]
+        var parts: [String: [String]] = [:]
         for item in items {
             let vp = item.controllers.first.flatMap { c -> (UInt32, UInt32)? in
                 guard let v = UInt32(c.vid, radix: 16), let p = UInt32(c.pid, radix: 16) else { return nil }
@@ -148,17 +154,30 @@ final class AWCCGenerationLibrary: ObservableObject {
             }
             guard let d = zones.device(forChassis: item.chassisCode, variants: item.chassisCodes,
                                        vid: vp?.0, pid: vp?.1) else { continue }
-            var parts: [String] = [d.name, d.model, d.deviceTypeText]
-            parts.append(contentsOf: d.leds.map(\.name))
-            parts.append(contentsOf: d.groups.map(\.name))
-            parts.append(contentsOf: d.animations.map(\.name))
-            out[item.id] = parts.joined(separator: " ").lowercased()
+            // 命中提示只报灯珠/灯组/动画/宏键，不复述机型名本身
+            let named = d.leds.map(\.name) + d.groups.map(\.name) + d.animations.map(\.name) + d.keys.map(\.name)
+            parts[item.id] = named
+            hay[item.id] = ([d.name, d.model, d.deviceTypeText] + named).joined(separator: " ").lowercased()
         }
-        return out
+        return (hay, parts)
     }
 
     /// 该机型是否有 AWCC 6.x 官方灯表
     func hasOfficial(item: ModelLibraryItem) -> Bool { officialIndex[item.id] != nil }
+
+    /// 搜索词命中的官方名称（灯珠 / 灯组 / 动画 / 宏键），最多 3 条，用于结果行提示
+    func officialHits(for item: ModelLibraryItem, keyword: String) -> [String] {
+        let kw = keyword.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !kw.isEmpty, let names = officialParts[item.id] else { return [] }
+        var hits: [String] = []
+        for name in names where name.lowercased().contains(kw) {
+            if !hits.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) {
+                hits.append(name)
+            }
+            if hits.count >= 3 { break }
+        }
+        return hits
+    }
 
     private static func loadFile() -> AWCCGenerationFile? {
         let bundle = Bundle.main

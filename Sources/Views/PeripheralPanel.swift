@@ -61,6 +61,10 @@ struct PeripheralPanel: View {
     @State private var consoleTarget: PeripheralDevice?
     @State private var consoleRemote: AW558RemoteTarget?
     @State private var remoteDevice: PeripheralDevice?
+    /// HID LampArray（Usage Page 0x59）探测结果：AWCC 6.x 不给外设灯区 JSON，只能走这条路拿官方灯珠名
+    @State private var lampDevices: [LampArrayDeviceInfo] = []
+    @State private var lampScanned = false
+    @State private var lampScanNote = ""
 
     var body: some View {
         VStack(spacing: 0) {
@@ -76,6 +80,7 @@ struct PeripheralPanel: View {
             if startPage == .debug { mode = .debug }
             monitor.refresh()
             applyProfiles()
+            if !lampScanned { lampScan() }
             if ProcessInfo.processInfo.environment["ALIENMAC_CAPTURE"] == "1" {
                 monitor.isCapturing = true
             }
@@ -130,6 +135,8 @@ struct PeripheralPanel: View {
                 remoteStrip
             }
 
+            lampStrip
+
             if let remote = consoleRemote, let device = remoteDevice {
                 AW558ConsoleView(device: device, remote: remote) {
                     consoleRemote = nil
@@ -143,6 +150,87 @@ struct PeripheralPanel: View {
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    // MARK: - LampArray 外设（HID Usage Page 0x59）
+
+    /// 一条横条：LampArray 设备数量 + 探测按钮 + 每台设备的官方灯珠数
+    private var lampStrip: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 6) {
+                Image(systemName: "lightbulb")
+                    .font(.system(size: 10.5 * AppTheme.fontScale, weight: .semibold))
+                    .foregroundColor(.cyan)
+                Text("LampArray 外设")
+                    .font(.system(size: 11 * AppTheme.fontScale, weight: .semibold))
+                Text(lampScanned
+                     ? (lampDevices.isEmpty ? "本机没有暴露 HID 0x59 的外设" : "\(lampDevices.count) 台 · 官方灯珠数来自属性报文")
+                     : "未探测")
+                    .font(.system(size: 10 * AppTheme.fontScale))
+                    .foregroundColor(.secondary)
+                Spacer(minLength: 0)
+                Button {
+                    lampScan()
+                } label: {
+                    Text(lampScanned ? "重新探测" : "探测")
+                        .font(.system(size: 10.5 * AppTheme.fontScale))
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 8).padding(.vertical, 3)
+                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.white.opacity(0.07)))
+            }
+            if !lampDevices.isEmpty {
+                ForEach(lampDevices) { dev in
+                    HStack(spacing: 8) {
+                        Text(dev.name)
+                            .font(.system(size: 10.5 * AppTheme.fontScale, weight: .medium))
+                            .lineLimit(1)
+                        Text(dev.kindText)
+                            .font(.system(size: 9.5 * AppTheme.fontScale))
+                            .foregroundColor(.secondary)
+                        Text(dev.key)
+                            .font(.system(size: 9.5 * AppTheme.fontScale, design: .monospaced))
+                            .foregroundColor(.secondary)
+                        Text(verbatim: dev.lampCount.map { "\($0) 灯珠" } ?? "灯珠数未读")
+                            .font(.system(size: 9.5 * AppTheme.fontScale, design: .monospaced))
+                            .foregroundColor(dev.lampCount == nil ? .orange : .cyan)
+                        if let us = dev.minUpdateIntervalUS, us > 0 {
+                            Text(verbatim: String(format: "≥%.1fms/帧", Double(us) / 1000))
+                                .font(.system(size: 9.5 * AppTheme.fontScale, design: .monospaced))
+                                .foregroundColor(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                }
+            }
+            if !lampScanNote.isEmpty {
+                Text(lampScanNote)
+                    .font(.system(size: 9.5 * AppTheme.fontScale))
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 8)
+        .background(Color.white.opacity(0.03))
+    }
+
+    private func lampScan() {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let found = LampArrayProbe.scan()
+            DispatchQueue.main.async {
+                lampDevices = found
+                lampScanned = true
+                let denied = found.filter { $0.lampCount == nil }.count
+                if found.isEmpty {
+                    lampScanNote = "本机没有 LampArray 设备（AW558 / 内置键盘走 AWCC 私有灯区，不走 0x59）。"
+                } else if denied > 0 {
+                    lampScanNote = "\(denied) 台读不到属性报文：没有「输入监控」权限，或该设备只给了灯珠元素。"
+                } else {
+                    lampScanNote = ""
+                }
+            }
+        }
     }
 
     // MARK: - 对端鼠标（局域网）

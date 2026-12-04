@@ -102,6 +102,7 @@
 		92F92CE3C92AA6F6D77D61C7 /* laptop_bg.png in Resources */ = {isa = PBXBuildFile; fileRef = 649853204853DC3523219FD5 /* laptop_bg.png */; };
 		93C2D8487E46477FFC3B583E /* PeripheralSharedDataTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0894817396F8162AEEE2E16D /* PeripheralSharedDataTests.swift */; };
 		9618C7C50438496C35D941DA /* app_logo_web.png in Resources */ = {isa = PBXBuildFile; fileRef = 8BE1E9A28BEA8634333F4AE6 /* app_logo_web.png */; };
+		982002E55602371F18C1C0F7 /* LampArrayProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF388C8F64D3A2302E386920 /* LampArrayProbe.swift */; };
 		98361DDB45A0F5A4100AAFB2 /* PeripheralOverridesStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32BB7BCC133240D747415CA3 /* PeripheralOverridesStore.swift */; };
 		9B9759023013E0039402BD4C /* AWCCExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0D5E2F1C00308A85D942D3A /* AWCCExtension.swift */; };
 		9EB26D11E8381B511264D856 /* lid_logo.png in Resources */ = {isa = PBXBuildFile; fileRef = 95ACAB5C9EEAA119336F7C5E /* lid_logo.png */; };
@@ -289,6 +290,7 @@
 		C99A6B6A5ED974512D57B702 /* ModelCatalog.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ModelCatalog.json; sourceTree = "<group>"; };
 		CCDC2321CD59C888DFB8467B /* LocalDNSResponder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalDNSResponder.swift; sourceTree = "<group>"; };
 		CE597E9C1DF390A550555CF9 /* DiskTempReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiskTempReader.swift; sourceTree = "<group>"; };
+		CF388C8F64D3A2302E386920 /* LampArrayProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LampArrayProbe.swift; sourceTree = "<group>"; };
 		D0D5E2F1C00308A85D942D3A /* AWCCExtension.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AWCCExtension.swift; sourceTree = "<group>"; };
 		D4D560FA6DFFD49BB92B9C8B /* KVMService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KVMService.swift; sourceTree = "<group>"; };
 		D6C7DF2EB2A45E7CA4842885 /* MouseCyclePlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MouseCyclePlan.swift; sourceTree = "<group>"; };
@@ -360,6 +362,7 @@
 				578F712336C1911CC935C790 /* HotKeyCenter.swift */,
 				4C002B1FE5827B47D7A2D2CC /* KeychainStore.swift */,
 				D4D560FA6DFFD49BB92B9C8B /* KVMService.swift */,
+				CF388C8F64D3A2302E386920 /* LampArrayProbe.swift */,
 				16A600CB28225A864B8E203C /* LanBeacon.swift */,
 				E53795F3034757DA690B0633 /* LanPeerService.swift */,
 				7AE1E1916665C8152160205D /* LaunchAtLogin.swift */,
@@ -729,6 +732,7 @@
 				2EAB1E673D598EE39CEA0CAA /* HotKeyCenter.swift in Sources */,
 				3BBF9C0B6A70C194460F0D90 /* KVMService.swift in Sources */,
 				D749A14AB500DB0FCFFD5556 /* KeychainStore.swift in Sources */,
+				982002E55602371F18C1C0F7 /* LampArrayProbe.swift in Sources */,
 				BAE1F7BEB3F1584233A47582 /* LanBeacon.swift in Sources */,
 				0FEDFF6FE870D15B9E65467C /* LanPanel.swift in Sources */,
 				73AEA750FFC30A71DA307E8D /* LanPeerService.swift in Sources */,

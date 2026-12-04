@@ -770,6 +770,15 @@ final class LightingViewModel: ObservableObject {
         selectedZones = [.macroKeys, .keyboardLeft, .keyboardMidLeft, .keyboardMidRight, .keyboardRight]
     }
 
+    /// 从 AWCC 6.x 官方动画名一键套用：空选区按全灯区处理，节奏取官方 durations 首值
+    func applyOfficialAnimation(_ effect: LightEffect, tempo ms: Double, officialName: String) {
+        if selectedZones.isEmpty { selectedZones = Set(LightZone.allIndividual) }
+        currentEffect = effect
+        tempo = min(max(ms, 100), 20000)
+        liveApply()
+        controller.log("已套用官方动画「\(officialName)」→ \(effect.rawValue) / \(Int(tempo))ms")
+    }
+
     // MARK: - 编辑历史（对齐 AWCC 的“预览 → 应用 → 取消”）
 
     /// 一次可回滚的编辑状态

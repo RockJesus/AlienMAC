@@ -452,12 +452,28 @@ struct ModelCatalogPanel: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 4) {
                         ForEach(d.animations) { a in
-                            Text(a.name)
-                                .font(.system(size: 8.5 * AppTheme.fontScale))
-                                .padding(.horizontal, 5).padding(.vertical, 1.5)
-                                .background(Capsule().fill(Color.purple.opacity(0.14)))
-                                .foregroundColor(.purple)
-                                .help("ID \(a.animID.map(String.init) ?? "-") · \(a.capabilityText)")
+                            if let effect = a.localEffect {
+                                Button {
+                                    LightingViewModel.shared.applyOfficialAnimation(
+                                        effect, tempo: a.suggestedTempo, officialName: a.name)
+                                } label: {
+                                    Text(a.name + " ▸" + effect.rawValue)
+                                        .font(.system(size: 8.5 * AppTheme.fontScale))
+                                        .padding(.horizontal, 5).padding(.vertical, 1.5)
+                                        .background(Capsule().fill(Color.green.opacity(0.16)))
+                                        .foregroundColor(.green)
+                                        .contentShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+                                .help("ID \(a.animID.map(String.init) ?? "-") · 点一下套用到本机 · \(a.capabilityText)")
+                            } else {
+                                Text(a.name)
+                                    .font(.system(size: 8.5 * AppTheme.fontScale))
+                                    .padding(.horizontal, 5).padding(.vertical, 1.5)
+                                    .background(Capsule().fill(Color.purple.opacity(0.14)))
+                                    .foregroundColor(.purple)
+                                    .help("ID \(a.animID.map(String.init) ?? "-") · \(a.capabilityText)")
+                            }
                         }
                     }
                 }
