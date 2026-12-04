@@ -1192,7 +1192,9 @@ struct ContentView: View {
             }
 
             if viewModel.selectedZones.contains(.touchpad) {
-                touchpadDetail
+                Text("触摸板整面背光与边光的开关、强度在「触摸板」tab 里调。")
+                    .font(.system(size: 11.5 * AppTheme.fontScale))
+                    .foregroundColor(.secondary)
             }
 
             Divider().opacity(0.4)
