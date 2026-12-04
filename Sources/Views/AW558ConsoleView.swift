@@ -1052,26 +1052,6 @@ struct AW558ConsoleView: View {
 
     // MARK: - 组件
 
-    private func sectionCard<Content: View>(title: String, subtitle: String,
-                                            @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.system(size: 13 * AppTheme.fontScale, weight: .semibold))
-                Text(subtitle)
-                    .font(.system(size: 10.5 * AppTheme.fontScale))
-                    .foregroundColor(Color.secondary.opacity(0.7))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            content()
-        }
-        .padding(11)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
-            .stroke(Color.white.opacity(0.06), lineWidth: 1))
-    }
-
     private func effectTile(_ effect: AW558Profile.Effect) -> some View {
         let selected = settings.effectRaw == effect.rawValue
         return Button {
@@ -1240,27 +1220,7 @@ struct AW558ConsoleView: View {
         }
     }
 
-    private func primaryButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label(title, systemImage: icon)
-                .font(.system(size: 11.5 * AppTheme.fontScale, weight: .medium))
-                .padding(.horizontal, 12).padding(.vertical, 6)
-                .background(Color.cyan.opacity(0.18), in: Capsule())
-                .foregroundColor(.cyan)
-        }
-        .buttonStyle(.plain)
-    }
 
-    private func plainButton(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.system(size: 11 * AppTheme.fontScale))
-                .padding(.horizontal, 10).padding(.vertical, 5)
-                .background(Color.white.opacity(0.07), in: Capsule())
-                .foregroundColor(.secondary)
-        }
-        .buttonStyle(.plain)
-    }
 
     private var interfaceCount: Int {
         PeripheralMonitor.shared.devices.filter { $0.vidPid == device.vidPid }.count

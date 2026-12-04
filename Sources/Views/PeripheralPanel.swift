@@ -359,11 +359,8 @@ struct PeripheralPanel: View {
             }
             .padding(.top, 12)
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.045)))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.white.opacity(0.07), lineWidth: 1))
-        .padding(.horizontal, 18)
+        .panelCard(padding: 12)
+        .padding(.horizontal, PanelMetrics.pagePadding)
     }
 
     private func stepRow(_ n: String, _ text: String) -> some View {

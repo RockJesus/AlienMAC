@@ -19,16 +19,9 @@ struct MobileAccessView: View {
     @State private var copied = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 10) {
-                Image(systemName: "iphone.radiowaves.left.and.right")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(LinearGradient(colors: [Color(red: 0.2, green: 0.9, blue: 1),
-                                                             Color(red: 0.8, green: 0.3, blue: 1)],
-                                                    startPoint: .topLeading, endPoint: .bottomTrailing))
-                PanelPageHeader(title: "手机访问", subtitle: "同一 Wi-Fi 下扫码即开，不用装 App、不用输 IP") {
-                    statusPill
-                }
+        VStack(alignment: .leading, spacing: PanelMetrics.cardSpacing) {
+            PanelPageHeader(title: "手机访问", subtitle: "同一 Wi-Fi 下扫码即开，不用装 App、不用输 IP") {
+                statusPill
             }
 
             HStack(alignment: .top, spacing: 14) {

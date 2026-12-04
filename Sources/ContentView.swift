@@ -244,6 +244,10 @@ struct ContentView: View {
             if ProcessInfo.processInfo.environment["ALIENMAC_SHEET"] == "peripherals" {
                 showPeripherals = true
             }
+            // 截图/自检用：启动即选中全部灯区，便于核对选中态配色
+            if ProcessInfo.processInfo.environment["ALIENMAC_SELECT_ALL"] == "1" {
+                viewModel.selectedZones = Set(LightZone.allIndividual)
+            }
         }
         .onAppear {
             power.applyHandler = { state, anim in
@@ -805,14 +809,20 @@ struct ContentView: View {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
                     moduleTabs
-                        .padding(.horizontal, 14)
-                        .padding(.top, 14)
-                        .padding(.bottom, 4)
+                        .padding(.horizontal, PanelMetrics.pagePadding)
+                        .padding(.top, 12)
+                        .padding(.bottom, 2)
                     switch module {
                     case .fx:
-                        panelContent.padding(18)
+                        panelContent
+                            .padding(.horizontal, PanelMetrics.pagePadding)
+                            .padding(.top, 4)
+                            .padding(.bottom, PanelMetrics.bottomInset)
                     case .touchpad:
-                        touchpadPane.padding(18)
+                        touchpadPane
+                            .padding(.horizontal, PanelMetrics.pagePadding)
+                            .padding(.top, 4)
+                            .padding(.bottom, PanelMetrics.bottomInset)
                     case .keys:
                         keyMapSheet
                     case .presets:
@@ -885,35 +895,23 @@ struct ContentView: View {
         }
     }
 
-    /// 顶部四模块切换（AWCC 外壳）
+    /// 顶部四模块切换：与顶栏/底栏同一套胶囊，不再自造圆角块
     private var moduleTabs: some View {
-        HStack(spacing: 5) {
-            ForEach(AlienModule.allCases) { item in
-                Button {
-                    withAnimation(.easeOut(duration: 0.15)) { module = item }
-                } label: {
-                    Text(item.shortTitle)
-                        .font(.system(size: 10.5 * AppTheme.fontScale, weight: module == item ? .semibold : .regular))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .frame(maxWidth: .infinity)
-                    .foregroundColor(module == item ? .primary : Color.secondary.opacity(0.75))
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 5)
-                    .frame(maxWidth: .infinity)
-                    .background(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(module == item ? Color.white.opacity(0.14) : Color.white.opacity(0.045))
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .stroke(module == item ? Color(red: 0, green: 0.82, blue: 1).opacity(0.6) : .clear,
-                                    lineWidth: 1)
-                    )
+        HStack(spacing: 8) {
+            GlassPillGroup {
+                ForEach(AlienModule.allCases) { item in
+                    GlassPill(title: item.shortTitle,
+                              icon: item.icon,
+                              kind: module == item ? .accent : .normal,
+                              hint: "\(item.shortTitle) · \(item.subtitle)") {
+                        withAnimation(.easeOut(duration: 0.15)) { module = item }
+                    }
                 }
-                .buttonStyle(.plain)
-                .help(item.subtitle)
             }
+            Spacer(minLength: 0)
+            Text(module.subtitle)
+                .font(.system(size: 10.5 * AppTheme.fontScale))
+                .foregroundColor(Color.secondary.opacity(0.55))
         }
     }
 
@@ -2271,10 +2269,10 @@ struct ContentView: View {
             PanelPageHeader(title: "设置", subtitle: "机型与协议 · 快捷键 · 启动行为") {
                 PanelPillButton(title: "关闭", icon: "xmark") { page = .light; showSettings = false }
             }
-            .padding(.horizontal, 18).padding(.top, 16).padding(.bottom, 10)
+            .padding(.horizontal, PanelMetrics.pagePadding).padding(.top, 16).padding(.bottom, PanelMetrics.headerGap)
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: PanelMetrics.cardSpacing) {
                     settingSection(title: "机型与协议", icon: "laptopcomputer") {
                         if let info = viewModel.controller.deviceInfo {
                             InfoRow(label: "机型", value: viewModel.controller.model.name
@@ -2653,8 +2651,6 @@ struct ContentView: View {
                         Text("开启后：只要 AlienMAC 在最前，屏内壁纸视频就无限循环、按 30fps 出帧，不会因为静置而中断或定格；切到别的应用（失焦）立刻暂停视频与灯效动画、停止出帧，CPU 归零，点回来瞬间恢复。关闭则失焦后仍继续播放（费电）。")
                             .font(.system(size: 12.5 * AppTheme.fontScale)).foregroundColor(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
-                            .font(.system(size: 12.5 * AppTheme.fontScale)).foregroundColor(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
                     }
 
                     settingSection(title: "关于", icon: "info.circle") {
@@ -2668,9 +2664,9 @@ struct ContentView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .padding(.horizontal, 22)
-                .padding(.top, 22)
-                .padding(.bottom, 34)
+                .padding(.horizontal, PanelMetrics.pagePadding)
+                .padding(.top, 2)
+                .padding(.bottom, PanelMetrics.bottomInset + 8)
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -2678,17 +2674,7 @@ struct ContentView: View {
     }
 
     private func settingSection<Content: View>(title: String, icon: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
-                Image(systemName: icon)
-                    .font(.system(size: 10.5 * AppTheme.fontScale, weight: .semibold))
-                    .foregroundColor(.secondary)
-                Text(title).font(.system(size: 13 * AppTheme.fontScale, weight: .semibold))
-            }
-            content()
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .panelCard(padding: 12)
+        sectionCard(title: title, icon: icon, content: content)
     }
 
     private func shortcutRow(_ keys: String, _ description: String) -> some View {
@@ -2903,6 +2889,13 @@ struct ZonePill: View {
                 lineWidth: 1
             )
         )
+        .overlay(
+            // 选中态加一圈内发光，深色背景下轮廓更清楚
+            Capsule()
+                .inset(by: 1.5)
+                .stroke(color.opacity(selected ? 0.42 : 0), lineWidth: 1.2)
+        )
+        .shadow(color: selected ? color.opacity(0.4) : .clear, radius: 6)
         .contentShape(Capsule())
         .help(zone.awccZone.map { "AWCC 区域 \($0) · \(zone.displayName)" } ?? zone.displayName)
     }
@@ -2941,9 +2934,7 @@ struct CustomPresetCard: View {
             }
             .font(.system(size: 12 * AppTheme.fontScale)).foregroundColor(.secondary)
         }
-        .padding(12)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.05)))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 1))
+        .panelCard(padding: 12)
         .contentShape(Rectangle())
     }
 }
@@ -2964,9 +2955,7 @@ struct PresetCard: View {
                 Text(preset.rawValue).font(.system(size: 14 * AppTheme.fontScale, weight: .medium))
                 Text(preset.effect.rawValue).font(.system(size: 12 * AppTheme.fontScale)).foregroundColor(.secondary)
             }
-            .padding(12)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.05)))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 1))
+            .panelCard(padding: 12)
         }
         .buttonStyle(.plain)
     }

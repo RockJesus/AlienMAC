@@ -36,6 +36,20 @@ extension PanelPageHeader where Trailing == EmptyView {
     }
 }
 
+/// 全局面板栅格：所有侧边栏页共用同一套边距与间距，避免每页各写一套
+enum PanelMetrics {
+    /// 页面左右/上下内边距
+    static let pagePadding: CGFloat = 18
+    /// 页头到内容的距离
+    static let headerGap: CGFloat = 10
+    /// 卡片之间的间距
+    static let cardSpacing: CGFloat = 14
+    /// 卡片内部元素间距
+    static let innerSpacing: CGFloat = 10
+    /// 滚动内容底部留白（交给底栏呼吸，不被切掉）
+    static let bottomInset: CGFloat = 12
+}
+
 /// 胶囊小按钮：主操作青色底、次操作白底（与外设页「全套应用」「关灯」一致）
 struct PanelPillButton: View {
     enum Kind { case primary, plain }
@@ -51,7 +65,7 @@ struct PanelPillButton: View {
                     Image(systemName: icon).font(.system(size: 10 * AppTheme.fontScale))
                 }
                 if !title.isEmpty {
-                    Text(title).font(.system(size: 10.5 * AppTheme.fontScale, weight: kind == .primary ? .medium : .regular))
+                    Text(title).font(.system(size: 11 * AppTheme.fontScale, weight: kind == .primary ? .medium : .regular))
                 }
             }
             .padding(.horizontal, 9).padding(.vertical, 4)
@@ -103,6 +117,8 @@ struct GlassPill: View {
     let title: String
     var icon: String? = nil
     var kind: Kind = .normal
+    /// 悬停提示，留空时用 title
+    var hint: String = ""
     var action: (() -> Void)? = nil
 
     var body: some View {
@@ -121,9 +137,9 @@ struct GlassPill: View {
         if let action {
             Button(action: action) { content }
                 .buttonStyle(.plain)
-                .help(title)
+                .help(hint.isEmpty ? title : hint)
         } else {
-            content.help(title)
+            content.help(hint.isEmpty ? title : hint)
         }
     }
 
@@ -156,11 +172,49 @@ struct GlassPillGroup<Content: View>: View {
     }
 }
 
+/// 带标题的分组卡片（具名参数写法，外设页沿用）；可带一个前置图标（设置页各段）
+@ViewBuilder
+func sectionCard<Content: View>(title: String, subtitle: String = "",
+                                icon: String? = nil,
+                                @ViewBuilder content: () -> Content) -> some View {
+    VStack(alignment: .leading, spacing: PanelMetrics.innerSpacing) {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+                if let icon {
+                    Image(systemName: icon)
+                        .font(.system(size: 10.5 * AppTheme.fontScale, weight: .semibold))
+                        .foregroundColor(.secondary)
+                }
+                Text(title)
+                    .font(.system(size: 13 * AppTheme.fontScale, weight: .semibold))
+            }
+            if !subtitle.isEmpty {
+                Text(subtitle)
+                    .font(.system(size: 10.5 * AppTheme.fontScale))
+                    .foregroundColor(Color.secondary.opacity(0.7))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        content()
+    }
+    .panelCard()
+}
+
+/// 主操作胶囊（青色），外设页「全套应用」等沿用
+func primaryButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+    PanelPillButton(title: title, icon: icon, kind: .primary, action: action)
+}
+
+/// 次操作胶囊（白底），外设页「关灯」等沿用
+func plainButton(_ title: String, action: @escaping () -> Void) -> some View {
+    PanelPillButton(title: title, kind: .plain, action: action)
+}
+
 /// 带标题的分组卡片：外设页每块都是这个形状
 @ViewBuilder
 func sectionCard<Content: View>(_ title: String, _ subtitle: String = "",
                                 @ViewBuilder content: () -> Content) -> some View {
-    VStack(alignment: .leading, spacing: 10) {
+    VStack(alignment: .leading, spacing: PanelMetrics.innerSpacing) {
         VStack(alignment: .leading, spacing: 2) {
             Text(title)
                 .font(.system(size: 13 * AppTheme.fontScale, weight: .semibold))

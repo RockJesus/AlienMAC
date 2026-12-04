@@ -96,7 +96,7 @@ struct AWCCModelLibraryView: View {
                 protocolNote
             }
         }
-        .padding(20)
+        .padding(PanelMetrics.pagePadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
@@ -720,7 +720,7 @@ struct FXProtocolReferenceView: View {
                 }
             }
         }
-        .padding(20)
+        .padding(PanelMetrics.pagePadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .overlay {
             if let run = mockRun {
