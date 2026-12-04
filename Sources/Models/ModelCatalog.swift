@@ -353,14 +353,41 @@ final class ModelCatalog: ObservableObject {
         return models.filter { m in m.controllers.contains { Self.normalizeHex($0.vid) == v } }
     }
 
+    /// 官方 6.x 灯珠名 / 灯组名 / 动画名 → 条目 id 的可检索文本（首次使用时构建一次）
+    private var officialHayCache: [String: String]?
+
+    private func officialHayMap() -> [String: String] {
+        if let c = officialHayCache { return c }
+        var out: [String: String] = [:]
+        for m in models {
+            let vp = m.controllers.first.flatMap { c -> (UInt32, UInt32)? in
+                guard let v = UInt32(c.vid, radix: 16), let p = UInt32(c.pid, radix: 16) else { return nil }
+                return (v, p)
+            }
+            guard let d = AWCC6Zones.shared.device(forChassis: m.chassisCode,
+                                                  variants: m.chassisVariants,
+                                                  vid: vp?.0, pid: vp?.1) else { continue }
+            var parts: [String] = [d.name, d.model]
+            parts.append(contentsOf: d.leds.map(\.name))
+            parts.append(contentsOf: d.groups.map(\.name))
+            parts.append(contentsOf: d.animations.map(\.name))
+            out[m.id] = parts.joined(separator: " ").lowercased()
+        }
+        officialHayCache = out
+        return out
+    }
+
     func search(_ keyword: String) -> [ModelEntry] {
         let k = keyword.trimmingCharacters(in: .whitespaces)
         guard !k.isEmpty else { return models }
         let lower = k.lowercased()
+        let official = officialHayMap()
         return models.filter { m in
-            m.name.lowercased().contains(lower)
+            if m.name.lowercased().contains(lower)
                 || m.controllersText.lowercased().contains(lower)
-                || m.protocolText.lowercased().contains(lower)
+                || m.protocolText.lowercased().contains(lower) { return true }
+            // 官方 6.x 口径：灯珠名 / 灯组名 / 动画名 也能定位到条目
+            return official[m.id]?.contains(lower) ?? false
         }
     }
 

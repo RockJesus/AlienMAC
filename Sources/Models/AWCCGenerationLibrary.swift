@@ -119,6 +119,8 @@ final class AWCCGenerationLibrary: ObservableObject {
     let file: AWCCGenerationFile?
     let source: String
     let items: [ModelLibraryItem]
+    /// 官方 6.x 元数据检索索引：机型 id → 型号 / 灯珠名 / 灯组名 / 动画名 / 宏键名
+    private let officialIndex: [String: String]
 
     /// 列表分组顺序（先笔记本后台式，从老到新）
     static let lineOrder: [String] = [
@@ -130,8 +132,33 @@ final class AWCCGenerationLibrary: ObservableObject {
         let loaded = Self.loadFile()
         file = loaded
         source = loaded?.source ?? ""
-        items = Self.buildItems(from: loaded?.models ?? [])
+        let built = Self.buildItems(from: loaded?.models ?? [])
+        items = built
+        officialIndex = Self.buildOfficialIndex(items: built)
     }
+
+    /// 把每台机型对应的 AWCC 6.x 官方灯珠名/灯组/动画/宏键拼成一段可检索文本
+    private static func buildOfficialIndex(items: [ModelLibraryItem]) -> [String: String] {
+        let zones = AWCC6Zones.shared
+        var out: [String: String] = [:]
+        for item in items {
+            let vp = item.controllers.first.flatMap { c -> (UInt32, UInt32)? in
+                guard let v = UInt32(c.vid, radix: 16), let p = UInt32(c.pid, radix: 16) else { return nil }
+                return (v, p)
+            }
+            guard let d = zones.device(forChassis: item.chassisCode, variants: item.chassisCodes,
+                                       vid: vp?.0, pid: vp?.1) else { continue }
+            var parts: [String] = [d.name, d.model, d.deviceTypeText]
+            parts.append(contentsOf: d.leds.map(\.name))
+            parts.append(contentsOf: d.groups.map(\.name))
+            parts.append(contentsOf: d.animations.map(\.name))
+            out[item.id] = parts.joined(separator: " ").lowercased()
+        }
+        return out
+    }
+
+    /// 该机型是否有 AWCC 6.x 官方灯表
+    func hasOfficial(item: ModelLibraryItem) -> Bool { officialIndex[item.id] != nil }
 
     private static func loadFile() -> AWCCGenerationFile? {
         let bundle = Bundle.main
@@ -174,7 +201,9 @@ final class AWCCGenerationLibrary: ObservableObject {
                        + item.chassisCodes
                        + item.controllers.map { "\($0.vid):\($0.pid)" }
                        + singles).joined(separator: " ").lowercased()
-            return hay.contains(kw)
+            if hay.contains(kw) { return true }
+            // 官方 6.x 口径：灯珠名 / 灯组名 / 动画名 / 宏键名 也能搜到机型
+            return officialIndex[item.id]?.contains(kw) ?? false
         }
     }
 

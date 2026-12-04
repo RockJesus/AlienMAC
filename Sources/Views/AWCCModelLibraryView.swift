@@ -132,7 +132,7 @@ struct AWCCModelLibraryView: View {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 11 * AppTheme.fontScale))
                     .foregroundStyle(.secondary)
-                TextField("搜机型 / 资源 id / 整机码 / VID:PID", text: $keyword)
+                TextField("搜机型 / 资源 id / 整机码 / VID:PID / 灯珠名", text: $keyword)
                     .textFieldStyle(.plain)
                     .font(.system(size: 12 * AppTheme.fontScale))
                     .contentShape(Rectangle())
@@ -415,7 +415,7 @@ struct AWCCModelLibraryView: View {
                 }
 
                 if let d = officialDevice(for: item) {
-                    officialZoneTable(d)
+                    officialZoneTable(d, communityZoneCount: item.zoneCount)
                 }
             }
             .padding(.trailing, 4)
@@ -434,7 +434,7 @@ struct AWCCModelLibraryView: View {
     }
 
     /// 官方 6.x 灯区名：Dell 元数据原文，灯珠 Description / Groups / 动画能力都照抄
-    private func officialZoneTable(_ d: AWCC6Device) -> some View {
+    private func officialZoneTable(_ d: AWCC6Device, communityZoneCount: Int) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Text("官方 6.x 灯区名")
@@ -446,6 +446,11 @@ struct AWCCModelLibraryView: View {
                     .foregroundStyle(.secondary)
                 Spacer()
             }
+            Text(verbatim: "口径：社区实测 \(communityZoneCount) 区 / 官方 \(d.leds.count) 灯珠"
+                 + (communityZoneCount != d.leds.count ? "（社区按物理灯区计数，官方按单颗灯珠计数，两者不必相等）" : ""))
+                .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
+                .foregroundStyle(.tertiary)
+                .fixedSize(horizontal: false, vertical: true)
             if let caps = d.caps {
                 Text(caps.summary)
                     .font(.system(size: 11 * AppTheme.fontScale, design: .monospaced))

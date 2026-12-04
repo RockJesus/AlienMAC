@@ -143,7 +143,7 @@ struct ModelCatalogPanel: View {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 11 * AppTheme.fontScale))
                     .foregroundColor(.secondary)
-                TextField("搜机型 / VID:PID / 协议", text: $keyword)
+                TextField("搜机型 / VID:PID / 协议 / 灯珠名", text: $keyword)
                     .textFieldStyle(.plain)
                     .font(.system(size: 12 * AppTheme.fontScale))
                 Picker("", selection: $kindFilter) {
