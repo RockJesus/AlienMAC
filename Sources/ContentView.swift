@@ -90,7 +90,7 @@ struct ContentView: View {
     @State private var debugSection: Int = {
         if let raw = ProcessInfo.processInfo.environment["ALIENMAC_PAGE"], raw == "models" { return 0 }
         if let raw = ProcessInfo.processInfo.environment["ALIENMAC_DEBUG_SECTION"],
-           let n = Int(raw), (0...2).contains(n) { return n }
+           let n = Int(raw), (0...3).contains(n) { return n }
         return 1
     }()
     @State private var showPresets = false
@@ -882,12 +882,13 @@ struct ContentView: View {
                         HStack {
                             Picker("", selection: $debugSection) {
                                 Text("机型").tag(0)
-                                Text("外设调试").tag(1)
-                                Text("主机日志").tag(2)
+                                Text("外设库").tag(1)
+                                Text("外设调试").tag(2)
+                                Text("主机日志").tag(3)
                             }
                             .pickerStyle(.segmented)
                             .labelsHidden()
-                            .frame(width: 300)
+                            .frame(width: 390)
                             Spacer()
                         }
                         .padding(.horizontal, 18)
@@ -898,6 +899,8 @@ struct ContentView: View {
                         case 0:
                             AWCCModelLibraryView(inline: true)
                         case 1:
+                            PeripheralCatalogPanel(inline: true)
+                        case 2:
                             PeripheralPanel(startPage: .debug)
                         default:
                             debugSheet

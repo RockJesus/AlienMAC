@@ -8,6 +8,9 @@
 import SwiftUI
 
 struct PeripheralCatalogPanel: View {
+
+    /// 内嵌在别的页面里时不显示「关闭」
+    var inline: Bool = false
     @ObservedObject private var catalog = PeripheralCatalog.shared
     @ObservedObject private var extensionStore = AWCCExtensionStore.shared
     @Environment(\.dismiss) private var dismiss
@@ -62,8 +65,10 @@ struct PeripheralCatalogPanel: View {
                     .font(.system(size: 11 * AppTheme.fontScale))
                     .foregroundColor(.orange)
                     .help("读 AWCC 6.x 提取结果（alienmac.awcc6/1），只接结构，不填假数据")
-                Button("关闭") { NotificationCenter.default.post(name: .alienClosePanelPage, object: nil); dismiss() }
-                    .keyboardShortcut(.cancelAction)
+                if !inline {
+                    Button("关闭") { NotificationCenter.default.post(name: .alienClosePanelPage, object: nil); dismiss() }
+                        .keyboardShortcut(.cancelAction)
+                }
             }
             .padding(.horizontal, 18)
             .padding(.top, 16)
