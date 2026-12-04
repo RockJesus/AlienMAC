@@ -81,6 +81,8 @@ struct ContentView: View {
         if let raw = ProcessInfo.processInfo.environment["ALIENMAC_PAGE"] {
             // 机型已并入调试页，旧入口回落到调试页
             if raw == "models" { return .debug }
+            // 触摸板 / 按键已并入灯效页，旧入口落到灯效页
+            if raw == "touchpad" || raw == "keys" { return .light }
             if let p = SidebarPage(rawValue: raw) { return p }
         }
         return .light
@@ -99,6 +101,9 @@ struct ContentView: View {
     @State private var module: AlienModule = {
         if let raw = ProcessInfo.processInfo.environment["ALIENMAC_MODULE"],
            let m = AlienModule(rawValue: raw) { return m }
+        let pageRaw = ProcessInfo.processInfo.environment["ALIENMAC_PAGE"]
+        if pageRaw == "touchpad" { return .touchpad }
+        if pageRaw == "keys" { return .keys }
         return .fx
     }()
     @State private var showDebug = false
@@ -128,9 +133,22 @@ struct ContentView: View {
     @State private var exploded = ProcessInfo.processInfo.environment["ALIENMAC_EXPLODED"] == "1"
     @State private var lidBeforeExplode = true
 
+    /// 灯效页二级 tab 的镜头/选区副作用：触摸板飞特写、按键进键盘选键、其它回整机
+    private func applyLightingScope(_ item: AlienModule) {
+        switch item {
+        case .touchpad:
+            viewModel.selectTouchpadOnly()
+            LaptopSceneNSView.shared?.focusTouchpad()
+        case .keys:
+            LaptopSceneNSView.shared?.focusKeyboard()
+        case .fx, .presets:
+            LaptopSceneNSView.shared?.clearDetailFocus()
+        }
+    }
+
     /// 灯区描边只在编辑灯效的页面出现
     private func syncOutlines() {
-        let editing = SidebarPage.outlinePages.contains(page)
+        let editing = (page == .light && module != .presets) || SidebarPage.outlinePages.contains(page)
         if viewModel.outlinesEnabled != editing { viewModel.outlinesEnabled = editing }
     }
 
@@ -144,9 +162,10 @@ struct ContentView: View {
                                 onScreenHover: { screenHoverPoint = $0 },
                                 onModelCenterRatio: { modelCenterRatio = $0 },
                                 onMouseTap: { page = .peripherals },
-                                keyPick: showKeyMap)
+                                keyPick: page == .light && module == .keys)
                     .onAppear { syncOutlines() }
                     .onChange(of: page) { _ in syncOutlines() }
+                    .onChange(of: module) { _ in syncOutlines() }
                     .frame(width: max(320, geo.size.width - AppTheme.sceneInset),
                            height: max(240, geo.size.height - 150))
                     .overlay(alignment: .topLeading) { screenHoverCapsule(in: geo.size) }
@@ -774,7 +793,7 @@ struct ContentView: View {
     /// 竖排一级入口：原顶栏那一排按钮，挪到面板左缘
     private var sidebarRail: some View {
         VStack(spacing: 4) {
-            ForEach(SidebarPage.allCases.filter { $0 != .presets && $0 != .models }) { item in
+            ForEach(SidebarPage.allCases.filter { $0 != .presets && $0 != .models && $0 != .touchpad && $0 != .keys }) { item in
                 Button {
                     handleSidebarTap(item)
                 } label: {
@@ -811,14 +830,14 @@ struct ContentView: View {
     /// 右侧内容：灯效页保留原模块 tab；其它一级入口把原弹窗内容内联
     @ViewBuilder
     private var sidebarContent: some View {
-        if page == .light || page == .touchpad {
+        if page == .light {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
                     moduleTabs
                         .padding(.horizontal, 14)
                         .padding(.top, 14)
                         .padding(.bottom, 4)
-                    if page == .touchpad {
+                    if module == .touchpad {
                         Text("已选中触摸板灯区，调色直接作用在触控板上")
                             .font(.system(size: 11.5 * AppTheme.fontScale))
                             .foregroundColor(.secondary)
@@ -826,13 +845,17 @@ struct ContentView: View {
                             .padding(.top, 2)
                     }
                     switch module {
-                    case .fx:
+                    case .fx, .touchpad:
                         panelContent.padding(18)
+                    case .keys:
+                        keyMapSheet
                     case .presets:
                         presetsPane(inline: true)
                     }
                 }
             }
+            .task { applyLightingScope(module) }
+            .onChange(of: module) { item in applyLightingScope(item) }
         } else {
             Group {
                 switch page {
@@ -1657,8 +1680,6 @@ struct ContentView: View {
                 Text(viewModel.selectedKeys.isEmpty ? "未选按键" : "已选 \(viewModel.selectedKeys.count) 个按键")
                     .font(.system(size: 13 * AppTheme.fontScale))
                     .foregroundColor(.secondary)
-                Button("关闭") { page = .light; showKeyMap = false }
-                    .keyboardShortcut(.cancelAction)
             }
 
             Text("点按键选中，再用左侧主颜色上色（选中即写为当前色）。17 R4 硬件只有 4 区背光，下发时取该区出现最多的颜色。下半部分是这个键盘的宏键槽位（原 TactX）：定义 Δ1–Δ5 与顶部宏键做什么，改完即时保存。")
@@ -1732,7 +1753,6 @@ struct ContentView: View {
 
                 Button("全不选") { viewModel.selectedKeys.removeAll() }
                     .disabled(viewModel.selectedKeys.isEmpty)
-                Button("关闭") { viewModel.selectedKeys.removeAll(); page = .light; showKeyMap = false }
             }
         }
         .padding(20)
