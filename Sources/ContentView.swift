@@ -837,16 +837,11 @@ struct ContentView: View {
                         .padding(.horizontal, 14)
                         .padding(.top, 14)
                         .padding(.bottom, 4)
-                    if module == .touchpad {
-                        Text("已选中触摸板灯区，调色直接作用在触控板上")
-                            .font(.system(size: 11.5 * AppTheme.fontScale))
-                            .foregroundColor(.secondary)
-                            .padding(.horizontal, 18)
-                            .padding(.top, 2)
-                    }
                     switch module {
-                    case .fx, .touchpad:
+                    case .fx:
                         panelContent.padding(18)
+                    case .touchpad:
+                        touchpadPane.padding(18)
                     case .keys:
                         keyMapSheet
                     case .presets:
@@ -854,7 +849,10 @@ struct ContentView: View {
                     }
                 }
             }
-            .task { applyLightingScope(module) }
+            .task {
+                try? await Task.sleep(nanoseconds: 350_000_000)
+                applyLightingScope(module)
+            }
             .onChange(of: module) { item in applyLightingScope(item) }
         } else {
             Group {
@@ -1431,6 +1429,26 @@ struct ContentView: View {
         }
         .buttonStyle(.plain)
         .help(url)
+    }
+
+    // MARK: - 触摸板页（只放细调，颜色与效果走 AlienFX）
+
+    private var touchpadPane: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Text("触摸板")
+                    .font(.system(size: 15.5 * AppTheme.fontScale, weight: .semibold))
+                Spacer()
+                Text("区域 7 · 触摸板")
+                    .font(.system(size: 12.5 * AppTheme.fontScale))
+                    .foregroundColor(.secondary)
+            }
+            touchpadDetail
+            Text("触摸板的颜色与效果跟「灯区颜色」走，在 AlienFX tab 里调；这里只管整面背光与边光各自的开关与强度。")
+                .font(.system(size: 11.5 * AppTheme.fontScale))
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     // MARK: - 触摸板细调
