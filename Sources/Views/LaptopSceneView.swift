@@ -220,6 +220,13 @@ final class LaptopSceneNSView: SCNView {
     private var explodeLiftBoost: CGFloat = 1.0
     private var currentPose: ScenePose = .hero
 
+    /// 反向旋转开关（设置页「视角操作」里控制）。
+    /// 有人习惯「往右推、机身往左转」，翻一下符号就能把拖动和双指一起反向，
+    /// 不用在两处手势代码里各改一遍。每次读 UserDefaults，改完立刻生效。
+    private var orbitInvertSign: CGFloat {
+        UserDefaults.standard.bool(forKey: "AlienMAC.invertOrbit") ? -1 : 1
+    }
+
     // 动画
     private var animFrom: (theta: CGFloat, phi: CGFloat, targetY: CGFloat)?
     private var animTo: (theta: CGFloat, phi: CGFloat, targetY: CGFloat)?
@@ -2627,6 +2634,14 @@ final class LaptopSceneNSView: SCNView {
         updateCamera()
     }
 
+    /// ⌘0 视角复位：回到当前视角组（正面/俯视/后视）的标准机位，缩放也拉回默认距离。
+    /// 特写里或拆解里转晕了都能一键回来；拆解态留一点余量，免得零件顶到画面边缘。
+    func resetView() {
+        setPose(currentPose, animated: true)
+        zoomScale = isExploded ? 0.92 : 1.0
+        updateCamera()
+    }
+
     func setPose(_ pose: ScenePose, animated: Bool) {
         if animated { noteInteraction() }
         // 用户主动选整体视角（正面/俯视/后视）就退出局部特写
@@ -3931,8 +3946,8 @@ final class LaptopSceneNSView: SCNView {
         let dx = point.x - lastDrag.x
         let dy = point.y - lastDrag.y
         if abs(point.x - dragOrigin.x) > 2 || abs(point.y - dragOrigin.y) > 2 { didDrag = true }
-        theta -= dx * 0.0075
-        phi = min(1.35, max(-0.10, phi - dy * 0.0055))
+        theta -= dx * 0.0075 * orbitInvertSign
+        phi = min(1.35, max(-0.10, phi - dy * 0.0055 * orbitInvertSign))
         lastDrag = point
         noteInteraction()
         updateCamera()
@@ -4045,14 +4060,24 @@ final class LaptopSceneNSView: SCNView {
         // 缩放留给捏合（magnify）和鼠标滚轮，按住 ⌥ 时双指滑动仍旧缩放，给习惯老操作的留个口子。
         let precise = event.hasPreciseScrollingDeltas
         let wantsZoom = !precise || event.modifierFlags.contains(.option)
+        // 惯性阶段：手指已经离开触控板，系统还在续发一串越来越小的滚动量。
+        // 不折算的话一甩就直接转到头，得再手动往回拖，所以惯性只留一半。
+        let isMomentum = !event.momentumPhase.isEmpty
         if wantsZoom {
-            zoomScale = min(2.5, max(0.55, zoomScale + event.scrollingDeltaY * 0.012))
+            zoomScale = min(2.5, max(0.55, zoomScale + event.scrollingDeltaY * 0.012 * (isMomentum ? 0.5 : 1)))
         } else {
             // 把滚动的像素增量还原成「手指位移」：自然滚动时 scrollingDelta 与手指方向相反，
             // 按系统设置取反后，手感和鼠标拖动完全一致（向右扫=机身向右转，向上扫=视角抬高）。
-            let dir: CGFloat = event.isDirectionInvertedFromDevice ? -1 : 1
-            let fdx = event.scrollingDeltaX * dir
-            let fdy = event.scrollingDeltaY * dir
+            // 设置页开了「反向旋转」就再翻一次号。
+            let dir: CGFloat = (event.isDirectionInvertedFromDevice ? -1 : 1) * orbitInvertSign
+            var fdx = event.scrollingDeltaX * dir
+            var fdy = event.scrollingDeltaY * dir
+            if isMomentum {
+                fdx *= 0.5
+                fdy *= 0.5
+                // 尾巴已经小到肉眼看不出位移，直接丢掉，视角停在用户想停的地方
+                if abs(fdx) < 0.35 && abs(fdy) < 0.35 { return }
+            }
             applyGestureOrbit(dTheta: fdx * 0.0075, dPhi: -fdy * 0.0055)
         }
         updateCamera()

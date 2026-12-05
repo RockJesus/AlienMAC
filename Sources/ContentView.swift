@@ -257,6 +257,15 @@ struct ContentView: View {
             showPresets = false; showModels = false; showSettings = false
             showTriggers = false; showPeripherals = false; showKeyMap = false; showDebug = false
         }
+        // ⌘0 视角复位：用零尺寸的隐形按钮收快捷键，比在 NSView 里挂本地事件监听干净，
+        // 也不会跟普通输入抢按键（不带 ⌘ 的 0 照旧打进去）
+        .background(
+            Button("视角复位") { LaptopSceneNSView.shared?.resetView() }
+                .keyboardShortcut("0", modifiers: .command)
+                .frame(width: 0, height: 0)
+                .opacity(0)
+                .accessibilityHidden(true)
+        )
         .onAppear {
             if let raw = ProcessInfo.processInfo.environment["ALIENMAC_PAGE"],
                let target = SidebarPage(rawValue: raw) {
@@ -654,6 +663,8 @@ struct ContentView: View {
 
     @AppStorage("AlienMAC.profile") private var profileLogEnabled = false
     @AppStorage("AlienMAC.pauseOnUnfocus") private var pauseOnUnfocusEnabled = true
+    /// 反向旋转：翻一下拖动与双指的方向，3D 视图每次手势都现读这个键，改完立即生效
+    @AppStorage("AlienMAC.invertOrbit") private var invertOrbit = false
 
     private static let clock: DateFormatter = {
         let f = DateFormatter()
@@ -2433,6 +2444,16 @@ struct ContentView: View {
                             Button("重新检测") { viewModel.controller.redetect() }
                         }
                         Text("按设备产品名与 USB 报文长度自动判断机型与协议；识别不准时可手动指定。APIv3（12 字节，17 R4 实测 13 个灯区）、APIv4（34 字节，按机身灯下发）与 APIv8 可以直接控光；APIv5 是逐键 RGB 键盘（如 Area-51m R2 的键盘控制器），只识别机型不下发，避免覆盖 AWCC 的逐键布局。")
+                            .font(.system(size: 13 * AppTheme.fontScale)).foregroundColor(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    settingSection(title: "视角操作", icon: "arrow.uturn.backward") {
+                        Toggle("反向旋转（拖动与双指都反着来）", isOn: $invertOrbit)
+                        InfoRow(label: "旋转", value: "拖动 / 双指滑动")
+                        InfoRow(label: "缩放", value: "捏合 / 滚轮 / ⌥ + 双指")
+                        InfoRow(label: "复位", value: "⌘0")
+                        Text("默认「往右推机身往右转」，跟手指同向；觉得反了就打开反向旋转，拖动和双指一起翻过来。双指甩出去后惯性只留一半，松手很快就停，不会一路转到头。⌘0 回到当前视角组（正面/俯视/后视）的标准机位，缩放也一起归位。")
                             .font(.system(size: 13 * AppTheme.fontScale)).foregroundColor(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
