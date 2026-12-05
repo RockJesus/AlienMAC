@@ -16,7 +16,7 @@ extension Notification.Name {
 
 /// 右侧竖排一级入口（原顶栏那一排按钮）
 enum SidebarPage: String, CaseIterable, Identifiable {
-    case light, touchpad, keys, presets, models, phone, triggers, peripherals, thermal, vision, lan, settings, debug
+    case light, touchpad, keys, presets, models, triggers, peripherals, thermal, vision, lan, settings, debug
 
     var id: String { rawValue }
 
@@ -30,7 +30,6 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .keys: return "按键"
         case .presets: return "预设"
         case .models: return "机型"
-        case .phone: return "手机"
         case .triggers: return "触发"
         case .peripherals: return "外设"
         case .thermal: return "散热"
@@ -48,7 +47,6 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .keys: return "keyboard"
         case .presets: return "square.grid.2x2"
         case .models: return "laptopcomputer.and.arrow.down"
-        case .phone: return "iphone"
         // bolt.badge.clock 在 SwiftUI 里画出来是空白的（SF Symbols 的 badge 变体在此处不渲染），
         // 直接用手绘一致的闪电，稳。
         case .triggers: return "bolt.fill"
@@ -1008,8 +1006,6 @@ struct ContentView: View {
                     presetsPane(inline: false)
                 case .models:
                     AWCCModelLibraryView()
-                case .phone:
-                    MobileAccessView(inline: true)
                 case .triggers:
                     TriggerSettingsView().environmentObject(viewModel)
                 case .peripherals:

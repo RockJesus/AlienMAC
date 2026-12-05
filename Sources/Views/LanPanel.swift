@@ -10,15 +10,54 @@ import AppKit
 
 struct LanPanel: View {
 
+    /// 局域网页的两个分段。手机访问原本是侧栏里独立的一级入口，
+    /// 它讲的其实就是「同一网段怎么连过来」，并到这一页少一个侧栏项。
+    private enum LanTab: Hashable { case peers, phone }
+
     @ObservedObject var lan = LanPeerService.shared
     @ObservedObject private var kvm = KVMService.shared
     @EnvironmentObject private var viewModel: LightingViewModel
 
+    @State private var tab: LanTab = .peers
     @State private var manualHost = ""
     @State private var manualPort = "8899"
     @State private var copiedAddress = false
 
     var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Picker("", selection: $tab) {
+                    Text("局域网互控").tag(LanTab.peers)
+                    Text("手机访问").tag(LanTab.phone)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 240)
+                Spacer()
+            }
+            .padding(.horizontal, PanelMetrics.pagePadding)
+            .padding(.top, 10)
+            .padding(.bottom, 8)
+
+            Divider().opacity(0.35)
+
+            switch tab {
+            case .peers:
+                peersPage
+            case .phone:
+                ScrollView(.vertical, showsIndicators: false) {
+                    MobileAccessView(inline: true)
+                }
+                .panelScrollGutter()
+            }
+        }
+        .onAppear {
+            // 取证件用：ALIENMAC_LAN_TAB=phone 直接落到手机分段
+            if ProcessInfo.processInfo.environment["ALIENMAC_LAN_TAB"] == "phone" { tab = .phone }
+        }
+    }
+
+    private var peersPage: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 header
