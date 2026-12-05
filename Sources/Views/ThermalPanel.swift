@@ -11,6 +11,10 @@ struct ThermalPanel: View {
     @State private var fanSeries: [Double] = []
     /// 每路风扇各自观测到的峰值：部分机型 SMC 不给 FxMx，用实测峰值当 100% 分母
     @State private var fanPeaks: [Int: Int] = [:]
+    /// 113 路温度一次铺满会把整页拉长到要滚很久，默认只给最热的 12 路
+    @State private var showAllTemps = false
+    /// 非温度键诊断默认收起：它是排查工具，不是日常读数
+    @State private var showExtraHits = false
     private let historyLimit = 60
 
     private var hasAnyReading: Bool {
@@ -108,6 +112,11 @@ struct ThermalPanel: View {
             .panelScrollGutter()
         }
         .onAppear {
+            // 截图 / 自检用的直达开关：两个折叠区一次性展开，省得手点
+            if ProcessInfo.processInfo.environment["ALIENMAC_THERMAL_EXPAND"] == "1" {
+                showAllTemps = true
+                showExtraHits = true
+            }
             refresh()
             DiskTempReader.shared.current { self.disks = $0 }
             timer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { _ in refresh() }
@@ -160,10 +169,35 @@ struct ThermalPanel: View {
     // MARK: - 全部温度
 
     private var allTempsSection: some View {
-        section(title: "全部温度传感器", trailing: "\(snap.allTemps.count) 路 · 按温度排序") {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 8)], alignment: .leading, spacing: 8) {
-                ForEach(snap.allTemps.sorted { $0.value > $1.value }) { sensor in
-                    tempChip(sensor)
+        let sorted = snap.allTemps.sorted { $0.value > $1.value }
+        let shown = showAllTemps ? sorted : Array(sorted.prefix(12))
+        return section(title: "全部温度传感器",
+                       trailing: "\(snap.allTemps.count) 路 · 按温度排序") {
+            VStack(spacing: 8) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 8)],
+                          alignment: .leading, spacing: 8) {
+                    ForEach(shown) { sensor in
+                        tempChip(sensor)
+                    }
+                }
+
+                if snap.allTemps.count > 12 {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.18)) { showAllTemps.toggle() }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(showAllTemps ? "收起，只看最热 12 路"
+                                              : "展开其余 \(snap.allTemps.count - 12) 路")
+                            Image(systemName: showAllTemps ? "chevron.up" : "chevron.down")
+                                .font(.system(size: 8.5, weight: .bold))
+                        }
+                        .font(.system(size: 10.5 * AppTheme.fontScale, weight: .medium))
+                        .foregroundColor(Color(red: 0.35, green: 0.9, blue: 1.0))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 4)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
             }
         }
@@ -180,15 +214,19 @@ struct ThermalPanel: View {
                     .font(.system(size: 15 * AppTheme.fontScale, weight: .semibold, design: .rounded))
                     .foregroundColor(tint(for: sensor.value))
             }
-            Text(sensor.label)
-                .font(.system(size: 9.5 * AppTheme.fontScale))
-                .foregroundColor(.secondary)
-                .lineLimit(1)
-                .truncationMode(.middle)
+            // 厂商没给语义的小写温度键，label 原样等于键名 —— 同一串字符连写两行只是噪音，直接不占位。
+            // 有语义的（CPU 内存簇、GPU 本体等）照常显示第二行，所以卡片给个统一最小高度保持网格齐整。
+            if sensor.label.uppercased() != sensor.key.uppercased() {
+                Text(sensor.label)
+                    .font(.system(size: 9.5 * AppTheme.fontScale))
+                    .foregroundColor(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.04)))
     }
 
@@ -411,40 +449,89 @@ struct ThermalPanel: View {
         }
     }
 
-    /// 读取明细：这台机器上哪些 SMC 键真的存在，避免「空读」被误当成 0
+    /// 键诊断：只回答一个问题 —— 这台机器的 SMC 到底读得出多少键。
+    /// 温度明细不再在这里重复列一遍（那和「全部温度传感器」是同一批数），只留非温度项。
     private var readReport: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("SMC 读取明细")
+                Text("SMC 键诊断")
                     .font(.system(size: 12.5 * AppTheme.fontScale, weight: .semibold))
                 Spacer()
-                Text(snap.hits.isEmpty ? "0 个键命中" : "\(snap.hits.count) 个键命中 / 共扫 \(snap.scannedKeys) 键")
-                    .font(.system(size: 10.5 * AppTheme.fontScale))
-                    .foregroundColor(snap.hits.isEmpty ? .orange : .secondary)
+                Text(snap.hitCount == 0
+                     ? "0 键命中"
+                     : "\(snap.hitCount) / \(snap.scannedKeys) 键命中")
+                    .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
+                    .foregroundColor(snap.hitCount == 0 ? .orange : .secondary)
             }
-            if snap.hits.isEmpty {
-                Text("按 #KEY 全表枚举后逐个解码仍全部无返回：这台机器的 SMC 不向用户态暴露这些传感器，面板不会补 0。")
-                    .font(.system(size: 10.5 * AppTheme.fontScale))
-                    .foregroundColor(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            } else {
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], alignment: .leading, spacing: 4) {
-                    ForEach(Array(snap.hits.enumerated()), id: \.offset) { _, hit in
-                        HStack(spacing: 5) {
-                            Text(hit.key)
-                                .font(.system(size: 10, weight: .medium, design: .monospaced))
-                                .foregroundColor(.cyan.opacity(0.85))
-                            Text(hit.value)
-                                .font(.system(size: 10.5 * AppTheme.fontScale))
-                                .foregroundColor(.secondary)
-                            Spacer(minLength: 0)
+
+            Text(snap.hitCount == 0
+                 ? "按 #KEY 全表枚举后全部读空：这台机器的 SMC 不向用户态暴露这些传感器，面板不会补 0。"
+                 : "把本机 SMC 全表扫一遍，只有真能读出值的键才算命中。温度 \(snap.allTemps.count) 个已在上面的卡片里按温度排好，这里只列剩下的功耗、电压、风扇。")
+                .font(.system(size: 10.5 * AppTheme.fontScale))
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if !snap.extraHits.isEmpty {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.18)) { showExtraHits.toggle() }
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: showExtraHits ? "chevron.down" : "chevron.right")
+                            .font(.system(size: 8.5, weight: .bold))
+                        Text("非温度键 \(snap.extraHits.count) 条")
+                        Spacer(minLength: 0)
+                    }
+                    .font(.system(size: 10.5 * AppTheme.fontScale, weight: .medium))
+                    .foregroundColor(Color(red: 0.35, green: 0.9, blue: 1.0))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                if showExtraHits {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(SMCReader.KeyHit.Group.allCases, id: \.self) { group in
+                            let rows = snap.extraHits.filter { $0.group == group }
+                            if !rows.isEmpty {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("\(group.rawValue) · \(rows.count)")
+                                        .font(.system(size: 10 * AppTheme.fontScale, weight: .semibold))
+                                        .foregroundColor(.secondary.opacity(0.9))
+                                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())],
+                                              alignment: .leading, spacing: 3) {
+                                        ForEach(rows) { hit in
+                                            hitRow(hit)
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
+                    .padding(.top, 2)
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .panelCard()
+    }
+
+    /// 一行键命中：键名 + 中文语义 + 格式化值。语义没登记时是同名字符串，不再重复显示
+    private func hitRow(_ hit: SMCReader.KeyHit) -> some View {
+        HStack(spacing: 5) {
+            Text(hit.key)
+                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                .foregroundColor(.cyan.opacity(0.85))
+            if hit.label.uppercased() != hit.key.uppercased() {
+                Text(hit.label)
+                    .font(.system(size: 9.5 * AppTheme.fontScale))
+                    .foregroundColor(.secondary.opacity(0.75))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            Spacer(minLength: 0)
+            Text(hit.value)
+                .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
+                .foregroundColor(.secondary)
+        }
     }
 
     private func refresh() {

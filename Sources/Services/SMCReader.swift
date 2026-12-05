@@ -334,6 +334,21 @@ final class SMCReader {
         }
     }
 
+    /// 非温度键命中（功耗 / 电压 / 风扇）。
+    /// 温度命中直接看 allTemps —— 面板里再列一遍只会和「全部温度传感器」完全重复。
+    struct KeyHit: Identifiable, Hashable {
+        let key: String
+        /// 中文语义；没有登记过语义时等于键名，UI 会隐藏这一行避免重复
+        let label: String
+        let value: String
+        let group: Group
+        var id: String { group.rawValue + key }
+
+        enum Group: String, Hashable, CaseIterable {
+            case power = "功耗", voltage = "电压", fan = "风扇"
+        }
+    }
+
     struct Snapshot {
         var cpuTemp: Double?
         var gpuTemp: Double?
@@ -361,7 +376,9 @@ final class SMCReader {
         var fanLeftMax: Int?
         var fanRightMax: Int?
         var thermals: [Sensor] = []
-        var hits: [(key: String, label: String, value: String)] = []
+        var extraHits: [KeyHit] = []
+        /// 总命中键数 = 温度路数 + 非温度命中条数
+        var hitCount: Int { allTemps.count + extraHits.count }
         /// 键表规模，面板用来证明「扫了多少个键」
         var scannedKeys: Int = 0
     }
@@ -523,19 +540,29 @@ final class SMCReader {
             s.thermals.append(Sensor(key: "TB0T", label: "机身", value: v, unit: "°C", kind: .temperature))
         }
 
-        // ---- 明细清单 ----
-        for sensor in s.allTemps {
-            s.hits.append((sensor.key, sensor.label, String(format: "%.1f°C", sensor.value)))
-        }
+        // ---- 非温度命中清单 ----
+        // 温度条目刻意不进来：它们已经在 allTemps 里按温度排好，重复列一遍只是把同一批数出两遍。
         for sensor in s.powerRails {
-            s.hits.append((sensor.key, SMCReader.powerLabel(sensor.key), String(format: "%.1fW", sensor.value)))
+            s.extraHits.append(KeyHit(key: sensor.key,
+                                      label: SMCReader.powerLabel(sensor.key),
+                                      value: String(format: "%.1f W", sensor.value),
+                                      group: .power))
         }
         for sensor in s.voltages {
-            s.hits.append((sensor.key, sensor.label, String(format: "%.3fV", sensor.value)))
+            s.extraHits.append(KeyHit(key: sensor.key,
+                                      label: sensor.label,
+                                      value: String(format: "%.3f V", sensor.value),
+                                      group: .voltage))
         }
         for fan in s.fans {
-            if let rpm = fan.rpm { s.hits.append(("F\(fan.index)Ac", fan.label, "\(rpm) RPM")) }
-            if let mx = fan.maxRPM { s.hits.append(("F\(fan.index)Mx", "\(fan.label) 上限", "\(mx) RPM")) }
+            if let rpm = fan.rpm {
+                s.extraHits.append(KeyHit(key: "F\(fan.index)Ac", label: fan.label,
+                                          value: "\(rpm) RPM", group: .fan))
+            }
+            if let mx = fan.maxRPM {
+                s.extraHits.append(KeyHit(key: "F\(fan.index)Mx", label: "\(fan.label) 上限",
+                                          value: "\(mx) RPM", group: .fan))
+            }
         }
         return s
     }
