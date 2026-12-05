@@ -25,49 +25,24 @@ struct PeripheralDebugPanel: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 PanelPageHeader(title: "调试台", subtitle: "\(probe.interfaces.count) 接口 · \(probe.reports.count) 报告 · 自检只读") {
-                    EmptyView()
-                }
-                Spacer(minLength: 8)
-                Button {
-                    probe.toggleAutoMonitor()
-                } label: {
-                    HStack(spacing: 4) {
-                        Circle().fill(probe.isAutoMonitor ? Color.green : Color.secondary).frame(width: 6, height: 6)
-                        Text(probe.isAutoMonitor ? "自动重扫" : "重扫关")
-                            .font(.system(size: 10.5 * AppTheme.fontScale))
+                    Text(verbatim: "自动重扫")
+                        .font(.system(size: 10.5 * AppTheme.fontScale, weight: probe.isAutoMonitor ? .medium : .regular))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .foregroundStyle(probe.isAutoMonitor ? Color.green.opacity(0.95) : Color.secondary.opacity(0.8))
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background((probe.isAutoMonitor ? Color.green : Color.white).opacity(probe.isAutoMonitor ? 0.12 : 0.06), in: Capsule())
+                        .overlay(Capsule().stroke((probe.isAutoMonitor ? Color.green : Color.white).opacity(0.22), lineWidth: 1))
+                        .help(probe.isAutoMonitor ? "自动重扫已开：接入或拔掉设备会自动重新扫描，点此关闭" : "自动重扫已关，点此开启")
+                        .onTapGesture { probe.toggleAutoMonitor() }
+                    PanelPillButton(title: "重扫", icon: "arrow.triangle.2.circlepath") { probe.scan() }
+                    PanelPillButton(title: "导出", icon: "square.and.arrow.up") { exportProbeArchive() }
+                    PanelPillButton(title: "导入", icon: "square.and.arrow.down") { importProbeArchive() }
+                    PanelPillButton(title: "关闭", icon: "xmark") {
+                        NotificationCenter.default.post(name: .alienClosePanelPage, object: nil)
+                        dismiss()
                     }
                 }
-                .buttonStyle(.plain)
-                .foregroundColor(probe.isAutoMonitor ? .green : .secondary)
-                .help("开启后接入或拔掉设备会自动重新扫描，不用手点")
-                Button {
-                    probe.scan()
-                } label: {
-                    Label("扫描", systemImage: "antenna.radiowaves.left.and.right")
-                        .font(.system(size: 11.5 * AppTheme.fontScale))
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.mini)
-                Button {
-                    exportProbeArchive()
-                } label: {
-                    Text("导出")
-                        .font(.system(size: 11 * AppTheme.fontScale))
-                }
-                .buttonStyle(.plain)
-                .foregroundColor(.orange)
-                .help("把这台机器的自检结论导成 .json，别人可以导入比对")
-                Button {
-                    importProbeArchive()
-                } label: {
-                    Text("导入")
-                        .font(.system(size: 11 * AppTheme.fontScale))
-                }
-                .buttonStyle(.plain)
-                .foregroundColor(.orange)
-                .help("导入别人导出的自检档案，按同一 VID/PID 比对结论")
-                Button("关闭") { NotificationCenter.default.post(name: .alienClosePanelPage, object: nil); dismiss() }
-                    .keyboardShortcut(.cancelAction)
             }
             .padding(.horizontal, 18)
             .padding(.top, 16)
