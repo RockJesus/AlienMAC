@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 struct ThermalPanel: View {
     static let tempRange: ClosedRange<Double> = 30...100
@@ -15,6 +16,13 @@ struct ThermalPanel: View {
     /// 「其它传感器」每类默认只铺前 6 项，这个开关决定是否把每一类摊全
     @State private var showAllOthers = false
     private let historyLimit = 60
+    /// 前台 2 秒、后台 5 秒：面板看不见的时候没人看那点抖动，
+    /// 但也不能彻底停 —— 回来时要能立刻看到趋势，不是重新攒一条空曲线。
+    private let activeInterval: TimeInterval = 2.0
+    private let idleInterval: TimeInterval = 5.0
+    /// 当前实际采样间隔，页头按它写文案，免得界面写 2 秒、实际跑 5 秒
+    @State private var sampleSeconds: Double = 2.0
+    @State private var activityObservers: [NSObjectProtocol] = []
 
     private var hasAnyReading: Bool {
         !snap.allTemps.isEmpty || !snap.powerRails.isEmpty || !snap.fans.isEmpty
@@ -42,7 +50,7 @@ struct ThermalPanel: View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: PanelMetrics.cardSpacing) {
                 PanelPageHeader(title: "散热与传感器",
-                                subtitle: "\(snap.machineClass) · SMC 全键扫描 \(snap.scannedKeys) 键 · 2 秒采样") {
+                                subtitle: "\(snap.machineClass) · SMC 全键扫描 \(snap.scannedKeys) 键 · \(Int(sampleSeconds)) 秒采样") {
                     Text(lastUpdated.formatted(date: .omitted, time: .standard))
                         .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
                         .foregroundColor(.secondary)
@@ -116,11 +124,21 @@ struct ThermalPanel: View {
             refresh()
             // 只为把 SMART 读进 DiskTempReader 的缓存，「其它传感器 · 存储」类从缓存取值
             DiskTempReader.shared.current { _ in }
-            timer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { _ in refresh() }
+            startTimer()
+            // 切到别的 App 就把采样降频，切回来立刻恢复 2 秒
+            let center = NotificationCenter.default
+            activityObservers = [
+                center.addObserver(forName: NSApplication.didResignActiveNotification,
+                                   object: nil, queue: .main) { _ in restartTimer() },
+                center.addObserver(forName: NSApplication.didBecomeActiveNotification,
+                                   object: nil, queue: .main) { _ in restartTimer() }
+            ]
         }
         .onDisappear {
             timer?.invalidate()
             timer = nil
+            activityObservers.forEach { NotificationCenter.default.removeObserver($0) }
+            activityObservers.removeAll()
         }
     }
 
@@ -627,6 +645,20 @@ struct ThermalPanel: View {
             }
         }
         .help("内核 vm_pressure_level：绿 正常 / 橙 偏高 / 红 紧张")
+    }
+
+    /// 按 App 是否在前台决定采样节奏；换节奏要重建 timer，Timer 的间隔改不了
+    private func startTimer() {
+        let interval = NSApp.isActive ? activeInterval : idleInterval
+        sampleSeconds = interval
+        timer?.invalidate()
+        timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { _ in refresh() }
+    }
+
+    private func restartTimer() {
+        startTimer()
+        // 从后台回来先补一次，别让用户盯着 5 秒前的旧数
+        if NSApp.isActive { refresh() }
     }
 
     private func refresh() {
