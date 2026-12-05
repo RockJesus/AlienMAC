@@ -650,13 +650,6 @@ struct PeripheralPanel: View {
                 Toggle("全部", isOn: $monitor.showAllDevices)
                     .toggleStyle(.switch).controlSize(.mini)
                     .font(.system(size: 10 * AppTheme.fontScale)).fixedSize()
-                Button {
-                    mode = .catalog
-                } label: {
-                    Text("外设库 \(PeripheralCatalog.shared.devices.count)")
-                        .font(.system(size: 10 * AppTheme.fontScale))
-                }
-                .buttonStyle(.plain).foregroundColor(.cyan)
                 Button { monitor.refresh() } label: { Image(systemName: "arrow.clockwise") }
                     .buttonStyle(.plain).foregroundColor(.secondary)
                 Button {
