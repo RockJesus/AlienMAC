@@ -387,7 +387,7 @@ struct ContentView: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("AlienMAC")
                         .font(.system(size: 17 * AppTheme.fontScale, weight: .semibold))
-                    Text(viewModel.controller.model.brandTitle)
+                    Text(topSubtitle)
                         .font(.system(size: 11.5 * AppTheme.fontScale))
                         .foregroundColor(.secondary)
                 }
@@ -519,7 +519,14 @@ struct ContentView: View {
         return .none
     }
 
-    /// 状态徽标 / 底栏共用的口径文案
+    /// 顶栏副标题：断连时直接说清它在等什么，不再和右侧状态点重复表达同一件事；
+    /// 连上（或只剩外设）后回到「Alienware + 型号」。
+    private var topSubtitle: String {
+        if case .none = linkState { return "未连接 · 等机身灯控" }
+        return viewModel.controller.model.brandTitle
+    }
+
+    /// 顶栏状态徽标 / 底栏共用的口径文案
     private var linkSummary: String {
         switch linkState {
         case .none:       return "未连接"
@@ -538,20 +545,32 @@ struct ContentView: View {
         }
     }
 
+    /// 顶栏状态：断连时只留一颗红点（「未连接」已写在副标题里，不必两处重复），
+    /// 连上后展开成「设备 + 状态」的胶囊。
     private var statusBadge: some View {
-        HStack(spacing: 5) {
-            Circle()
-                .fill(linkColor)
-                .frame(width: 6, height: 6)
-                .shadow(color: linkColor, radius: 3)
-            Text(linkSummary)
-                .font(.system(size: 11.5 * AppTheme.fontScale, weight: .medium))
-                .foregroundColor(.secondary)
-                .lineLimit(1)
+        Group {
+            if case .none = linkState {
+                Circle()
+                    .fill(linkColor)
+                    .frame(width: 7, height: 7)
+                    .shadow(color: linkColor, radius: 4)
+                    .padding(.horizontal, 4)
+            } else {
+                HStack(spacing: 5) {
+                    Circle()
+                        .fill(linkColor)
+                        .frame(width: 6, height: 6)
+                        .shadow(color: linkColor, radius: 3)
+                    Text(linkSummary)
+                        .font(.system(size: 11.5 * AppTheme.fontScale, weight: .medium))
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 9).padding(.vertical, 5)
+                .background(.ultraThinMaterial, in: Capsule())
+                .overlay(Capsule().stroke(Color.white.opacity(0.08), lineWidth: 1))
+            }
         }
-        .padding(.horizontal, 9).padding(.vertical, 5)
-        .background(.ultraThinMaterial, in: Capsule())
-        .overlay(Capsule().stroke(Color.white.opacity(0.08), lineWidth: 1))
         .help(linkHelp)
     }
 
