@@ -12,7 +12,7 @@ struct LanPanel: View {
 
     /// 局域网页的两个分段。手机访问原本是侧栏里独立的一级入口，
     /// 它讲的其实就是「同一网段怎么连过来」，并到这一页少一个侧栏项。
-    private enum LanTab: Hashable { case peers, phone }
+    private enum LanTab: Hashable { case peers, kvm, phone }
 
     @ObservedObject var lan = LanPeerService.shared
     @ObservedObject private var kvm = KVMService.shared
@@ -28,11 +28,12 @@ struct LanPanel: View {
             HStack {
                 Picker("", selection: $tab) {
                     Text("局域网互控").tag(LanTab.peers)
+                    Text("键鼠共享").tag(LanTab.kvm)
                     Text("手机访问").tag(LanTab.phone)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .frame(width: 240)
+                .frame(width: 340)
                 Spacer()
             }
             .padding(.horizontal, PanelMetrics.pagePadding)
@@ -44,6 +45,8 @@ struct LanPanel: View {
             switch tab {
             case .peers:
                 peersPage
+            case .kvm:
+                kvmPage
             case .phone:
                 ScrollView(.vertical, showsIndicators: false) {
                     MobileAccessView(inline: true)
@@ -52,8 +55,12 @@ struct LanPanel: View {
             }
         }
         .onAppear {
-            // 取证件用：ALIENMAC_LAN_TAB=phone 直接落到手机分段
-            if ProcessInfo.processInfo.environment["ALIENMAC_LAN_TAB"] == "phone" { tab = .phone }
+            // 取证件用：ALIENMAC_LAN_TAB=kvm|phone 直接落到对应分段
+            switch ProcessInfo.processInfo.environment["ALIENMAC_LAN_TAB"] {
+            case "kvm": tab = .kvm
+            case "phone": tab = .phone
+            default: break
+            }
         }
     }
 
@@ -62,7 +69,6 @@ struct LanPanel: View {
             VStack(alignment: .leading, spacing: 14) {
                 header
                 localCard
-                kvmCard
                 peerSection
                 manualCard
                 tipsCard
@@ -76,6 +82,58 @@ struct LanPanel: View {
             .padding(18)
             .panelScrollGutter()
         }
+    }
+
+    /// 键鼠共享分段：跨屏键鼠 + 剪贴板是同一套信令，单独成段免得互控页被卡片堆满
+    private var kvmPage: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                kvmCard
+                kvmGuideCard
+            }
+            .padding(18)
+            .panelScrollGutter()
+        }
+    }
+
+    private var kvmGuideCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("怎么用")
+                .font(.system(size: 13 * AppTheme.fontScale, weight: .semibold))
+
+            ForEach(Array([
+                ("1", "两台 Mac 都装 AlienMAC，连同一个路由器，并在各自的这一页打开上面的开关。"),
+                ("2", "选「对端在屏幕的」哪一侧：光标顶到那侧边缘就会滑到另一台，滑回来就回到本机。"),
+                ("3", "跨屏键鼠要两台都拿到「辅助功能」权限；只同步剪贴板不需要。"),
+                ("4", "剪贴板开着时，本机 ⌘C 的内容在对端直接 ⌘V，文本、图片、文件都走。")
+            ].enumerated()), id: \.offset) { _, row in
+                HStack(alignment: .top, spacing: 8) {
+                    // 用 ZStack 画圆底：单靠 frame + background 会把数字挤成半个圆
+                    ZStack {
+                        Circle()
+                            .fill(Color(red: 0.3, green: 0.9, blue: 1.0))
+                            .frame(width: 15, height: 15)
+                        Text(row.0)
+                            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                            .foregroundColor(.black.opacity(0.8))
+                    }
+                    Text(row.1)
+                        .font(.system(size: 11 * AppTheme.fontScale))
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            Divider().opacity(0.2)
+
+            Text("注意：只在同一局域网内有效，不上公网；任一台关掉开关或退出 App，通道立刻断开。")
+                .font(.system(size: 10.5 * AppTheme.fontScale))
+                .foregroundColor(.secondary.opacity(0.8))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(cardBackground)
     }
 
     // MARK: 头部
