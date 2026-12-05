@@ -112,6 +112,17 @@ struct AlienwareModel: Identifiable, Equatable, Hashable {
         return controllers.map { $0.summary + ($0.supported ? "（已接入）" : "（仅识别）") }
             .joined(separator: "；")
     }
+
+    /// 顶栏副标题用的「品牌 + 型号」。
+    /// 未识别机型时占位条目的 shortName 本身就是 "Alienware"，直接拼会显示成
+    /// "Alienware Alienware"，所以这里先按前缀去重，保证品牌只出现一次。
+    var brandTitle: String {
+        let trimmed = shortName.trimmingCharacters(in: .whitespaces)
+        let lowered = trimmed.lowercased()
+        if trimmed.isEmpty || lowered == "alienware" { return "Alienware" }
+        if lowered.hasPrefix("alienware") { return trimmed }
+        return "Alienware \(trimmed)"
+    }
 }
 
 enum AlienwareCatalog {

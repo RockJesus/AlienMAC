@@ -111,24 +111,6 @@ final class AWCCExtensionStore: ObservableObject {
         profiles.filter { $0.model == model }
     }
 
-    @discardableResult
-    func importFile(_ url: URL) -> Int {
-        guard let data = try? Data(contentsOf: url),
-              let file = AWCCExtensionDecoder.decode(data) else { return 0 }
-        var added = 0
-        for item in file.profiles {
-            if let idx = profiles.firstIndex(where: { $0.vid == item.vid && $0.pid == item.pid }) {
-                profiles[idx] = item
-            } else {
-                profiles.append(item)
-                added += 1
-            }
-        }
-        if let v = file.sourceVersion, !v.isEmpty { sourceVersion = v }
-        persist()
-        return added
-    }
-
     func clear() {
         profiles = []
         sourceVersion = ""

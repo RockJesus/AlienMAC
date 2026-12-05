@@ -387,7 +387,7 @@ struct ContentView: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("AlienMAC")
                         .font(.system(size: 17 * AppTheme.fontScale, weight: .semibold))
-                    Text("Alienware \(viewModel.controller.model.shortName)")
+                    Text(viewModel.controller.model.brandTitle)
                         .font(.system(size: 11.5 * AppTheme.fontScale))
                         .foregroundColor(.secondary)
                 }
