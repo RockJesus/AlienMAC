@@ -323,7 +323,10 @@ final class MQTTClient {
         if !config.willTopic.isEmpty {
             flags |= 0x04 | 0x20  // will + will retain
             payload.appendString(config.willTopic)
-            payload.append(contentsOf: Array(config.willPayload.utf8))
+            // MQTT 3.1.1 的 Will Message 是「带 2 字节长度前缀」的二进制字段，
+            // 直接写裸字节会让后面的用户名字段整体错位，broker 收到畸形 CONNECT
+            // 会直接断开（表现为 TCP 连上就 READ_CLOSE、HA 永远发现不了实体）。
+            payload.appendString(config.willPayload)
         }
         if !config.username.isEmpty {
             flags |= 0x80
