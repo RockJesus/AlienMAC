@@ -84,7 +84,7 @@ struct FXMockRunView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         .padding(8)
-                        .background(RoundedRectangle(cornerRadius: 7).fill(Color.white.opacity(0.04)))
+                        .background(Capsule(style: .continuous).fill(Color.white.opacity(0.04)))
                     }
                 }
             }

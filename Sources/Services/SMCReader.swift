@@ -344,11 +344,13 @@ final class SMCReader {
         let group: Group
         var id: String { group.rawValue + key }
 
-        /// 面板按这个顺序分类列出：与「温度」并列的六类非温度读数。
-        /// 顺序即界面顺序：先看散热相关（功耗/电压/电流/风扇），再看供电健康（电池/适配器）。
+        /// 面板按这个顺序分类列出：与「温度」并列的非温度读数。
+        /// 顺序即界面顺序：先看散热相关（功耗/电压/电流/风扇），再看供电健康（电池/适配器），
+        /// 最后是系统侧的运行状态（内存/存储）—— 这两类跟发热有关，但不是传感器芯片测出来的。
         enum Group: String, Hashable, CaseIterable {
             case power = "功耗", voltage = "电压", current = "电流", fan = "风扇"
             case battery = "电池", adapter = "电源适配器"
+            case memory = "内存", storage = "存储"
 
             /// 小标题里的来源说明，写清这一类到底从哪儿读的，避免用户以为是 SMC
             var source: String {
@@ -356,6 +358,8 @@ final class SMCReader {
                 case .power, .voltage: return "SMC 功耗/电压键"
                 case .current, .battery, .adapter: return "IOKit 电池节点"
                 case .fan: return "SMC 转速键"
+                case .memory: return "内核 vm 统计"
+                case .storage: return "文件系统 + SMART"
                 }
             }
         }
@@ -389,8 +393,13 @@ final class SMCReader {
         var fanRightMax: Int?
         var thermals: [Sensor] = []
         var extraHits: [KeyHit] = []
-        /// 总命中键数 = 温度路数 + 非温度命中条数
-        var hitCount: Int { allTemps.count + extraHits.count }
+        /// 总命中键数：只数真从 SMC 读出来的（温度 + 功耗/电压/风扇）。
+        /// 电池、适配器走 IOKit，内存走内核统计，存储走文件系统 + SMART，都不是 SMC 键，
+        /// 混进来会让「N / 总键数」这个口径失真。
+        var hitCount: Int {
+            let smcGroups: Set<KeyHit.Group> = [.power, .voltage, .fan]
+            return allTemps.count + extraHits.filter { smcGroups.contains($0.group) }.count
+        }
         /// 键表规模，面板用来证明「扫了多少个键」
         var scannedKeys: Int = 0
     }
@@ -651,6 +660,10 @@ final class SMCReader {
         // ---- 电池 / 电流 / 适配器：走 IOKit 的 AppleSmartBattery，不走 SMC ----
         // 台式机没有这个节点，返回空数组，面板里电池与适配器两类直接不出现。
         s.extraHits.append(contentsOf: PowerSensorReader.hits())
+
+        // ---- 内存 / 存储：SMC 没有这两类，走内核统计与文件系统 ----
+        // 硬盘健康要跑 smartctl 子进程，这里只读 DiskTempReader 的 30 秒缓存，绝不阻塞 2 秒刷新。
+        s.extraHits.append(contentsOf: SystemSensorReader.hits(disks: DiskTempReader.shared.cached))
         return s
     }
 

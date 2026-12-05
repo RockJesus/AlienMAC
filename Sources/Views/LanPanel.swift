@@ -26,13 +26,10 @@ struct LanPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Picker("", selection: $tab) {
-                    Text("局域网互控").tag(LanTab.peers)
-                    Text("键鼠共享").tag(LanTab.kvm)
-                    Text("手机访问").tag(LanTab.phone)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
+                PillSegmented(options: [(LanTab.peers, "局域网互控"),
+                                        (LanTab.kvm, "键鼠共享"),
+                                        (LanTab.phone, "手机访问")],
+                              selection: $tab)
                 .frame(width: 340)
                 Spacer()
             }
@@ -225,11 +222,8 @@ struct LanPanel: View {
                 Text("对端在屏幕的")
                     .font(.system(size: 11.5 * AppTheme.fontScale))
                     .foregroundColor(.secondary)
-                Picker("", selection: $kvm.side) {
-                    ForEach(ShareSide.allCases) { s in Text(s.title).tag(s) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
+                PillSegmented(options: ShareSide.allCases.map { ($0, $0.title) },
+                              selection: $kvm.side, compact: true)
                 .frame(width: 150)
                 Text("鼠标顶到这一侧边缘就会滑到另一台电脑")
                     .font(.system(size: 10.5 * AppTheme.fontScale))
@@ -451,7 +445,7 @@ struct LanPanel: View {
                     lan.addManual(host: manualHost, port: Int(manualPort) ?? 8899)
                     manualHost = ""
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(AlienPillButtonStyle(prominent: true))
                 .controlSize(.small)
             }
             Text("对方端口在它的「手机访问」页或本页地址里能看到，默认 8899。")

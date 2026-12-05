@@ -22,6 +22,7 @@ struct VisionPanel: View {
                                 .font(.system(size: 11.5 * AppTheme.fontScale))
                         }
                         .buttonStyle(.plain)
+                        .pillSurface()
                         Button {
                             let pb = NSPasteboard.general
                             pb.clearContents()
@@ -31,6 +32,7 @@ struct VisionPanel: View {
                                 .font(.system(size: 11.5 * AppTheme.fontScale))
                         }
                         .buttonStyle(.plain)
+                        .pillSurface()
                     }
                 }
 
@@ -93,7 +95,7 @@ struct VisionPanel: View {
                     }
                     .padding(9)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .background(Capsule(style: .continuous)
                         .fill(selectedID == device.id ? Color.white.opacity(0.10) : Color.white.opacity(0.045)))
                 }
                 .buttonStyle(.plain)
@@ -115,6 +117,7 @@ struct VisionPanel: View {
                 Button("停止预览") { camera.stop() }
                     .buttonStyle(.plain)
                     .font(.system(size: 11.5 * AppTheme.fontScale))
+                    .pillSurface(.red)
             }
         }
     }
@@ -184,7 +187,9 @@ struct VisionPanel: View {
             .font(.system(size: 11 * AppTheme.fontScale))
             .padding(.horizontal, 9)
             .padding(.vertical, 5)
-            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.white.opacity(0.08)))
+            .background(Capsule(style: .continuous).fill(Color.white.opacity(0.08)))
+            .overlay(Capsule(style: .continuous).stroke(Color.white.opacity(0.12), lineWidth: 1))
+            .contentShape(Capsule())
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)

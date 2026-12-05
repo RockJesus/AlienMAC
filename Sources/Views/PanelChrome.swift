@@ -81,7 +81,78 @@ struct PanelPillButton: View {
     }
 }
 
+/// 胶囊分段控件：替掉系统 segmented picker。
+/// 系统那套在深色面板里是方角灰块，和顶栏/侧栏的胶囊完全是两种语言，一眼就能看出「不是一套」。
+struct PillSegmented<Value: Hashable>: View {
+    let options: [(value: Value, title: String)]
+    @Binding var selection: Value
+    var compact: Bool = false
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(Array(options.enumerated()), id: \.offset) { _, option in
+                let active = option.value == selection
+                Button {
+                    withAnimation(.easeOut(duration: 0.15)) { selection = option.value }
+                } label: {
+                    Text(option.title)
+                        .font(.system(size: (compact ? 10 : 11) * AppTheme.fontScale,
+                                      weight: active ? .semibold : .regular))
+                        .foregroundColor(active ? .cyan : Color.secondary.opacity(0.85))
+                        .lineLimit(1)
+                        .padding(.horizontal, compact ? 8 : 11)
+                        .padding(.vertical, compact ? 3 : 4.5)
+                        .background(Capsule(style: .continuous)
+                            .fill(active ? Color.cyan.opacity(0.18) : Color.clear))
+                        .overlay(Capsule(style: .continuous)
+                            .stroke(active ? Color.cyan.opacity(0.5) : Color.clear, lineWidth: 1))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(3)
+        .background(Capsule(style: .continuous).fill(Color.white.opacity(0.045)))
+        .overlay(Capsule(style: .continuous).stroke(Color.white.opacity(0.07), lineWidth: 1))
+    }
+}
+
+/// 胶囊按钮样式：替掉系统 bordered / borderedProminent 的方角块。
+/// 系统那两套在深色面板里是灰方块，和全站胶囊不是一套语言，统一换成胶囊才不跳。
+struct AlienPillButtonStyle: ButtonStyle {
+    var prominent: Bool = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        let tint: Color = prominent ? .cyan : .white
+        return configuration.label
+            .font(.system(size: 11.5 * AppTheme.fontScale, weight: prominent ? .medium : .regular))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 5)
+            .background(Capsule(style: .continuous)
+                .fill(tint.opacity(configuration.isPressed ? 0.26 : (prominent ? 0.18 : 0.08))))
+            .overlay(Capsule(style: .continuous)
+                .stroke(tint.opacity(prominent ? 0.5 : 0.14), lineWidth: 1))
+            .foregroundColor(prominent ? .cyan : Color.primary.opacity(0.85))
+            .contentShape(Capsule())
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
 extension View {
+    /// 胶囊小按钮的通用底：白/青两档 + 细描边 + 按下微亮，替代各处自己写的圆角矩形。
+    /// 全界面按钮统一胶囊是这个 App 的视觉基线，方角块只在卡片上用。
+    func pillSurface(_ tint: Color = Color.white, active: Bool = false) -> some View {
+        self
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4.5)
+            .background(Capsule(style: .continuous).fill(tint.opacity(active ? 0.18 : 0.07)))
+            .overlay(Capsule(style: .continuous)
+                .stroke(tint.opacity(active ? 0.55 : 0.12), lineWidth: 1))
+            .foregroundColor(active ? tint : Color.secondary.opacity(0.9))
+            .contentShape(Capsule())
+    }
+
     /// 分组卡片：浅白底 + 细描边 + 10 圆角（外设页每块都长这样）
     func panelCard(padding: CGFloat = 11) -> some View {
         self

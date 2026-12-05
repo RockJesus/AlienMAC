@@ -13,6 +13,8 @@ struct DiskTemp: Identifiable {
     let device: String
     let model: String
     let celsius: Double
+    /// smartctl 的 smart_status.passed：true 通过、false 告警、nil 这块盘没报健康位
+    var healthy: Bool? = nil
     var id: String { device }
 }
 
@@ -40,6 +42,9 @@ final class DiskTempReader {
     }
 
     static var isAvailable: Bool { toolPath != nil }
+
+    /// 最近一次扫描结果：给「其它传感器 · 存储」类同步取值用，不在刷新里等子进程
+    var cached: [DiskTemp] { cache }
 
     func current(completion: @escaping ([DiskTemp]) -> Void) {
         if Date().timeIntervalSince(lastScan) < refreshInterval || scanning {
@@ -71,7 +76,9 @@ final class DiskTempReader {
                   let celsius = (tempBlock["current"] as? NSNumber)?.doubleValue, celsius > 0 else { continue }
             // 同一块盘可能被多个 /dev/diskN 指向（APFS 合成卷 / 重复镜像），按型号去重
             if result.contains(where: { $0.model == model }) { continue }
-            result.append(DiskTemp(device: device, model: model, celsius: celsius))
+            let healthy = (json["smart_status"] as? [String: Any])
+                .flatMap { $0["passed"] as? NSNumber }?.boolValue
+            result.append(DiskTemp(device: device, model: model, celsius: celsius, healthy: healthy))
         }
         return result
     }

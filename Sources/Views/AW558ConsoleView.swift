@@ -284,9 +284,9 @@ struct AW558ConsoleView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 5)
                     .background(tab == item ? Color.cyan.opacity(0.16) : Color.white.opacity(0.04),
-                                in: RoundedRectangle(cornerRadius: 6))
+                                in: Capsule(style: .continuous))
                     .foregroundColor(tab == item ? .cyan : Color.secondary.opacity(0.85))
-                    .contentShape(Rectangle())
+                    .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
             }
@@ -312,10 +312,12 @@ struct AW558ConsoleView: View {
             .buttonStyle(.plain)
             .font(.system(size: 10.5 * AppTheme.fontScale))
             .foregroundColor(.cyan)
+            .pillSurface(.cyan)
             Button("清空") { log.removeAll() }
                 .buttonStyle(.plain)
                 .font(.system(size: 10.5 * AppTheme.fontScale))
                 .foregroundColor(.secondary)
+                .pillSurface()
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
@@ -438,13 +440,8 @@ struct AW558ConsoleView: View {
                     Text("节奏")
                         .font(.system(size: 11 * AppTheme.fontScale))
                         .foregroundColor(.secondary)
-                    Picker("", selection: $settings.tempo) {
-                        ForEach(0..<3, id: \.self) { i in
-                            Text(AW558Profile.tempoTitles[i]).tag(i)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
+                    PillSegmented(options: (0..<3).map { ($0, AW558Profile.tempoTitles[$0]) },
+                                  selection: $settings.tempo, compact: true)
                     .frame(width: 150)
                     .disabled(!settings.effect.usesTempo)
                     Text(settings.effect.usesTempo ? "当前灯效支持节奏" : "当前灯效没有节奏参数")
@@ -605,13 +602,8 @@ struct AW558ConsoleView: View {
         VStack(alignment: .leading, spacing: 14) {
             sectionCard(title: "回报率",
                         subtitle: "官方 1–8 ms 八档；数值越小上报越密") {
-                Picker("", selection: $settings.reportRateIndex) {
-                    ForEach(0..<8, id: \.self) { i in
-                        Text("\(i + 1) ms").tag(i)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
+                PillSegmented(options: (0..<8).map { ($0, "\($0 + 1) ms") },
+                              selection: $settings.reportRateIndex, compact: true)
             }
 
             sectionCard(title: "睡眠计时器",
@@ -626,12 +618,8 @@ struct AW558ConsoleView: View {
                     .labelsHidden()
                     .frame(width: 100)
 
-                    Picker("", selection: $settings.sleepBreathing) {
-                        Text("熄灭").tag(false)
-                        Text("呼吸").tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
+                    PillSegmented(options: [(false, "熄灭"), (true, "呼吸")],
+                                  selection: $settings.sleepBreathing, compact: true)
                     .frame(width: 150)
                     .disabled(settings.sleepTimerIndex == 0)
 
@@ -644,13 +632,8 @@ struct AW558ConsoleView: View {
 
             sectionCard(title: "开机灯效",
                         subtitle: "上电 / 唤醒时的一次性灯效（官方 WelcomeMode 三态）") {
-                Picker("", selection: $settings.welcomeMode) {
-                    Text("光谱 Spectrum").tag(0)
-                    Text("关闭").tag(1)
-                    Text("保持固件默认").tag(2)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
+                PillSegmented(options: [(0, "光谱 Spectrum"), (1, "关闭"), (2, "保持固件默认")],
+                              selection: $settings.welcomeMode, compact: true)
                 .frame(width: 340)
             }
 
@@ -1080,8 +1063,8 @@ struct AW558ConsoleView: View {
             .padding(.horizontal, 8).padding(.vertical, 7)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(selected ? Color.cyan.opacity(0.12) : Color.white.opacity(0.04),
-                        in: RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8)
+                        in: Capsule(style: .continuous))
+            .overlay(Capsule(style: .continuous)
                 .stroke(selected ? Color.cyan.opacity(0.6) : Color.white.opacity(0.05), lineWidth: 1))
         }
         .buttonStyle(.plain)

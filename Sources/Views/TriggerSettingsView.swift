@@ -162,7 +162,7 @@ struct TriggerSettingsView: View {
             HStack {
                 Spacer()
                 Button("添加") { addRule() }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(AlienPillButtonStyle(prominent: true))
                     .disabled(newAction == .preset && newPresetID == nil)
             }
         }

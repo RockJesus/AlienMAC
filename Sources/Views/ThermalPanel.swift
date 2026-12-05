@@ -3,7 +3,6 @@ import SwiftUI
 struct ThermalPanel: View {
     static let tempRange: ClosedRange<Double> = 30...100
     @State private var snap = SMCReader.Snapshot()
-    @State private var disks: [DiskTemp] = []
     @State private var lastUpdated = Date()
     @State private var timer: Timer?
     @State private var cpuSeries: [Double] = []
@@ -13,6 +12,8 @@ struct ThermalPanel: View {
     @State private var fanPeaks: [Int: Int] = [:]
     /// 113 路温度一次铺满会把整页拉长到要滚很久，默认只给最热的 12 路
     @State private var showAllTemps = false
+    /// 「其它传感器」每类默认只铺前 6 项，这个开关决定是否把每一类摊全
+    @State private var showAllOthers = false
     private let historyLimit = 60
 
     private var hasAnyReading: Bool {
@@ -77,11 +78,8 @@ struct ThermalPanel: View {
                     }
                 }
 
-                storageSection
-
-                if !snap.fans.isEmpty {
-                    fanSection
-                } else if snap.fanKeysPresent == false && snap.scannedKeys > 30 {
+                // 有风扇时它已经在「其它传感器 · 风扇」类里；没风扇的机型才单独给说明卡
+                if snap.fans.isEmpty, snap.fanKeysPresent == false, snap.scannedKeys > 30 {
                     // 键表里连 F0Ac 都没有：这是无风扇机型（MacBook Air 全系、部分 M 系无风扇
                     // 设计），不是读取失败。照实说明，别让用户以为传感器坏了。
                     fanlessCard
@@ -113,9 +111,11 @@ struct ThermalPanel: View {
             // 截图 / 自检用的直达开关：两个折叠区一次性展开，省得手点
             if ProcessInfo.processInfo.environment["ALIENMAC_THERMAL_EXPAND"] == "1" {
                 showAllTemps = true
+                showAllOthers = true
             }
             refresh()
-            DiskTempReader.shared.current { self.disks = $0 }
+            // 只为把 SMART 读进 DiskTempReader 的缓存，「其它传感器 · 存储」类从缓存取值
+            DiskTempReader.shared.current { _ in }
             timer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { _ in refresh() }
         }
         .onDisappear {
@@ -235,9 +235,11 @@ struct ThermalPanel: View {
                         }
                         .font(.system(size: 10.5 * AppTheme.fontScale, weight: .medium))
                         .foregroundColor(Color(red: 0.35, green: 0.9, blue: 1.0))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 4)
-                        .contentShape(Rectangle())
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 4.5)
+                        .background(Capsule(style: .continuous).fill(Color.cyan.opacity(0.12)))
+                        .overlay(Capsule(style: .continuous).stroke(Color.cyan.opacity(0.28), lineWidth: 1))
+                        .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
                 }
@@ -328,81 +330,72 @@ struct ThermalPanel: View {
         }
     }
 
-    private var fanSection: some View {
-        section(title: "风扇",
-                trailing: snap.declaredFanCount.map { "FNum \($0) · 实转 \(snap.fans.count) 路" } ?? "\(snap.fans.count) 路") {
-            VStack(spacing: 9) {
-                ForEach(snap.fans) { fan in
-                    fanRow(fan)
-                }
-                HStack {
-                    Text("合计")
-                        .font(.system(size: 11 * AppTheme.fontScale))
-                        .foregroundColor(.secondary)
-                    Spacer()
-                    Text("\(runningFanRPM) RPM")
-                        .font(.system(size: 11.5 * AppTheme.fontScale, design: .monospaced))
-                        .foregroundColor(.cyan)
-                }
-            }
-        }
-    }
-
-    private func fanRow(_ fan: SMCReader.FanState) -> some View {
-        let peak = peak(for: fan.index)
-        return VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 8) {
-                Text(fan.label)
-                    .font(.system(size: 11.5 * AppTheme.fontScale))
-                    .foregroundColor(.secondary)
-                    .frame(width: 52, alignment: .leading)
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(fan.rpm.map(String.init) ?? "--")
-                        .font(.system(size: 16 * AppTheme.fontScale, weight: .semibold, design: .rounded))
-                    Text(fan.maxRPM.map { "/ \($0) RPM" } ?? (peak.map { "/ 峰值 \($0) RPM" } ?? "RPM"))
-                        .font(.system(size: 10 * AppTheme.fontScale))
-                        .foregroundColor(.secondary)
-                }
-                Spacer()
-                if let pct = fan.percent(peak: peak) {
-                    Text("\(Int(pct * 100))%")
-                        .font(.system(size: 11.5 * AppTheme.fontScale, design: .monospaced))
-                        .foregroundColor(.cyan)
-                }
-            }
-            if let pct = fan.percent(peak: peak) {
-                ProgressView(value: pct).tint(.cyan)
-            }
-        }
-    }
-
     // MARK: - 其它传感器（按类别）
 
-    /// 温度以外的读数按类别分开列：功耗 / 电压 / 电流 / 电池 / 电源适配器。
-    /// 风扇有自己那张卡（带百分比条和合计），这里不重复列，避免和上一轮的重复问题撞车。
+    /// 温度以外的读数按类别分开列：功耗 / 电压 / 电流 / 风扇 / 电池 / 电源适配器 / 内存 / 存储。
+    /// 风扇以前单开一张卡，但它本质也是「一类非温度读数」，现在并进来统一列，
+    /// 免得同一批数据分散在两个位置、类目条数也对不上。
     private var otherGroups: [(group: SMCReader.KeyHit.Group, rows: [SMCReader.KeyHit])] {
         SMCReader.KeyHit.Group.allCases.compactMap { group in
-            guard group != .fan else { return nil }
+            if group == .fan {
+                // 风扇直接取 FanState，行里要带转速条；没有风扇的机型（Air）整类不出现
+                let rows = snap.fans.map { fan in
+                    SMCReader.KeyHit(key: "F\(fan.index)Ac", label: fan.label,
+                                     value: fan.rpm.map { "\($0) RPM" } ?? "--", group: .fan)
+                }
+                return rows.isEmpty ? nil : (group, rows)
+            }
             let rows = snap.extraHits.filter { $0.group == group }
             return rows.isEmpty ? nil : (group, rows)
         }
     }
 
+    /// 每类默认只铺 6 项：Air 上电池 8 项、存储一长串，全摊开会把这张卡拉成两屏
+    private let categoryRowLimit = 6
+
+    private var otherTotal: Int { otherGroups.map(\.rows.count).reduce(0, +) }
+
+    private var otherHiddenCount: Int {
+        otherGroups.map { max(0, $0.rows.count - categoryRowLimit) }.reduce(0, +)
+    }
+
     private var otherSensorsSection: some View {
-        let total = otherGroups.map(\.rows.count).reduce(0, +)
-        return section(title: "其它传感器", trailing: "\(total) 项 · \(otherGroups.count) 类") {
+        section(title: "其它传感器", trailing: "\(otherTotal) 项 · \(otherGroups.count) 类") {
             VStack(alignment: .leading, spacing: 13) {
                 ForEach(otherGroups, id: \.group) { entry in
                     categoryBlock(entry.group, rows: entry.rows)
+                }
+                if otherHiddenCount > 0 || showAllOthers {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.18)) { showAllOthers.toggle() }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(showAllOthers
+                                 ? "收起，每类只看前 \(categoryRowLimit) 项"
+                                 : "展开全部 \(otherTotal) 项（另有 \(otherHiddenCount) 项折叠）")
+                            Image(systemName: showAllOthers ? "chevron.up" : "chevron.down")
+                                .font(.system(size: 8.5, weight: .bold))
+                        }
+                        .font(.system(size: 10.5 * AppTheme.fontScale, weight: .medium))
+                        .foregroundColor(Color(red: 0.35, green: 0.9, blue: 1.0))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 5)
+                        .background(Capsule().fill(Color.cyan.opacity(0.12)))
+                        .overlay(Capsule().stroke(Color.cyan.opacity(0.28), lineWidth: 1))
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .help("每类超过 \(categoryRowLimit) 项时折叠，点开看全部")
                 }
             }
         }
     }
 
     /// 一类传感器：小标题（类别名 + 来源 + 条数）再加下面的行。
-    /// 功耗沿用带比例条的行，其余用紧凑的两列键值行 —— 阈值都满了再加三种画法只会更难扫。
+    /// 功耗与风扇沿用带比例条的行，其余用紧凑的两列键值行 —— 画法一多反而更难扫。
     private func categoryBlock(_ group: SMCReader.KeyHit.Group, rows: [SMCReader.KeyHit]) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        let shown = showAllOthers ? rows : Array(rows.prefix(categoryRowLimit))
+        return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Text(group.rawValue)
                     .font(.system(size: 11 * AppTheme.fontScale, weight: .semibold))
@@ -417,7 +410,7 @@ struct ThermalPanel: View {
             }
             if group == .power {
                 VStack(spacing: 7) {
-                    ForEach(rows) { hit in
+                    ForEach(shown) { hit in
                         if let rail = snap.powerRails.first(where: { $0.key == hit.key }) {
                             railRow(rail)
                         } else {
@@ -425,13 +418,64 @@ struct ThermalPanel: View {
                         }
                     }
                 }
+            } else if group == .fan {
+                VStack(spacing: 8) {
+                    ForEach(shown) { hit in
+                        fanCategoryRow(hit)
+                    }
+                    HStack {
+                        Text("合计")
+                            .font(.system(size: 11 * AppTheme.fontScale))
+                            .foregroundColor(.secondary)
+                        Spacer()
+                        Text("\(runningFanRPM) RPM")
+                            .font(.system(size: 11.5 * AppTheme.fontScale, design: .monospaced))
+                            .foregroundColor(.cyan)
+                    }
+                }
             } else {
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())],
                           alignment: .leading, spacing: 5) {
-                    ForEach(rows) { hit in
+                    ForEach(shown) { hit in
                         hitRow(hit)
                     }
                 }
+            }
+            if shown.count < rows.count {
+                Text("另有 \(rows.count - shown.count) 项折叠，展开后可见")
+                    .font(.system(size: 9 * AppTheme.fontScale))
+                    .foregroundColor(.secondary.opacity(0.55))
+            }
+        }
+    }
+
+    /// 风扇行：转速 + 上限/峰值 + 百分比条，和原来独立卡片里的画法一致，只是挪进了分类
+    private func fanCategoryRow(_ hit: SMCReader.KeyHit) -> some View {
+        let index = Int(hit.label.split(separator: " ").last.map(String.init) ?? "") ?? 0
+        let fan = snap.fans.first { $0.index == index }
+        let pct = fan?.percent(peak: peak(for: index))
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Text(hit.label)
+                    .font(.system(size: 11.5 * AppTheme.fontScale))
+                    .foregroundColor(.secondary)
+                    .frame(width: 52, alignment: .leading)
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(hit.value)
+                        .font(.system(size: 16 * AppTheme.fontScale, weight: .semibold, design: .rounded))
+                    Text(fan?.maxRPM.map { "/ \($0) RPM" } ?? (peak(for: index).map { "/ 峰值 \($0) RPM" } ?? "RPM"))
+                        .font(.system(size: 10 * AppTheme.fontScale))
+                        .foregroundColor(.secondary)
+                }
+                Spacer()
+                if let pct {
+                    Text("\(Int(pct * 100))%")
+                        .font(.system(size: 11.5 * AppTheme.fontScale, design: .monospaced))
+                        .foregroundColor(.cyan)
+                }
+            }
+            if let pct {
+                ProgressView(value: pct).tint(.cyan)
             }
         }
     }
@@ -457,41 +501,6 @@ struct ThermalPanel: View {
                 .font(.system(size: 11.5 * AppTheme.fontScale, design: .monospaced))
                 .foregroundColor(.secondary)
                 .frame(width: 58, alignment: .trailing)
-        }
-    }
-
-    // MARK: - 存储
-
-    private var storageSection: some View {
-        section(title: "存储", trailing: DiskTempReader.isAvailable ? "SMART" : "缺 smartctl") {
-            if disks.isEmpty {
-                Text(DiskTempReader.isAvailable
-                     ? "正在读 SMART（30 秒一次）…"
-                     : "未检测到 smartmontools。SMC 不向用户态暴露硬盘温度，装一个即可读到：brew install smartmontools。")
-                    .font(.system(size: 11 * AppTheme.fontScale))
-                    .foregroundColor(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                VStack(spacing: 8) {
-                    ForEach(disks) { disk in
-                        HStack(spacing: 10) {
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(disk.model)
-                                    .font(.system(size: 11.5 * AppTheme.fontScale))
-                                    .lineLimit(1)
-                                Text(disk.device)
-                                    .font(.system(size: 9.5, design: .monospaced))
-                                    .foregroundColor(.secondary)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            Text(String(format: "%.0f°C", disk.celsius))
-                                .font(.system(size: 15 * AppTheme.fontScale, weight: .semibold, design: .rounded))
-                                .foregroundColor(tint(for: disk.celsius))
-                        }
-                    }
-                }
-            }
         }
     }
 
@@ -546,12 +555,20 @@ struct ThermalPanel: View {
 
             if !snap.extraHits.isEmpty {
                 let counts = SMCReader.KeyHit.Group.allCases.compactMap { group -> String? in
+                    if group == .fan {
+                        return snap.fans.isEmpty ? nil : "\(group.rawValue) \(snap.fans.count)"
+                    }
                     let n = snap.extraHits.filter { $0.group == group }.count
                     return n == 0 ? nil : "\(group.rawValue) \(n)"
                 }
                 Text(counts.joined(separator: " · "))
                     .font(.system(size: 10 * AppTheme.fontScale, design: .monospaced))
                     .foregroundColor(.secondary.opacity(0.85))
+                    .fixedSize(horizontal: false, vertical: true)
+                // 命中数只数 SMC 键：电池/适配器走 IOKit、内存走内核统计、存储走文件系统与 SMART
+                Text("命中数只算 SMC 键；电池与适配器走 IOKit、内存走内核统计、存储走文件系统与 SMART，都不计入这个分母。")
+                    .font(.system(size: 9.5 * AppTheme.fontScale))
+                    .foregroundColor(.secondary.opacity(0.6))
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -586,7 +603,7 @@ struct ThermalPanel: View {
         if let v = snap.gpuTemp { gpuSeries.append(v); if gpuSeries.count > historyLimit { gpuSeries.removeFirst() } }
         let pct = fanPercent * 100
         if !snap.fans.isEmpty { fanSeries.append(pct); if fanSeries.count > historyLimit { fanSeries.removeFirst() } }
-        DiskTempReader.shared.current { disks = $0 }
+        DiskTempReader.shared.current { _ in }
     }
 }
 

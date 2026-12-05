@@ -90,6 +90,7 @@
 		7A399782A2DA132239BA9B65 /* TriggerRule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73A35A92215128317D6BFFAC /* TriggerRule.swift */; };
 		7B127103C7EFD0C2C675D369 /* sticker_alien.png in Resources */ = {isa = PBXBuildFile; fileRef = 9E0E91419E1F2B833C1D9682 /* sticker_alien.png */; };
 		7BAD412C85E1C59113A0DADB /* AlienFXTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB148F51FDE378D6FFD40B4C /* AlienFXTypes.swift */; };
+		7F4F7292BD6BE69A90207535 /* SystemSensorReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24C6A9F12E3667D2FC4EE48B /* SystemSensorReader.swift */; };
 		7F97B1FBF2AB600B95B9B2B7 /* PowerInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2135F1E0BDF8CA1AE31D04A /* PowerInfo.swift */; };
 		816799CAEA72CF4DDD06ED76 /* PeripheralCatalogPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E270CCC6C72729592976F17E /* PeripheralCatalogPanel.swift */; };
 		82599CD1754DF36685FCACC2 /* ZoneAction.swift in Sources */ = {isa = PBXBuildFile; fileRef = 316465BCA9AE6F2ED07D719C /* ZoneAction.swift */; };
@@ -194,6 +195,7 @@
 		1C74FC256F5272ADC53756D0 /* PeripheralDevice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeripheralDevice.swift; sourceTree = "<group>"; };
 		208FBA496C2B66A3F9AE5F7A /* PerfProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerfProbe.swift; sourceTree = "<group>"; };
 		2098968590BDC7FC7E72C4B9 /* AlienMACApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlienMACApp.swift; sourceTree = "<group>"; };
+		24C6A9F12E3667D2FC4EE48B /* SystemSensorReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemSensorReader.swift; sourceTree = "<group>"; };
 		259DD21A2A01635AAC9739F4 /* FXMockDevice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FXMockDevice.swift; sourceTree = "<group>"; };
 		26969434DBA50FD36EB93B14 /* PeripheralCatalog.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = PeripheralCatalog.json; sourceTree = "<group>"; };
 		2836198BBBB3028A7048C3F6 /* LaptopSceneView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaptopSceneView.swift; sourceTree = "<group>"; };
@@ -398,6 +400,7 @@
 				A38B381E34D1E51B00B0F85B /* SettingsStore.swift */,
 				E02FFB264FDC3263194847C4 /* SiriIntents.swift */,
 				E450A5B7888969275154CC83 /* SMCReader.swift */,
+				24C6A9F12E3667D2FC4EE48B /* SystemSensorReader.swift */,
 				EA331434B6BCB3606A79E6AC /* TriggerEngine.swift */,
 				F253FD17BB68E1FDEEF57695 /* UpdateChecker.swift */,
 				2FFAA31385532D531A9BB7A8 /* VoiceControlController.swift */,
@@ -793,6 +796,7 @@
 				F275EA6F3E768D2D3EC9696E /* SecretStore.swift in Sources */,
 				8F77044AA461F46F36454790 /* SettingsStore.swift in Sources */,
 				2C086DE7DCC7FA58C14E8F4D /* SiriIntents.swift in Sources */,
+				7F4F7292BD6BE69A90207535 /* SystemSensorReader.swift in Sources */,
 				026B2D9C22BEF19A758564DA /* ThermalPanel.swift in Sources */,
 				1C9135E4ED4CCB9968709334 /* TriggerEngine.swift in Sources */,
 				7A399782A2DA132239BA9B65 /* TriggerRule.swift in Sources */,

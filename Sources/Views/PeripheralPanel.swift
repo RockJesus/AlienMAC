@@ -125,7 +125,8 @@ struct PeripheralPanel: View {
                 }
                 .buttonStyle(.plain)
                 .padding(.horizontal, 9).padding(.vertical, 4)
-                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.white.opacity(0.07)))
+                .background(Capsule(style: .continuous).fill(Color.white.opacity(0.07)))
+                .overlay(Capsule(style: .continuous).stroke(Color.white.opacity(0.12), lineWidth: 1))
             }
             .padding(.horizontal, 18)
             .padding(.top, 14)
@@ -176,8 +177,9 @@ struct PeripheralPanel: View {
                         .font(.system(size: 10.5 * AppTheme.fontScale))
                 }
                 .buttonStyle(.plain)
-                .padding(.horizontal, 8).padding(.vertical, 3)
-                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.white.opacity(0.07)))
+                .padding(.horizontal, 9).padding(.vertical, 3.5)
+                .background(Capsule(style: .continuous).fill(Color.white.opacity(0.07)))
+                .overlay(Capsule(style: .continuous).stroke(Color.white.opacity(0.12), lineWidth: 1))
             }
             if !lampDevices.isEmpty {
                 ForEach(lampDevices) { dev in
@@ -348,13 +350,15 @@ struct PeripheralPanel: View {
                 Button("去调试页看全部外设") { mode = .debug }
                     .buttonStyle(.plain)
                     .font(.system(size: 11 * AppTheme.fontScale))
-                    .padding(.horizontal, 10).padding(.vertical, 5)
-                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.cyan.opacity(0.18)))
+                    .padding(.horizontal, 11).padding(.vertical, 5)
+                    .background(Capsule(style: .continuous).fill(Color.cyan.opacity(0.18)))
+                    .overlay(Capsule(style: .continuous).stroke(Color.cyan.opacity(0.45), lineWidth: 1))
                 Button("复制诊断") { monitor.exportDiagnostics() }
                     .buttonStyle(.plain)
                     .font(.system(size: 11 * AppTheme.fontScale))
-                    .padding(.horizontal, 10).padding(.vertical, 5)
-                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.white.opacity(0.07)))
+                    .padding(.horizontal, 11).padding(.vertical, 5)
+                    .background(Capsule(style: .continuous).fill(Color.white.opacity(0.07)))
+                    .overlay(Capsule(style: .continuous).stroke(Color.white.opacity(0.12), lineWidth: 1))
                 Spacer()
             }
             .padding(.top, 12)
@@ -1103,7 +1107,7 @@ struct PeripheralPanel: View {
                         viewModel.assignPhysicalKey(page: monitor.lastUsagePage,
                                                     usage: monitor.lastUsage, to: bindSlot)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(AlienPillButtonStyle(prominent: true))
                     .controlSize(.small)
                     .disabled(viewModel.macroBindings[bindSlot]?.action == MacroAction.none)
                 }

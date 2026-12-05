@@ -83,7 +83,7 @@ struct MobileAccessView: View {
                 HStack {
                     Spacer()
                     Button("完成") { MobileAccessWindow.shared.close() }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(AlienPillButtonStyle(prominent: true))
                         .keyboardShortcut(.defaultAction)
                 }
             }
@@ -169,7 +169,7 @@ struct MobileAccessView: View {
                 Button(port80.enabled ? "停用" : "启用") {
                     if port80.enabled { port80.disable() } else { port80.enable() }
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(AlienPillButtonStyle())
                 .controlSize(.small)
                 .disabled(port80.busy)
             }

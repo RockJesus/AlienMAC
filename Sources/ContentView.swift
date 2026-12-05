@@ -1021,14 +1021,8 @@ struct ContentView: View {
                 case .debug:
                     VStack(spacing: 0) {
                         HStack {
-                            Picker("", selection: $debugSection) {
-                                Text("机型").tag(0)
-                                Text("外设库").tag(1)
-                                Text("外设调试").tag(2)
-                                Text("主机日志").tag(3)
-                            }
-                            .pickerStyle(.segmented)
-                            .labelsHidden()
+                            PillSegmented(options: [(0, "机型"), (1, "外设库"), (2, "外设调试"), (3, "主机日志")],
+                                          selection: $debugSection)
                             .frame(width: 390)
                             Spacer()
                         }
@@ -1134,13 +1128,13 @@ struct ContentView: View {
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 4)
                                 .background(
-                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    Capsule(style: .continuous)
                                         .fill(viewModel.currentEffect == effect
                                               ? Color(red: 0.0, green: 0.82, blue: 1).opacity(0.22)
                                               : Color.white.opacity(0.05))
                                 )
                                 .overlay(
-                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    Capsule(style: .continuous)
                                         .stroke(viewModel.currentEffect == effect
                                                 ? Color(red: 0.0, green: 0.82, blue: 1).opacity(0.75)
                                                 : Color.white.opacity(0.08), lineWidth: 1)
@@ -1361,7 +1355,7 @@ struct ContentView: View {
                         Label("清除单键配色", systemImage: "arrow.uturn.backward")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(AlienPillButtonStyle())
                 }
 
                 HStack(spacing: 8) {
@@ -1371,7 +1365,7 @@ struct ContentView: View {
                         Label("应用", systemImage: "checkmark.circle.fill")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(AlienPillButtonStyle(prominent: true))
                     .help("把当前配色/效果应用到全部灯区并写入设置")
 
                     Button {
@@ -1379,7 +1373,7 @@ struct ContentView: View {
                     } label: {
                         Text("取消").frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(AlienPillButtonStyle())
                     .disabled(!viewModel.hasUnappliedEdits)
                     .help("放弃本轮未应用的改动，退回上次应用的状态")
                 }
@@ -1391,7 +1385,7 @@ struct ContentView: View {
                         Label("撤销", systemImage: "arrow.uturn.backward")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(AlienPillButtonStyle())
                     .disabled(!viewModel.canUndo)
                     .help("⌘Z 撤销上一步灯光改动")
 
@@ -1401,7 +1395,7 @@ struct ContentView: View {
                         Label("重做", systemImage: "arrow.uturn.forward")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(AlienPillButtonStyle())
                     .disabled(!viewModel.canRedo)
                     .help("⇧⌘Z 重做下一步")
 
@@ -1410,7 +1404,7 @@ struct ContentView: View {
                     } label: {
                         Text(viewModel.isLightsOff ? "开灯" : "关灯").frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(AlienPillButtonStyle())
                 }
 
                 zoneActionSection
@@ -1424,7 +1418,7 @@ struct ContentView: View {
                     Label("存为预设", systemImage: "star")
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(AlienPillButtonStyle())
 
                 VStack(alignment: .leading, spacing: 8) {
                     Text("快捷主题")
@@ -1985,21 +1979,21 @@ struct ContentView: View {
                         } label: {
                             Label("导出预设", systemImage: "square.and.arrow.up")
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(AlienPillButtonStyle())
                         .help("把“我的预设”导出成 JSON，可分享或备份")
                         Button {
                             importPresetFile()
                         } label: {
                             Label("导入预设", systemImage: "square.and.arrow.down")
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(AlienPillButtonStyle())
                         .help("从 JSON 恢复预设，同名预设会自动加后缀，不覆盖")
                         Button {
                             importATHThemeFile()
                         } label: {
                             Label("导入 .ath", systemImage: "square.and.arrow.down")
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(AlienPillButtonStyle())
                         .help("读取 AWCC 保存的主题文件，把每区配色搬过来")
                         Button {
                             newPresetName = suggestedPresetName
@@ -2007,7 +2001,7 @@ struct ContentView: View {
                         } label: {
                             Label("保存当前", systemImage: "plus.circle")
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(AlienPillButtonStyle())
                     }
 
                     if inlinePresetNaming {
@@ -2020,7 +2014,7 @@ struct ContentView: View {
                                 .onSubmit { commitInlinePreset() }
                             Button("取消") { inlinePresetNaming = false }
                             Button("保存") { commitInlinePreset() }
-                                .buttonStyle(.borderedProminent)
+                                .buttonStyle(AlienPillButtonStyle(prominent: true))
                                 .disabled(newPresetName.trimmingCharacters(in: .whitespaces).isEmpty)
                         }
                         .padding(.vertical, 4)
@@ -2333,13 +2327,13 @@ struct ContentView: View {
                                 .font(.system(size: 15 * AppTheme.fontScale, weight: .medium))
                                 .frame(width: 30, height: 26)
                                 .background(
-                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    Capsule(style: .continuous)
                                         .fill(scheduleWeekdays.contains(bit)
                                               ? Color(red: 0.0, green: 0.82, blue: 1).opacity(0.22)
                                               : Color.white.opacity(0.05))
                                 )
                                 .overlay(
-                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    Capsule(style: .continuous)
                                         .stroke(scheduleWeekdays.contains(bit)
                                                 ? Color(red: 0.0, green: 0.82, blue: 1).opacity(0.7)
                                                 : Color.white.opacity(0.08), lineWidth: 1)
@@ -2592,7 +2586,7 @@ struct ContentView: View {
                             } label: {
                                 Label(showAddSchedule ? "收起" : "添加定时", systemImage: showAddSchedule ? "minus" : "plus")
                             }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(AlienPillButtonStyle())
                             Spacer()
                             if !schedule.lastFiredText.isEmpty {
                                 Text("最近触发 \(schedule.lastFiredText)")
@@ -2630,7 +2624,7 @@ struct ContentView: View {
                                 .frame(width: 120)
                             Spacer()
                             Button("重连") { ha.reconnect() }
-                                .buttonStyle(.bordered)
+                                .buttonStyle(AlienPillButtonStyle())
                         }
                         HStack(spacing: 8) {
                             Circle()
@@ -2927,7 +2921,7 @@ struct ContentView: View {
                 Button("取消") { showSavePresetSheet = false }.keyboardShortcut(.cancelAction)
                 Button("保存") { commitPreset() }
                     .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(AlienPillButtonStyle(prominent: true))
                     .disabled(newPresetName.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }

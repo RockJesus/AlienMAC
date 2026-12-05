@@ -227,7 +227,7 @@ struct ModelCatalogPanel: View {
             .padding(.vertical, 6)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                RoundedRectangle(cornerRadius: 7)
+                Capsule(style: .continuous)
                     .fill(isSelected ? Color.cyan.opacity(0.16) : Color.clear)
             )
         }
@@ -244,7 +244,7 @@ struct ModelCatalogPanel: View {
                 .foregroundColor(.purple)
         }
         .padding(.horizontal, 6).padding(.vertical, 2)
-        .background(RoundedRectangle(cornerRadius: 5).fill(Color.purple.opacity(0.12)))
+        .background(Capsule(style: .continuous).fill(Color.purple.opacity(0.12)))
     }
 
     // MARK: - 右侧详情
@@ -266,7 +266,7 @@ struct ModelCatalogPanel: View {
                         Text("\(c.key) \(c.name)")
                             .font(.system(size: 9.5 * AppTheme.fontScale, design: .monospaced))
                             .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(0.07)))
+                            .background(Capsule(style: .continuous).fill(Color.white.opacity(0.07)))
                             .foregroundColor(.cyan)
                     }
                 }
@@ -331,12 +331,8 @@ struct ModelCatalogPanel: View {
                              + (d.keys.isEmpty ? "" : " · \(d.keys.count) 宏键"))
                             .font(.system(size: 9.5 * AppTheme.fontScale, design: .monospaced))
                             .foregroundColor(.green.opacity(0.9))
-                        Picker("", selection: $officialOnly) {
-                            Text("官方 6.x").tag(true)
-                            Text("社区表").tag(false)
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
+                        PillSegmented(options: [(true, "官方 6.x"), (false, "社区表")],
+                                      selection: $officialOnly, compact: true)
                         .frame(width: 132)
                     }
                 }
@@ -385,7 +381,7 @@ struct ModelCatalogPanel: View {
                 .foregroundColor(value?.isEmpty == false ? (external ? .orange : .green) : .secondary)
         }
         .padding(.horizontal, 6).padding(.vertical, 2)
-        .background(RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(0.05)))
+        .background(Capsule(style: .continuous).fill(Color.white.opacity(0.05)))
     }
 
     // MARK: - 官方 6.x 灯区
@@ -396,7 +392,7 @@ struct ModelCatalogPanel: View {
                 Text(verbatim: d.model)
                     .font(.system(size: 9.5 * AppTheme.fontScale, design: .monospaced))
                     .padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(RoundedRectangle(cornerRadius: 5).fill(Color.green.opacity(0.14)))
+                    .background(Capsule(style: .continuous).fill(Color.green.opacity(0.14)))
                     .foregroundColor(.green)
                 Text(d.name)
                     .font(.system(size: 10 * AppTheme.fontScale))

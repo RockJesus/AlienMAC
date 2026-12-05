@@ -301,7 +301,7 @@ struct MenuBarContent: View {
                           systemImage: viewModel.isLightsOff ? "lightbulb.fill" : "lightbulb.slash")
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(AlienPillButtonStyle())
 
                 Button {
                     NSApp.activate(ignoringOtherApps: true)
@@ -309,7 +309,7 @@ struct MenuBarContent: View {
                     Label("主界面", systemImage: "macwindow")
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(AlienPillButtonStyle())
             }
 
             Divider()
