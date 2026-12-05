@@ -66,6 +66,8 @@ struct ContentView: View {
     @ObservedObject private var fx = AlienFXController.shared
     @ObservedObject private var awcc6 = AWCC6Presets.shared
     @ObservedObject private var power = PowerStateWatcher.shared
+    /// 外设连接：机身穿 FX 控制器，AW558 这类走外设通道，两者状态分开算
+    @ObservedObject private var peripherals = PeripheralMonitor.shared
 
     @State private var awcc6Animation = "不套用"
     @State private var powerMapExpanded = false
@@ -447,19 +449,97 @@ struct ContentView: View {
         .buttonStyle(.plain)
     }
 
+    /// 本机在线的外设（排除机身内置灯控）：AW558 这类鼠标算外设，不算「机身」
+    private var livePeripherals: [PeripheralDevice] {
+        // 一只鼠标会挂好几个 HID 接口，按 VID:PID 去重才算「几台」
+        var seen = Set<String>()
+        return peripherals.devices.filter { d in
+            guard !d.isBuiltIn else { return false }
+            guard PeripheralCatalog.shared.family(for: d).canSend else { return false }
+            return seen.insert("\(d.vendorID):\(d.productID)").inserted
+        }
+    }
+
+    /// 外设短名：设备库里的型号优先，取不到就用 HID 产品名
+    private var peripheralName: String? {
+        guard let first = livePeripherals.first else { return nil }
+        if let model = PeripheralCatalog.shared.device(vid: first.vendorID, pid: first.productID)?.model,
+           !model.isEmpty {
+            // 设备库 model 常是整串产品名，压成型号码（AW558）
+            return Self.shortHardwareName(model)
+        }
+        return Self.shortHardwareName(first.product)
+    }
+
+    /// 从 "Alienware Advanced Gaming Mouse AW558" 里挑出 AW558 这种型号码
+    private static func shortHardwareName(_ raw: String) -> String {
+        let tokens = raw.split(separator: " ").map(String.init)
+        if let code = tokens.first(where: { t in
+            let up = t.uppercased()
+            guard up.hasPrefix("AW"), up.count > 2 else { return false }
+            return up.dropFirst(2).allSatisfy { $0.isNumber }
+        }) { return code }
+        return tokens.last ?? raw
+    }
+
+    /// 设备连接状态：机身 FX 与外设各算一份
+    private enum LinkState { case none, host, peripheral, both }
+
+    private var linkState: LinkState {
+        let hasPeripheral = !livePeripherals.isEmpty
+        if viewModel.isConnected && hasPeripheral { return .both }
+        if viewModel.isConnected { return .host }
+        if hasPeripheral { return .peripheral }
+        return .none
+    }
+
+    /// 状态徽标 / 底栏共用的口径文案
+    private var linkSummary: String {
+        switch linkState {
+        case .none:       return "未连接"
+        case .host:       return "已连接"
+        case .both:       return "机身 + \(livePeripherals.count) 外设"
+        case .peripheral: return (peripheralName ?? "外设") + " 已连接"
+        }
+    }
+
+    private var linkColor: Color {
+        switch linkState {
+        case .none:       return .red
+        case .host:       return Color(red: 0.2, green: 0.95, blue: 0.6)
+        case .both:       return Color(red: 0.2, green: 0.95, blue: 0.6)
+        case .peripheral: return Color(red: 0.30, green: 0.85, blue: 1.0)
+        }
+    }
+
     private var statusBadge: some View {
         HStack(spacing: 5) {
             Circle()
-                .fill(viewModel.isConnected ? Color(red: 0.2, green: 0.95, blue: 0.6) : Color.red)
+                .fill(linkColor)
                 .frame(width: 6, height: 6)
-                .shadow(color: viewModel.isConnected ? .green : .red, radius: 3)
-            Text(viewModel.isConnected ? "已连接" : "未连接")
+                .shadow(color: linkColor, radius: 3)
+            Text(linkSummary)
                 .font(.system(size: 11.5 * AppTheme.fontScale, weight: .medium))
                 .foregroundColor(.secondary)
+                .lineLimit(1)
         }
         .padding(.horizontal, 9).padding(.vertical, 5)
         .background(.ultraThinMaterial, in: Capsule())
         .overlay(Capsule().stroke(Color.white.opacity(0.08), lineWidth: 1))
+        .help(linkHelp)
+    }
+
+    private var linkHelp: String {
+        var parts: [String] = []
+        parts.append(viewModel.isConnected
+                     ? "机身 FX 控制器：已连接（\(viewModel.controller.model.name)）"
+                     : "机身 FX 控制器：未连接（这台机器没有 Alienware 机身灯控）")
+        if let name = peripheralName {
+            parts.append("外设：\(name) ×\(livePeripherals.count)，可下发")
+        } else {
+            parts.append("外设：未检测到可下发的外设")
+        }
+        return parts.joined(separator: "\n")
     }
 
     private func glassButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
@@ -571,9 +651,12 @@ struct ContentView: View {
                 .fill(Color.white.opacity(0.07))
                 .frame(height: 1)
             HStack(spacing: 7) {
-                PulsingDot(active: viewModel.isConnected)
+                PulsingDot(active: linkState != .none)
                 Menu {
                     Button("打开机型库") { page = .models }
+                    if !livePeripherals.isEmpty {
+                        Button("打开外设页（\(peripheralName ?? "外设")）") { page = .peripherals }
+                    }
                     Menu("手动指定机型") {
                         Button("自动识别") { viewModel.controller.selectModel(nil) }
                         Divider()
@@ -591,7 +674,11 @@ struct ContentView: View {
                             .font(.system(size: 11.5 * AppTheme.fontScale, weight: .semibold))
                             .foregroundColor(Color(red: 0.36, green: 0.95, blue: 0.58))
                     } else {
-                        Text((viewModel.isConnected ? viewModel.controller.model.shortName : "未连接") + " \u{2304}")
+                        Text((linkState == .none
+                              ? "未连接"
+                              : (viewModel.isConnected
+                                 ? viewModel.controller.model.shortName + (livePeripherals.count > 1 ? " +\(livePeripherals.count) 外设" : "")
+                                 : (peripheralName ?? "外设"))) + " \u{2304}")
                             .font(.system(size: 11.5 * AppTheme.fontScale, weight: .medium))
                             .foregroundColor(.secondary)
                     }
@@ -647,6 +734,7 @@ struct ContentView: View {
                 }
                 .buttonStyle(.plain)
                 .help(updateEntryHelp)
+                .fixedSize()
             }
             .padding(.horizontal, 16)
             .frame(height: 44)
@@ -2782,7 +2870,7 @@ struct ContentView: View {
                     InfoRow(label: "板载型号", value: viewModel.controller.boardModelCode ?? "—")
                 }
                 GridRow {
-                    InfoRow(label: "连接", value: viewModel.isConnected ? "已连接" : "未连接")
+                    InfoRow(label: "连接", value: linkSummary + (livePeripherals.isEmpty ? "" : "（外设通道可用）"))
                 }
             }
             .padding(14)
