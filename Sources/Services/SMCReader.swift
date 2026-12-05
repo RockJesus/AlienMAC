@@ -401,8 +401,8 @@ final class SMCReader {
         "Tc0a": "CPU 簇", "Tc0b": "CPU 簇 2", "Tc0x": "CPU 邻近", "Tc0z": "CPU 邻近 2",
         "TCMb": "CPU 内存簇", "TCMz": "CPU 内存簇 2",
         "TG0B": "GPU", "TG0C": "GPU 2", "TG0V": "GPU 热点",
-        "TG1B": "GPU 集群 1", "TG2B": "GPU 集群 2", "TR0Z": "机身 0Z",
-        "TH0T": "SSD", "TH0x": "SSD 2"
+        "TG1B": "GPU 集群 1", "TG2B": "GPU 集群 2", "TR0Z": "机身",
+        "TH0T": "固态硬盘", "TH0x": "固态硬盘 2"
     ]
 
     /// 温度键 → 中文名。界面上一律只出中文，原始键名放进 .help 里备查。
@@ -502,7 +502,7 @@ final class SMCReader {
             var name = SMCReader.label(meta.key)
             if let n = usedNames[name] {
                 usedNames[name] = n + 1
-                name += " ·\(n + 1)"
+                name += " 副\(n + 1)"
             } else {
                 usedNames[name] = 1
             }
