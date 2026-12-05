@@ -68,10 +68,15 @@ final class MQTTClient {
         openSocket(config)
     }
 
+    /// TCP 层是否已经握手成功。用来区分「端口根本没连上」和「连上了但 CONNACK 之前就被对端 FIN」
+    /// 这两种完全不同的失败：前者改网络/端口，后者要改 CONNECT 报文或 broker 配置。
+    private var tcpReady = false
+
     private func openSocket(_ config: Config) {
         closeSocket()
         buffer.removeAll()
         reportedFailure = false
+        tcpReady = false
 
         guard let port = NWEndpoint.Port(rawValue: config.port) else { return }
         let conn = NWConnection(host: NWEndpoint.Host(config.host), port: port, using: .tcp)
@@ -81,7 +86,10 @@ final class MQTTClient {
             guard let self else { return }
             switch state {
             case .ready:
-                self.queue.async { self.sendConnectPacket(config) }
+                self.queue.async {
+                    self.tcpReady = true
+                    self.sendConnectPacket(config)
+                }
             case .waiting(let error):
                 // 端口不通 / 被防火墙拦下时 NWConnection 会一直停在 waiting，
                 // 以前这里什么都不做，界面就永远显示「正在连接」。
@@ -147,6 +155,7 @@ final class MQTTClient {
         connectTimeoutWork?.cancel(); connectTimeoutWork = nil
         closeSocket()
         isConnected = false
+        tcpReady = false
     }
 
     private func closeSocket() {
@@ -162,6 +171,12 @@ final class MQTTClient {
         isConnected = false
         pingTimer?.cancel(); pingTimer = nil
         if wasConnected { DispatchQueue.main.async { self.onDisconnected?() } }
+        // TCP 已经通了却在 CONNACK 之前被对端关掉：这不是网络问题，是握手层被拒。
+        // 以前这种情形什么原因都不写，界面只留一句干巴巴的「连不上」，最难查。
+        if !wasConnected && tcpReady {
+            reportFailure("端口通了但对方立刻断开（CONNECT 被拒：检查客户端 ID、broker 是否允许该账号、以及 1883 是否真是 MQTT 端口）")
+        }
+        tcpReady = false
         guard wantConnected else { return }
         DispatchQueue.main.async { self.scheduleReconnect() }
     }

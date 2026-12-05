@@ -3,7 +3,8 @@
 //  AlienMAC
 //
 //  接入 Home Assistant（MQTT Discovery）：把键盘灯与整机灯作为两盏带 RGB 与灯效的灯发布到 HA，
-//  并订阅 HA 下发的开关 / 亮度 / 颜色 / 灯效命令。配合 HA 的 Mosquitto broker 加载项使用。
+//  并把检测到的 Alienware / Dell 外设作为只读实体（连接状态、类别、灯区数、接口页）一并发布；
+//  同时订阅 HA 下发的开关 / 亮度 / 颜色 / 灯效命令。配合 HA 的 Mosquitto broker 加载项使用。
 //
 
 import Foundation
@@ -35,12 +36,19 @@ final class HomeAssistantBridge: ObservableObject {
     @Published private(set) var connected: Bool = false
     /// 已经停止自动重连（连续失败或 broker 拒绝登录），需要用户改配置/点重连
     @Published private(set) var gaveUp: Bool = false
+    /// 已发布到 HA 的实体总数（2 盏灯 + 每台外设若干只读实体），界面直接显示，省得去 HA 里数
+    @Published private(set) var entityCount: Int = 0
+    /// 断线自检（主动 offline 再重连）的结果文案
+    @Published private(set) var selfCheckText: String = ""
 
     // MARK: - 内部
 
     private let client = MQTTClient()
     private var stateTimer: Timer?
     private var lastSignature = ""
+    /// 外设清单签名：VID:PID + 型号，变了才重发 discovery
+    private var lastPeripheralSignature = ""
+    private var publishedPeripheralVidPids: Set<String> = []
     /// 改主机/账号/前缀后别让用户手动点「重连」：输入停顿 1 秒自动重连一次
     private var editReconnectWork: DispatchWorkItem?
     private var lastFailReason = ""
@@ -107,6 +115,10 @@ final class HomeAssistantBridge: ObservableObject {
         guard !Self.didBootstrap else { return }
         Self.didBootstrap = true
         if enabled { start() }
+        // 取证/演示用：headless 跑起来后自动做一次断线自检（界面按钮用 AX 点不到时靠这个验证）
+        if ProcessInfo.processInfo.environment["ALIENMAC_HA_SELFCHECK"] == "1" {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in self?.runSelfCheck() }
+        }
     }
 
     /// 设置页「重连」按钮
@@ -210,12 +222,40 @@ final class HomeAssistantBridge: ObservableObject {
         gaveUp = false
         lastFailReason = ""
         NSLog("HA_MQTT_CONNECTED")
-        status = "已连接 · 已发布 2 个灯实体"
         client.publish(topic: availabilityTopic, payload: "online", retain: true)
         publishDiscovery()
+        publishPeripherals(force: true)
+        updateStatusText()
         client.subscribe(keyboardCommandTopic)
         client.subscribe(chassisCommandTopic)
         startStateTimer()
+    }
+
+    /// 状态文案统一在这里拼，实体数一变（插拔外设）就跟着更新
+    private func updateStatusText() {
+        let peripheralCount = currentPeripherals().count
+        if peripheralCount > 0 {
+            status = "已连接 · 已发布 \(entityCount) 个实体（2 盏灯 + \(peripheralCount) 台外设）"
+        } else {
+            status = "已连接 · 已发布 \(entityCount) 个实体（2 盏灯，未发现外设）"
+        }
+    }
+
+    /// 断线自检：主动把 availability 置 offline 再断开，2 秒后自动重连。
+    /// 用来确认 LWT / 可用性链路真的通（HA 里实体应灰掉再亮起），而不是只看界面写「已连接」。
+    func runSelfCheck() {
+        guard enabled, client.isConnected else {
+            selfCheckText = "先等连接成功再自检"
+            return
+        }
+        selfCheckText = "已发 offline 并断开，2 秒后重连…"
+        client.publish(topic: availabilityTopic, payload: "offline", retain: true)
+        client.disconnect()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+            guard let self else { return }
+            self.reconnect()
+            self.selfCheckText = "已重连：HA 里这几个实体应先是灰的、随后恢复"
+        }
     }
 
     private func handleDisconnected() {
@@ -228,9 +268,11 @@ final class HomeAssistantBridge: ObservableObject {
     // MARK: - Discovery
 
     private func publishDiscovery() {
+        // identifiers 必须跟 topic 前缀一起变：以前写死 "alienmac"，两台机器接同一个 broker
+        // 会被 HA 合并成同一台设备，实体互相覆盖。
         let device: [String: Any] = [
-            "identifiers": ["alienmac"],
-            "name": "AlienMAC",
+            "identifiers": ["\(prefix)"],
+            "name": prefix == "alienmac" ? "AlienMAC" : "AlienMAC（\(prefix)）",
             "manufacturer": "RockJesus",
             "model": "Alienware 17 R4"
         ]
@@ -275,12 +317,148 @@ final class HomeAssistantBridge: ObservableObject {
         }
     }
 
+    // MARK: - 外设实体
+
+    /// 一台物理外设会暴露多个 HID 接口（本体页、厂商私有页、LED 页），按 VID:PID 合并成一台，
+    /// 否则 HA 里会冒出七八个同名设备互相打架。
+    private func currentPeripherals() -> [PeripheralDevice] {
+        var map: [String: PeripheralDevice] = [:]
+        for d in PeripheralMonitor.shared.devices where !d.isBuiltIn {
+            if map[d.vidPid] == nil { map[d.vidPid] = d }
+        }
+        return map.values.sorted { $0.vidPid < $1.vidPid }
+    }
+
+    /// 实体 id / topic 里的设备段：用前缀 + VID_PID，两台机器接同一 broker 也不会撞
+    private func peripheralSlug(_ vidPid: String) -> String {
+        "\(prefix)_\(vidPid.replacingOccurrences(of: ":", with: "_").lowercased())"
+    }
+
+    private func peripheralTopic(_ vidPid: String, _ leaf: String) -> String {
+        "\(prefix)/periph/\(peripheralSlug(vidPid))/\(leaf)"
+    }
+
+    private func publishPeripherals(force: Bool = false) {
+        let list = currentPeripherals()
+        let signature = list.map { "\($0.vidPid)#\($0.catalogModel)" }.joined(separator: ",")
+        let changed = signature != lastPeripheralSignature
+        lastPeripheralSignature = signature
+
+        // 拔掉的设备要清掉 discovery，否则 HA 里会永远留着一台「在线」的外设
+        let alive = Set(list.map { $0.vidPid })
+        for gone in publishedPeripheralVidPids.subtracting(alive) {
+            clearPeripheral(gone)
+        }
+        publishedPeripheralVidPids = alive
+
+        for d in list {
+            if changed || force { publishPeripheralDiscovery(d) }
+            pushPeripheralState(d)
+        }
+        updateEntityCount()
+        // 外设是插拔后才有/才消失的：清单变了就同步状态文案，否则界面会一直停在初次连接那句
+        if changed && connected { updateStatusText() }
+    }
+
+    /// 每台外设一组只读实体：连接状态 + 类别 + 灯区数 + 接口页。
+    /// 先只做「看得见」：外设灯控下发要等真机协议稳定后再开放，免得 HA 一样板操作把外设灯打乱。
+    private func publishPeripheralDiscovery(_ d: PeripheralDevice) {
+        let slug = peripheralSlug(d.vidPid)
+        let availability: [[String: Any]] = [
+            ["topic": availabilityTopic, "payload_available": "online", "payload_not_available": "offline"],
+            ["topic": peripheralTopic(d.vidPid, "availability"), "payload_available": "online", "payload_not_available": "offline"]
+        ]
+        let device: [String: Any] = [
+            "identifiers": ["\(slug)"],
+            "name": d.catalogModel,
+            "manufacturer": d.manufacturer.isEmpty ? "Alienware" : d.manufacturer,
+            "model": d.catalogModel,
+            "via_device": prefix
+        ]
+
+        let connected: [String: Any] = [
+            "name": "连接",
+            "unique_id": "\(slug)_connected",
+            "state_topic": peripheralTopic(d.vidPid, "connected"),
+            "payload_on": "ON",
+            "payload_off": "OFF",
+            "device_class": "connectivity",
+            "availability": availability,
+            "device": device
+        ]
+        let category: [String: Any] = [
+            "name": "类别",
+            "unique_id": "\(slug)_category",
+            "state_topic": peripheralTopic(d.vidPid, "category"),
+            "icon": "mdi:usb",
+            "availability": availability,
+            "device": device
+        ]
+        let leds: [String: Any] = [
+            "name": "灯区数",
+            "unique_id": "\(slug)_leds",
+            "state_topic": peripheralTopic(d.vidPid, "leds"),
+            "unit_of_measurement": "区",
+            "entity_category": "diagnostic",
+            "availability": availability,
+            "device": device
+        ]
+        let iface: [String: Any] = [
+            "name": "接口",
+            "unique_id": "\(slug)_iface",
+            "state_topic": peripheralTopic(d.vidPid, "iface"),
+            "entity_category": "diagnostic",
+            "availability": availability,
+            "device": device
+        ]
+
+        let entries: [(String, [String: Any])] = [
+            ("binary_sensor/\(slug)_connected", connected),
+            ("sensor/\(slug)_category", category),
+            ("sensor/\(slug)_leds", leds),
+            ("sensor/\(slug)_iface", iface)
+        ]
+        for (topic, payload) in entries {
+            if let text = encode(payload) {
+                client.publish(topic: "homeassistant/\(topic)/config", payload: text, retain: true)
+            }
+        }
+    }
+
+    private func pushPeripheralState(_ d: PeripheralDevice) {
+        client.publish(topic: peripheralTopic(d.vidPid, "availability"), payload: "online", retain: true)
+        client.publish(topic: peripheralTopic(d.vidPid, "connected"), payload: "ON", retain: true)
+        client.publish(topic: peripheralTopic(d.vidPid, "category"), payload: d.category, retain: true)
+        client.publish(topic: peripheralTopic(d.vidPid, "leds"), payload: "\(d.ledCount)", retain: true)
+        client.publish(topic: peripheralTopic(d.vidPid, "iface"), payload: "\(d.vidPid) · \(d.usageText)", retain: true)
+    }
+
+    /// 空 payload + retain 是 MQTT Discovery 的删除约定：HA 收到就移除该实体
+    private func clearPeripheral(_ vidPid: String) {
+        let slug = peripheralSlug(vidPid)
+        let topics = [
+            "homeassistant/binary_sensor/\(slug)_connected/config",
+            "homeassistant/sensor/\(slug)_category/config",
+            "homeassistant/sensor/\(slug)_leds/config",
+            "homeassistant/sensor/\(slug)_iface/config",
+            peripheralTopic(vidPid, "availability")
+        ]
+        for topic in topics { client.publish(topic: topic, payload: "", retain: true) }
+    }
+
+    private func updateEntityCount() {
+        // 2 盏灯 + 每台外设 4 只只读实体
+        entityCount = 2 + currentPeripherals().count * 4
+    }
+
     // MARK: - 状态上报
 
     private func startStateTimer() {
         stateTimer?.invalidate()
         let timer = Timer(timeInterval: 1.5, repeats: true) { [weak self] _ in
             self?.publishStateIfChanged()
+            // 外设是随时插拔的：同一个心跳里顺带核对清单，插上就补实体、拔掉就清掉
+            self?.publishPeripherals()
         }
         RunLoop.main.add(timer, forMode: .common)
         stateTimer = timer

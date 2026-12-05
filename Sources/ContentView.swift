@@ -2602,7 +2602,7 @@ struct ContentView: View {
                     }
 
                     settingSection(title: "接入 Home Assistant", icon: "house") {
-                        Toggle("通过 MQTT 接入 HAOS（自动发现两盏灯）", isOn: $ha.enabled)
+                        Toggle("通过 MQTT 接入 HAOS（自动发现灯与外设）", isOn: $ha.enabled)
                         HStack(spacing: 8) {
                             Text("主机").frame(width: 52, alignment: .leading)
                             TextField("MQTT 主机，如 homeassistant.local", text: $ha.host)
@@ -2626,6 +2626,8 @@ struct ContentView: View {
                                 .textFieldStyle(.roundedBorder)
                                 .frame(width: 120)
                             Spacer()
+                            Button("断线自检") { ha.runSelfCheck() }
+                                .buttonStyle(AlienPillButtonStyle())
                             Button("重连") { ha.reconnect() }
                                 .buttonStyle(AlienPillButtonStyle())
                         }
@@ -2647,7 +2649,13 @@ struct ContentView: View {
                                     .font(.system(size: 12 * AppTheme.fontScale)).foregroundColor(.secondary).lineLimit(1)
                             }
                         }
-                        Text("先在 HA 的 Mosquitto broker 加载项里建账号（或直接用现有 MQTT 账号），把主机、端口、用户名密码填这里。连上后 HA 会自动发现「AlienMAC 键盘灯」和「AlienMAC 整机灯」两盏带 RGB 调色、亮度与灯效的灯；在 HA 里开关/调色会实时下发到机器，机器状态也会回报 HA。")
+                        if !ha.selfCheckText.isEmpty {
+                            Text(ha.selfCheckText)
+                                .font(.system(size: 12 * AppTheme.fontScale))
+                                .foregroundColor(Color(red: 0.62, green: 0.85, blue: 1.0))
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Text("先在 HA 的 Mosquitto broker 加载项里建账号（或直接用现有 MQTT 账号），把主机、端口、用户名密码填这里。连上后 HA 会自动发现这台机器的「键盘灯」「整机灯」，以及每个 Alienware / Dell 外设（鼠标、键盘、耳机等）的连接状态、类别、灯区数与接口页；前缀不同就等于两台独立设备，接同一个 broker 也不会互相覆盖。点「断线自检」会主动把可用性置为离线再重连，用来确认 HA 里这些实体确实会灰掉再恢复。外设目前只做只读展示，灯控下发等真机协议稳定后再放开。")
                             .font(.system(size: 13 * AppTheme.fontScale)).foregroundColor(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
