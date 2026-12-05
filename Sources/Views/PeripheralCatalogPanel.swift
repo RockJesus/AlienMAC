@@ -18,9 +18,7 @@ struct PeripheralCatalogPanel: View {
     @State private var keyword: String = ""
     @State private var category: String = "全部"
     @State private var channel: String = "全部"
-    @State private var importNote: String = ""
     @State private var noteOpen = false
-    @State private var showModels = ProcessInfo.processInfo.environment["ALIENMAC_MODELS"] == "1"
 
     private let channels = ["全部", "可下发", "只识别"]
 
@@ -78,21 +76,9 @@ struct PeripheralCatalogPanel: View {
         VStack(alignment: .leading, spacing: PanelMetrics.headerGap) {
             header
 
-            if showModels {
-                Button {
-                    showModels = false
-                } label: {
-                    Label("返回设备库", systemImage: "chevron.left")
-                        .font(.system(size: 11.5 * AppTheme.fontScale))
-                }
-                .buttonStyle(.plain)
-                .foregroundColor(.cyan)
-                ModelCatalogPanel()
-            } else {
-                filterBar
-                list
-                footnote
-            }
+            filterBar
+            list
+            footnote
         }
         .padding(PanelMetrics.pagePadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -116,12 +102,6 @@ struct PeripheralCatalogPanel: View {
                     .background(Color.green.opacity(0.10), in: Capsule())
                     .overlay(Capsule().stroke(Color.green.opacity(0.22), lineWidth: 1))
                     .help("AWCC 6.x 提取结果里已收进的外设款数")
-            }
-            PanelPillButton(title: "机型库 \(ModelCatalog.shared.modelCount)", icon: "laptopcomputer") {
-                showModels.toggle()
-            }
-            PanelPillButton(title: "导入 6.x", icon: "square.and.arrow.down") {
-                importExtension()
             }
             if !inline {
                 PanelPillButton(title: "关闭", icon: "xmark") {
@@ -332,12 +312,6 @@ struct PeripheralCatalogPanel: View {
                     Text("这里列哪些设备、通道那列是什么意思")
                         .font(.system(size: 11.5 * AppTheme.fontScale, weight: .medium))
                     Spacer()
-                    if !importNote.isEmpty {
-                        Text(importNote)
-                            .font(.system(size: 10.5 * AppTheme.fontScale))
-                            .foregroundColor(.green)
-                            .lineLimit(1)
-                    }
                     Image(systemName: noteOpen ? "chevron.up" : "chevron.down")
                         .font(.system(size: 10))
                         .foregroundColor(.secondary)
@@ -347,7 +321,7 @@ struct PeripheralCatalogPanel: View {
             .buttonStyle(.plain)
 
             if noteOpen {
-                Text("数据源：AWCC 5.2.42 反解设备库 + AWCC 6.14 FXMetadata。这里只列外设：鼠标 / 键盘 / 显示器 / 耳机 / 接收器；笔记本、台式机整机与内置键盘已独立成机型域，点页头「机型库」查看。")
+                Text("数据源：AWCC 5.2.42 反解设备库 + AWCC 6.14 FXMetadata。这里只列外设：鼠标 / 键盘 / 显示器 / 耳机 / 接收器；笔记本、台式机整机与内置键盘已独立成机型域，从底部状态条的设备菜单里打开「机型库」查看。")
                     .font(.system(size: 11 * AppTheme.fontScale))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -362,17 +336,4 @@ struct PeripheralCatalogPanel: View {
         .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.white.opacity(0.04)))
     }
 
-    private func importExtension() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.json]
-        panel.canChooseFiles = true
-        panel.canChooseDirectories = false
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        let added = extensionStore.importFile(url)
-        if added == 0 && extensionStore.profiles.isEmpty {
-            importNote = "没读到 alienmac.awcc6/1 结构，文件没被采纳"
-        } else {
-            importNote = "已导入 \(added) 款 6.x 外设：\(extensionStore.sourceVersion.isEmpty ? "版本未知" : extensionStore.sourceVersion)"
-        }
-    }
 }
