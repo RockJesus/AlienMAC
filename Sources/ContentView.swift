@@ -196,14 +196,6 @@ struct ContentView: View {
                         }
                         .allowsHitTesting(true)
                     }
-                    .overlay(alignment: .bottomLeading) {
-                        if exploded {
-                            explodeLegend
-                                .padding(.bottom, 10)
-                                .padding(.leading, 18)
-                                .transition(.opacity.combined(with: .move(edge: .leading)))
-                        }
-                    }
                     .position(x: (geo.size.width - AppTheme.sceneInset) / 2,
                               y: 66 + (geo.size.height - 150) / 2)
             }
@@ -1693,45 +1685,6 @@ struct ContentView: View {
             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 1))
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-    }
-
-    // MARK: 拆解图例
-
-    private var explodeLegendItems: [(String, Color)] {
-        [("屏幕盖总成 · 外星头 / 屏幕 Logo", Color(red: 1.0, green: 0.30, blue: 0.55)),
-         ("键盘背光 · 左 / 中 / 右 / 数字键", Color(red: 0.30, green: 1.0, blue: 0.45)),
-         ("宏键区", Color(red: 1.0, green: 0.75, blue: 0.25)),
-         ("触摸板整面 + 边光", Color(red: 0.30, green: 0.65, blue: 1.0)),
-         ("电源键", Color(red: 1.0, green: 0.35, blue: 0.30)),
-         ("前部灯带 L / R", Color(red: 0.30, green: 0.95, blue: 1.0)),
-         ("后部灯带 L / R", Color(red: 0.65, green: 0.45, blue: 1.0))]
-    }
-
-    private var explodeLegend: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("3D 拆解 · 灯光硬件")
-                .font(.system(size: 12.5 * AppTheme.fontScale, weight: .semibold))
-                .foregroundColor(.cyan)
-            ForEach(Array(explodeLegendItems.enumerated()), id: \.offset) { _, item in
-                HStack(spacing: 6) {
-                    Circle().fill(item.1).frame(width: 6, height: 6)
-                    Text(item.0)
-                        .font(.system(size: 12 * AppTheme.fontScale))
-                        .foregroundColor(.white.opacity(0.82))
-                }
-            }
-            Text("拖动旋转 · 滚轮缩放，退出点顶栏视角组的「拆解」")
-                .font(.system(size: 10.5 * AppTheme.fontScale))
-                .foregroundColor(.white.opacity(0.45))
-                .padding(.top, 2)
-        }
-        .padding(.horizontal, 11)
-        .padding(.vertical, 10)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .stroke(Color.white.opacity(0.08), lineWidth: 1)
-        )
     }
 
     private var statusLine: String {
