@@ -420,7 +420,8 @@ final class SMCReader {
             s.gpuTemp = v
             s.gpuTempKey = key
         }
-        for key in ["Tm0P", "Tm0D", "TM0P"] {
+        // M 系没有 Tm0P，内存控制器温度挂在 TCMb/TCMz（CPU 内存簇）上
+        for key in ["Tm0P", "Tm0D", "TM0P", "TCMb", "TCMz"] {
             guard s.memoryTemp == nil, let v = temperature(key) else { continue }
             s.memoryTemp = v
         }

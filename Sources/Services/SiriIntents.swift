@@ -28,6 +28,7 @@ enum LightActionBridge {
 
 // MARK: - 关闭键盘灯
 
+@available(macOS 13.0, *)   // App Intents 从 13.0 才有；12.x 上这些类型不存在，整组标可用性后才能编进通用包
 struct TurnOffKeyboardLightIntent: AppIntent {
     static var title: LocalizedStringResource = "关闭键盘灯"
     static var description = IntentDescription("关闭 Alienware 键盘区域背光，其他灯区保持不变。")
@@ -40,6 +41,7 @@ struct TurnOffKeyboardLightIntent: AppIntent {
 
 // MARK: - 打开键盘灯
 
+@available(macOS 13.0, *)   // App Intents 从 13.0 才有；12.x 上这些类型不存在，整组标可用性后才能编进通用包
 struct TurnOnKeyboardLightIntent: AppIntent {
     static var title: LocalizedStringResource = "打开键盘灯"
     static var description = IntentDescription("重新点亮 Alienware 键盘区域背光。")
@@ -52,6 +54,7 @@ struct TurnOnKeyboardLightIntent: AppIntent {
 
 // MARK: - 全部关闭
 
+@available(macOS 13.0, *)   // App Intents 从 13.0 才有；12.x 上这些类型不存在，整组标可用性后才能编进通用包
 struct TurnOffAllLightsIntent: AppIntent {
     static var title: LocalizedStringResource = "关闭全部灯光"
     static var description = IntentDescription("关闭机身所有灯区。")
@@ -64,6 +67,7 @@ struct TurnOffAllLightsIntent: AppIntent {
 
 // MARK: - 全部打开
 
+@available(macOS 13.0, *)   // App Intents 从 13.0 才有；12.x 上这些类型不存在，整组标可用性后才能编进通用包
 struct TurnOnAllLightsIntent: AppIntent {
     static var title: LocalizedStringResource = "打开全部灯光"
     static var description = IntentDescription("恢复机身所有灯区的上次配置。")
@@ -76,6 +80,7 @@ struct TurnOnAllLightsIntent: AppIntent {
 
 // MARK: - Siri 短语
 
+@available(macOS 13.0, *)   // App Intents 从 13.0 才有；12.x 上这些类型不存在，整组标可用性后才能编进通用包
 struct AlienMACShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: TurnOffKeyboardLightIntent(),

@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import AppKit
 import ServiceManagement
 
 enum LaunchAtLogin {
@@ -19,15 +20,33 @@ enum LaunchAtLogin {
             .appendingPathComponent("Library/LaunchAgents/\(agentLabel).plist")
     }
 
+    /// 登录项状态：把 SMAppService 的四种状态与「本系统没有这个 API」统一成一个枚举。
+    /// 不能直接把 SMAppService.Status 写进签名 —— 那是 13.0 才有的类型，
+    /// 一旦出现在非 @available 的声明里，12.0 目标就编不过。
+    private enum LoginItemState { case enabled, requiresApproval, notRegistered, notFound, unavailable }
+
+    private static var smStatus: LoginItemState {
+        if #available(macOS 13.0, *) {
+            switch SMAppService.mainApp.status {
+            case .enabled:          return .enabled
+            case .requiresApproval: return .requiresApproval
+            case .notRegistered:    return .notRegistered
+            case .notFound:         return .notFound
+            @unknown default:       return .notFound
+            }
+        }
+        return .unavailable
+    }
+
     /// 是否已设置为登录自启（系统登录项或 LaunchAgent 任一成立即视为已启用）
     static var isEnabled: Bool {
-        if SMAppService.mainApp.status == .enabled { return true }
+        if smStatus == .enabled { return true }
         return FileManager.default.fileExists(atPath: agentURL.path)
     }
 
     /// 系统登录项是否需要用户在「系统设置」里批准
     static var requiresApproval: Bool {
-        SMAppService.mainApp.status == .requiresApproval
+        smStatus == .requiresApproval
     }
 
     /// 界面展示用的状态描述。
@@ -51,18 +70,24 @@ enum LaunchAtLogin {
         if FileManager.default.fileExists(atPath: agentURL.path) {
             return "已启用（LaunchAgent）"
         }
-        switch SMAppService.mainApp.status {
+        switch smStatus {
         case .enabled:          return "已启用"
         case .requiresApproval: return "需要在系统设置里批准"
         case .notRegistered:    return "未启用"
         case .notFound:         return "未启用"
-        @unknown default:       return "未启用"
+        case .unavailable:      return "未启用（macOS 12 走 LaunchAgent）"
         }
     }
 
     /// 打开「系统设置 → 通用 → 登录项」
+    /// 12.x 没有 SMAppService，只能打开「用户与群组」里的登录项面板
     static func openSystemSettings() {
-        SMAppService.openSystemSettingsLoginItems()
+        if #available(macOS 13.0, *) {
+            SMAppService.openSystemSettingsLoginItems()
+            return
+        }
+        let url = URL(string: "x-apple.systempreferences:com.apple.preferences.users")!
+        NSWorkspace.shared.open(url)
     }
 
     /// 设置登录自启，返回错误描述（nil 表示成功）
@@ -78,12 +103,12 @@ enum LaunchAtLogin {
 
         // 已经登记过、只等用户在系统设置里点允许：这时再补一条 LaunchAgent，
         // 登录时会同时被 launchd 和 SMAppService 各拉一次，等于起两份进程。直接提示等批准即可。
-        if SMAppService.mainApp.status == .requiresApproval {
+        if smStatus == .requiresApproval {
             return "登录项已登记，需要在「系统设置 → 通用 → 登录项」里允许 AlienMAC 后才生效"
         }
 
-        // 1) 首选系统原生登录项
-        if SMAppService.mainApp.status != .enabled {
+        // 1) 首选系统原生登录项（13+）
+        if #available(macOS 13.0, *), smStatus != .enabled {
             do {
                 try SMAppService.mainApp.register()
                 if SMAppService.mainApp.status == .enabled { return nil }
@@ -99,7 +124,7 @@ enum LaunchAtLogin {
     private static func disable() -> String? {
         var errorText: String?
 
-        if SMAppService.mainApp.status != .notRegistered {
+        if #available(macOS 13.0, *), SMAppService.mainApp.status != .notRegistered {
             try? SMAppService.mainApp.unregister()
         }
 

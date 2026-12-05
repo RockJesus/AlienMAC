@@ -2874,18 +2874,23 @@ struct ContentView: View {
 
             Divider()
 
-            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
-                GridRow {
+            // Grid / GridRow 是 macOS 13+ 的容器，12.x 没有。
+            // 换成等宽的 HStack：两列各占一半，行号对齐靠信息行自身左对齐就够，
+            // 不需要 Grid 的跨行基线对齐能力。
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
                     InfoRow(label: "VID / PID", value: viewModel.controller.deviceInfo.map { "0x\(String(format: "%04X", $0.vendorID)) / 0x\(String(format: "%04X", $0.productID))" } ?? "—")
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     InfoRow(label: "协议", value: viewModel.controller.deviceInfo?.proto.rawValue ?? "—")
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                GridRow {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
                     InfoRow(label: "固件", value: viewModel.controller.firmwareVersion ?? "—")
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     InfoRow(label: "板载型号", value: viewModel.controller.boardModelCode ?? "—")
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                GridRow {
-                    InfoRow(label: "连接", value: linkSummary + (livePeripherals.isEmpty ? "" : "（外设通道可用）"))
-                }
+                InfoRow(label: "连接", value: linkSummary + (livePeripherals.isEmpty ? "" : "（外设通道可用）"))
             }
             .padding(14)
         }
@@ -3331,8 +3336,26 @@ struct ThemeZonePreview: View {
     }
 }
 
-/// 自动换行布局：灯区胶囊按自然宽度从左排到右，超出宽度自动折行
-struct FlowLayout: Layout {
+/// 自动换行布局：灯区胶囊按自然宽度从左排到右，超出宽度自动折行。
+/// Layout 协议是 macOS 13+ 才有，12.x 上退回「单行横向滚动」——胶囊保持自然宽度、
+/// 不被拉伸，只是超宽时横向滑动而不是折行，功能不丢。
+struct FlowLayout<Content: View>: View {
+    var spacing: CGFloat = 7
+    @ViewBuilder var content: () -> Content
+    var body: some View {
+        if #available(macOS 13.0, *) {
+            // _FlowCore 是 Layout，13+ 上可直接当视图用（Layout 自带 callAsFunction）
+            _FlowCore(spacing: spacing) { content() }
+        } else {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: spacing) { content() }
+            }
+        }
+    }
+}
+
+@available(macOS 13.0, *)
+private struct _FlowCore: Layout {
     var spacing: CGFloat = 7
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {

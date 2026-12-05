@@ -6,14 +6,14 @@ name: AlienMAC
 options:
   bundleIdPrefix: com.alienmac
   deploymentTarget:
-    macOS: "13.0"
+    macOS: "12.0"
   createIntermediateGroups: true
   developmentLanguage: zh-Hans
 
 settings:
   base:
     SWIFT_VERSION: "5.9"
-    MACOSX_DEPLOYMENT_TARGET: "13.0"
+    MACOSX_DEPLOYMENT_TARGET: "12.0"
     # 通用二进制：一个 dmg 同时装 Intel 与 M 系。
     # 不显式写 ARCHS 时 xcodebuild 只编本机架构（在 Intel 机上就是 x86_64-only）。
     ARCHS: "arm64 x86_64"

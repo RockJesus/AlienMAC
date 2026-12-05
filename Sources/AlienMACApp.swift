@@ -90,8 +90,8 @@ struct AlienMACApp: App {
                 .environmentObject(viewModel)
         }
         .windowStyle(.titleBar)
-        .windowResizability(.contentMinSize)
-        .defaultSize(width: AppTheme.defaultWindowWidth, height: AppTheme.defaultWindowHeight)
+        // 窗口初始尺寸与最小尺寸改在 AppDelegate 里用 NSWindow 设：
+        // `.windowResizability` / `.defaultSize` 都是 macOS 13+ 才有的场景修饰器，12.x 编不过。
         .commands {
             CommandGroup(replacing: .newItem) {}
             CommandGroup(replacing: .undoRedo) {
@@ -107,19 +107,99 @@ struct AlienMACApp: App {
             }
         }
 
-        // 菜单栏
-        MenuBarExtra {
-            MenuBarContent(viewModel: viewModel)
-        } label: {
-            Image(nsImage: AppLogo.menuBarIcon)
+        // 菜单栏用 NSStatusItem 手工挂：MenuBarExtra 是 13+ 的 Scene，
+        // 12.x 上根本不存在；NSStatusItem + NSPopover 在 12/13/14 行为一致，索性统一走这条。
+    }
+}
+
+// MARK: - 菜单栏图标
+
+/// 菜单栏常驻图标与弹出面板。
+/// 用 NSPopover 承载 SwiftUI 的 MenuBarContent，等价于 MenuBarExtra 的 `.window` 样式：
+/// 点图标弹面板，点面板外自动收起。
+final class MenuBarController: NSObject, NSPopoverDelegate {
+    static let shared = MenuBarController()
+
+    private var statusItem: NSStatusItem?
+    private var popover: NSPopover?
+
+    func install() {
+        guard statusItem == nil else { return }
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        if let button = item.button {
+            button.image = AppLogo.menuBarIcon
+            button.imageScaling = .scaleProportionallyDown
+            button.target = self
+            button.action = #selector(togglePopover)
+            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
-        .menuBarExtraStyle(.window)
+        statusItem = item
+    }
+
+    @objc private func togglePopover() {
+        guard let button = statusItem?.button else { return }
+        if let popover, popover.isShown {
+            popover.performClose(nil)
+            return
+        }
+        // MenuBarExtra 会给内容自动垫一层系统材质，NSPopover 不会。
+        // 内容区自带 `.frame(width: 300)` 但没有背景色，直接塞进 popover 会透出背后的窗口，
+        // 所以这里手工套一层 NSVisualEffectView(.popover)，视觉上和系统弹窗一致。
+        let host = NSHostingController(rootView: MenuBarContent(viewModel: LightingViewModel.shared))
+        host.view.layoutSubtreeIfNeeded()
+        var size = host.view.fittingSize
+        if !size.width.isFinite || size.width < 1 { size.width = 300 }
+        if !size.height.isFinite || size.height < 1 { size.height = 320 }
+        NSLog("AlienMAC 菜单栏面板 fitting=%{public}@", NSStringFromSize(size))
+        // SwiftUI 的 fittingSize 不含末行描边余量，实测会切掉「⌥⌘L … 退出」那一行的下沿，
+        // 这里补 10pt 让它完整露出（少补会切字，多补会留白）。
+        size.height += 10
+        host.view.frame = NSRect(origin: .zero, size: size)
+        host.view.autoresizingMask = [.width, .height]
+
+        let effect = NSVisualEffectView(frame: NSRect(origin: .zero, size: size))
+        effect.material = .popover
+        effect.blendingMode = .behindWindow
+        effect.state = .active
+        effect.addSubview(host.view)
+        let container = NSViewController()
+        container.view = effect
+
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.animates = true
+        popover.delegate = self
+        popover.contentSize = size
+        popover.contentViewController = container
+        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        NSApp.activate(ignoringOtherApps: true)
+        self.popover = popover
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        popover = nil
     }
 }
 
 // MARK: - AppDelegate
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        MenuBarController.shared.install()
+        // 窗口尺寸：12.x 没有 defaultSize 修饰器，这里直接调 NSWindow。
+        // 取屏幕可见区域与默认尺寸的较小值，避免在 1440×900 的笔记本上开出超屏窗口。
+        DispatchQueue.main.async {
+            guard let window = NSApp.windows.first(where: { $0.canBecomeMain && !($0 is NSPanel) }) else { return }
+            window.contentMinSize = NSSize(width: 1180, height: 720)
+            let visible = (window.screen ?? NSScreen.main)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+            let width = min(AppTheme.defaultWindowWidth, visible.width - 40)
+            let height = min(AppTheme.defaultWindowHeight, visible.height - 40)
+            window.setContentSize(NSSize(width: width, height: height))
+            window.center()
+            window.makeKeyAndOrderFront(nil)
+        }
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         // 同步写盘：异步版在进程退出后可能来不及写，最后几次设置改动会丢
         SettingsStore.shared.flush()
