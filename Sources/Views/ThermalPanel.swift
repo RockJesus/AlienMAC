@@ -181,13 +181,16 @@ struct ThermalPanel: View {
 
     private var allTempsSection: some View {
         let families = tempFamilies
-        // 默认只铺最热的 4 类：Air 上 113 路能拆出十来类，全展开一页要滚很久
+        // 默认只铺最热的 4 类、每类最热 6 路：Air 上 113 路能拆出 13 类，
+        // 供电一族自己就 35 路，全摊开一页要滚好几屏，先给「哪类最烫 + 各类头名」就够判断了
         let shown = showAllTemps ? families : Array(families.prefix(4))
-        let hiddenCount = families.dropFirst(4).map(\.sensors.count).reduce(0, +)
+        let hiddenFamilies = max(0, families.count - 4)
+        let hiddenRoutes = families.dropFirst(4).map(\.sensors.count).reduce(0, +)
         return section(title: "全部温度传感器",
                        trailing: "\(snap.allTemps.count) 路 · \(families.count) 类 · 按温度排序") {
             VStack(alignment: .leading, spacing: 11) {
                 ForEach(shown, id: \.name) { family in
+                    let chips = showAllTemps ? family.sensors : Array(family.sensors.prefix(6))
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(spacing: 6) {
                             Text(family.name)
@@ -205,20 +208,28 @@ struct ThermalPanel: View {
                         }
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 128), spacing: 8)],
                                   alignment: .leading, spacing: 8) {
-                            ForEach(family.sensors) { sensor in
+                            ForEach(chips) { sensor in
                                 tempChip(sensor)
                             }
+                        }
+                        if chips.count < family.sensors.count {
+                            Text("另有 \(family.sensors.count - chips.count) 路较凉，展开后可见")
+                                .font(.system(size: 9 * AppTheme.fontScale))
+                                .foregroundColor(.secondary.opacity(0.55))
                         }
                     }
                 }
 
-                if families.count > 4 {
+                if families.count > 4 || !showAllTemps {
                     Button {
                         withAnimation(.easeInOut(duration: 0.18)) { showAllTemps.toggle() }
                     } label: {
                         HStack(spacing: 4) {
-                            Text(showAllTemps ? "收起，只看最热 4 类"
-                                              : "展开其余 \(families.count - 4) 类共 \(hiddenCount) 路")
+                            Text(showAllTemps
+                                 ? "收起，只看最热 4 类各 6 路"
+                                 : (hiddenFamilies > 0
+                                    ? "展开全部 \(snap.allTemps.count) 路（另 \(hiddenFamilies) 类 \(hiddenRoutes) 路）"
+                                    : "展开全部 \(snap.allTemps.count) 路"))
                             Image(systemName: showAllTemps ? "chevron.up" : "chevron.down")
                                 .font(.system(size: 8.5, weight: .bold))
                         }
