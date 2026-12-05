@@ -913,28 +913,41 @@ struct ContentView: View {
     @ViewBuilder
     private var sidebarContent: some View {
         if page == .light {
-            ScrollView(.vertical, showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 0) {
-                    moduleTabs
-                        .padding(.horizontal, PanelMetrics.pagePadding)
-                        .padding(.top, 12)
-                        .padding(.bottom, 2)
-                    switch module {
-                    case .fx:
-                        panelContent
+            // 灯效页：滚动区下面单独留一条提示位。拆解视图没了左下角图例，
+            // 操作提示放这儿既不进滚动、也不会盖住左侧 3D 画面。
+            VStack(spacing: 0) {
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        moduleTabs
                             .padding(.horizontal, PanelMetrics.pagePadding)
-                            .padding(.top, 4)
-                            .padding(.bottom, PanelMetrics.bottomInset)
-                    case .touchpad:
-                        touchpadPane
-                            .padding(.horizontal, PanelMetrics.pagePadding)
-                            .padding(.top, 4)
-                            .padding(.bottom, PanelMetrics.bottomInset)
-                    case .keys:
-                        keyMapSheet
-                    case .presets:
-                        presetsPane(inline: true)
+                            .padding(.top, 12)
+                            .padding(.bottom, 2)
+                        switch module {
+                        case .fx:
+                            panelContent
+                                .padding(.horizontal, PanelMetrics.pagePadding)
+                                .padding(.top, 4)
+                        case .touchpad:
+                            touchpadPane
+                                .padding(.horizontal, PanelMetrics.pagePadding)
+                                .padding(.top, 4)
+                                .padding(.bottom, PanelMetrics.bottomInset)
+                        case .keys:
+                            keyMapSheet
+                        case .presets:
+                            presetsPane(inline: true)
+                        }
                     }
+                }
+                if module == .fx && exploded {
+                    Text("拖动旋转 · 滚轮缩放")
+                        .font(.system(size: 10.5 * AppTheme.fontScale))
+                        .foregroundColor(.white.opacity(0.34))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, PanelMetrics.pagePadding)
+                        .padding(.top, 6)
+                        .padding(.bottom, 4)
+                        .allowsHitTesting(false)
                 }
             }
             .task {

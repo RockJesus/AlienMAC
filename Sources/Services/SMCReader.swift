@@ -209,14 +209,25 @@ final class SMCReader {
             let value = Float(bitPattern: raw)
             guard value.isFinite else { return nil }
             return Double(value)
-        case "ioft":
-            // Apple Silicon 专属类型：8 字节定长，前 4 字节是大端 Q16.16，
-            // 后 4 字节恒为 0（M1 上 TG0B/TG0H/TR0Z 都是这个格式）。
-            // 不认它，M 系机器上 GPU 与一部分机身传感器会整段读空。
+        case "tlf ", " tlf":
+            // 反序类型名 = 4 字节按小端存的 Float32（M1 上 TCMb/TCMz 这一族）
             guard bytes.count >= 4 else { return nil }
-            let raw = Int32(bitPattern: UInt32(bytes[0]) << 24 | UInt32(bytes[1]) << 16
-                            | UInt32(bytes[2]) << 8 | UInt32(bytes[3]))
-            return Double(raw) / 65536.0
+            let raw = UInt32(bytes[0]) | UInt32(bytes[1]) << 8 | UInt32(bytes[2]) << 16 | UInt32(bytes[3]) << 24
+            let value = Float(bitPattern: raw)
+            guard value.isFinite, value > -40, value < 200 else { return nil }
+            return Double(value)
+        case "ioft", "tfoi":
+            // Apple Silicon 专属类型（M1 上 TG0B/TG0H/TG0V/TR0Z 都是它）：8 字节定长 Q16.16，
+            // 后 4 字节恒为 0。坑在这 4 个字节是**小端**存的，类型名读出来也就成了反序的 "tfoi"，
+            // 只认 "ioft" 会整段读空（GPU 那格因此一直是「未暴露」）。
+            // 两种字节序都算一遍，取落在合理温度区间的那个，Intel 上的大端老数据也不会被误伤。
+            guard bytes.count >= 4 else { return nil }
+            let be = Int32(bitPattern: UInt32(bytes[0]) << 24 | UInt32(bytes[1]) << 16
+                           | UInt32(bytes[2]) << 8 | UInt32(bytes[3]))
+            let le = Int32(bitPattern: UInt32(bytes[3]) << 24 | UInt32(bytes[2]) << 16
+                           | UInt32(bytes[1]) << 8 | UInt32(bytes[0]))
+            let candidates = [Double(le) / 65536.0, Double(be) / 65536.0]
+            return candidates.first { $0 >= -40 && $0 <= 150 } ?? candidates[0]
         case "fpe2":
             guard bytes.count >= 2 else { return nil }
             return Double(Int(bytes[0]) << 8 | Int(bytes[1])) / 4.0
@@ -245,7 +256,7 @@ final class SMCReader {
     func temperature(_ key: String) -> Double? {
         guard let meta = meta(for: key),
               let v = numeric(key, type: meta.type, size: meta.size),
-              v > 0, v < 130 else { return nil }
+              v >= 1, v <= 110 else { return nil }
         return v
     }
 
@@ -372,7 +383,8 @@ final class SMCReader {
         // ---- Apple Silicon 键名（M 系把 CPU/GPU 收成簇，命名与 Intel 完全不同）----
         "Tc0a": "CPU 簇", "Tc0b": "CPU 簇 2", "Tc0x": "CPU 邻近", "Tc0z": "CPU 邻近 2",
         "TCMb": "CPU 内存簇", "TCMz": "CPU 内存簇 2",
-        "TG0B": "GPU", "TG0C": "GPU 2",
+        "TG0B": "GPU", "TG0C": "GPU 2", "TG0V": "GPU 热点",
+        "TG1B": "GPU 集群 1", "TG2B": "GPU 集群 2", "TR0Z": "机身 0Z",
         "TH0T": "SSD", "TH0x": "SSD 2"
     ]
 
@@ -419,7 +431,9 @@ final class SMCReader {
             s.cpuTemp = v
             s.cpuTempKey = key
         }
-        for key in ["TG0P", "TG0D", "TG0E", "TG0F", "TG0H", "TG0B", "TG0C"] {
+        // 顺序即优先级：Intel 上 TG0P/TG0D 是显卡邻近与二极管；M 系只有 TG0B/TG0C/TG0H 这一族，
+        // 把 TG0B 提到 TG0H 前面，Air 上那格才显示 GPU 本体而不是散热片温度。
+        for key in ["TG0P", "TG0D", "TG0E", "TG0F", "TG0B", "TG0C", "TG0H"] {
             guard s.gpuTemp == nil, let v = temperature(key), v >= 10 else { continue }
             s.gpuTemp = v
             s.gpuTempKey = key
