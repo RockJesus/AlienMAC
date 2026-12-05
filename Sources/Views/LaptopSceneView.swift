@@ -4040,7 +4040,21 @@ final class LaptopSceneNSView: SCNView {
 
     override func scrollWheel(with event: NSEvent) {
         noteInteraction()
-        zoomScale = min(2.5, max(0.55, zoomScale + event.scrollingDeltaY * 0.012))
+        // 触控板双指滑动 = 转视角（横向绕 Y 轴、纵向俯仰），和鼠标拖动共用同一套 theta/phi；
+        // 方向跟着手指走：向右扫机身跟着向右转，向上扫视角抬起来。
+        // 缩放留给捏合（magnify）和鼠标滚轮，按住 ⌥ 时双指滑动仍旧缩放，给习惯老操作的留个口子。
+        let precise = event.hasPreciseScrollingDeltas
+        let wantsZoom = !precise || event.modifierFlags.contains(.option)
+        if wantsZoom {
+            zoomScale = min(2.5, max(0.55, zoomScale + event.scrollingDeltaY * 0.012))
+        } else {
+            // 把滚动的像素增量还原成「手指位移」：自然滚动时 scrollingDelta 与手指方向相反，
+            // 按系统设置取反后，手感和鼠标拖动完全一致（向右扫=机身向右转，向上扫=视角抬高）。
+            let dir: CGFloat = event.isDirectionInvertedFromDevice ? -1 : 1
+            let fdx = event.scrollingDeltaX * dir
+            let fdy = event.scrollingDeltaY * dir
+            applyGestureOrbit(dTheta: fdx * 0.0075, dPhi: -fdy * 0.0055)
+        }
         updateCamera()
     }
 

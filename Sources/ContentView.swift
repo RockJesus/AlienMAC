@@ -954,7 +954,7 @@ struct ContentView: View {
                     }
                 }
                 if module == .fx && exploded {
-                    Text("拖动旋转 · 滚轮缩放")
+                    Text("拖动 / 双指滑动旋转 · 滚轮缩放")
                         .font(.system(size: 10.5 * AppTheme.fontScale))
                         .foregroundColor(.white.opacity(0.34))
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1664,7 +1664,7 @@ struct ContentView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .help(statusLine + " · 拖动旋转 · 滚轮缩放 · 点按键上色 · 点屏幕开官网")
+        .help(statusLine + " · 拖动或双指滑动旋转 · 滚轮缩放 · 点按键上色 · 点屏幕开官网")
     }
 
     /// 底部只剩运行态提示（手势 / HA / 语音），灯区条已搬进右侧面板
