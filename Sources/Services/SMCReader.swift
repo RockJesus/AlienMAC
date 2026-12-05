@@ -16,6 +16,24 @@ import IOKit
 final class SMCReader {
     static let shared = SMCReader()
 
+    /// 当前进程跑在 Apple Silicon 上吗？
+    /// 用运行期 sysctl/uname 判断而不是编译期 `#if arch(...)`：通用包里两个切片编译条件不同，
+    /// 但「这颗键表长什么样」取决于正在跑的那台机器，只有运行期信息才对。
+    static let isAppleSilicon: Bool = {
+        var flag: Int32 = 0
+        var size = MemoryLayout<Int32>.size
+        if sysctlbyname("hw.optional.arm64", &flag, &size, nil, 0) == 0, flag == 1 { return true }
+        var info = utsname()
+        uname(&info)
+        let machine = withUnsafePointer(to: &info.machine) {
+            $0.withMemoryRebound(to: CChar.self, capacity: 1) { String(cString: $0) }
+        }
+        return machine.contains("arm64")
+    }()
+
+    /// 面板上要写明这台机器属于哪一族：Intel 与 M 系的键表是两套完全不同的命名。
+    static var machineClass: String { isAppleSilicon ? "Apple Silicon" : "Intel" }
+
     private var conn: io_connect_t = 0
 
     private struct Vers {
@@ -191,6 +209,14 @@ final class SMCReader {
             let value = Float(bitPattern: raw)
             guard value.isFinite else { return nil }
             return Double(value)
+        case "ioft":
+            // Apple Silicon 专属类型：8 字节定长，前 4 字节是大端 Q16.16，
+            // 后 4 字节恒为 0（M1 上 TG0B/TG0H/TR0Z 都是这个格式）。
+            // 不认它，M 系机器上 GPU 与一部分机身传感器会整段读空。
+            guard bytes.count >= 4 else { return nil }
+            let raw = Int32(bitPattern: UInt32(bytes[0]) << 24 | UInt32(bytes[1]) << 16
+                            | UInt32(bytes[2]) << 8 | UInt32(bytes[3]))
+            return Double(raw) / 65536.0
         case "fpe2":
             guard bytes.count >= 2 else { return nil }
             return Double(Int(bytes[0]) << 8 | Int(bytes[1])) / 4.0
@@ -300,6 +326,13 @@ final class SMCReader {
     struct Snapshot {
         var cpuTemp: Double?
         var gpuTemp: Double?
+        /// CPU/GPU 实际取数用的键名：Intel 与 M 系是两套命名，面板要照实说明来源
+        var cpuTempKey: String?
+        var gpuTempKey: String?
+        /// 本机属于哪一族传感器表
+        var machineClass: String = SMCReader.machineClass
+        /// 键表里是否真有风扇转速键：M 系 MacBook Air 整机无风扇，空是正常的，不是读失败
+        var fanKeysPresent: Bool = false
         var memoryTemp: Double?
         var wifiTemp: Double?
         var enclosureTemp: Double?
@@ -335,7 +368,12 @@ final class SMCReader {
         "TN0P": "M.2 邻近", "TN0D": "M.2 盘",
         "TP0P": "电源邻近", "TPCD": "PCH 二极管", "TPCP": "PCH 邻近",
         "TCXC": "CPU 交叉", "TCXR": "CPU 交叉 2",
-        "VC0C": "CPU 核心电压"
+        "VC0C": "CPU 核心电压",
+        // ---- Apple Silicon 键名（M 系把 CPU/GPU 收成簇，命名与 Intel 完全不同）----
+        "Tc0a": "CPU 簇", "Tc0b": "CPU 簇 2", "Tc0x": "CPU 邻近", "Tc0z": "CPU 邻近 2",
+        "TCMb": "CPU 内存簇", "TCMz": "CPU 内存簇 2",
+        "TG0B": "GPU", "TG0C": "GPU 2",
+        "TH0T": "SSD", "TH0x": "SSD 2"
     ]
 
     private static func label(_ key: String) -> String {
@@ -370,14 +408,17 @@ final class SMCReader {
         }
         s.allTemps.sort { $0.key < $1.key }
 
-        // CPU 整体：TC0P → TC0D → TC0E → TC0F → TC0H → TC0C
-        for key in ["TC0P", "TC0D", "TC0E", "TC0F", "TC0H", "TC0C"] {
+        // CPU 整体：Intel 走 TC0P 一族；M 系没有 0x 这套命名，改读 Tc0a/Tc0x（性能簇与邻近）
+        for key in ["TC0P", "TC0D", "TC0E", "TC0F", "TC0H", "TC0C",
+                    "Tc0a", "Tc0x", "TC0A", "TCMb"] {
             guard s.cpuTemp == nil, let v = temperature(key) else { continue }
             s.cpuTemp = v
+            s.cpuTempKey = key
         }
-        for key in ["TG0P", "TG0D", "TG0E", "TG0F", "TG0H"] {
+        for key in ["TG0P", "TG0D", "TG0E", "TG0F", "TG0H", "TG0B", "TG0C"] {
             guard s.gpuTemp == nil, let v = temperature(key) else { continue }
             s.gpuTemp = v
+            s.gpuTempKey = key
         }
         for key in ["Tm0P", "Tm0D", "TM0P"] {
             guard s.memoryTemp == nil, let v = temperature(key) else { continue }
@@ -402,6 +443,7 @@ final class SMCReader {
         s.hotTemp = s.allTemps.map(\.value).max()
 
         // ---- 风扇：FNum 声明个数，实读 FxAc / FxMx / FxMn ----
+        s.fanKeysPresent = keys.contains { $0.key.hasPrefix("F") && $0.key.count == 4 && $0.key.hasSuffix("Ac") }
         if let meta = meta(for: "FNum"), let v = numeric("FNum", type: meta.type, size: meta.size) {
             s.declaredFanCount = Int(v)
         }
@@ -428,6 +470,10 @@ final class SMCReader {
             s.powerRails.append(Sensor(key: meta.key, label: SMCReader.powerLabel(meta.key),
                                        value: v, unit: "W", kind: .power))
         }
+        // M 系没有 PC* 这一族，整机功率挂在 PSTR（系统总功耗）上，补这一路兜底
+        if s.powerRails.isEmpty, let v = watts("PSTR") {
+            s.powerRails.append(Sensor(key: "PSTR", label: "整机功耗", value: v, unit: "W", kind: .power))
+        }
         s.powerRails.sort { $0.value > $1.value }
         // PCPR / PCTR 这类同一物理量会挂两个键，按中文名去重，保留最大值那条
         var seenPower = Set<String>()
@@ -442,11 +488,11 @@ final class SMCReader {
 
         // ---- 面板主序列：CPU → 各核心 → GPU → 内存 → 无线 → 机身 ----
         if let v = s.cpuTemp {
-            s.thermals.append(Sensor(key: "TC0P", label: "CPU", value: v, unit: "°C", kind: .temperature))
+            s.thermals.append(Sensor(key: s.cpuTempKey ?? "CPU", label: "CPU", value: v, unit: "°C", kind: .temperature))
         }
         s.thermals.append(contentsOf: s.cpuCores)
         if let v = s.gpuTemp {
-            s.thermals.append(Sensor(key: "TG0P", label: "GPU", value: v, unit: "°C", kind: .temperature))
+            s.thermals.append(Sensor(key: s.gpuTempKey ?? "GPU", label: "GPU", value: v, unit: "°C", kind: .temperature))
         }
         if let v = s.memoryTemp {
             s.thermals.append(Sensor(key: "Tm0P", label: "内存邻近", value: v, unit: "°C", kind: .temperature))

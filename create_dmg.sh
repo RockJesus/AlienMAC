@@ -71,6 +71,8 @@ xcodebuild \
     -scheme "${APP_NAME}" \
     -configuration Release \
     -derivedDataPath "${BUILD_DIR}" \
+    ARCHS="arm64 x86_64" \
+    ONLY_ACTIVE_ARCH=NO \
     CODE_SIGN_IDENTITY="-" \
     CODE_SIGNING_REQUIRED=YES \
     CODE_SIGNING_ALLOWED=YES \
@@ -88,11 +90,23 @@ fi
 
 echo "  ✓ 编译成功: ${APP_PATH}"
 
-# 80 端口转发器（「无端口访问」用）：编成独立可执行文件塞进 app 包
+# 通用二进制校验：一条命令写死 ARCHS 也会被 Xcode 裁成「本机架构」，
+# 所以这里必须自己验，少一片就让打包失败，别把单架构包发出去。
+ARCH_INFO=$(lipo -archs "${APP_PATH}/Contents/MacOS/${APP_NAME}" 2>/dev/null || echo "")
+case "$ARCH_INFO" in
+    *arm64*x86_64*|*x86_64*arm64*) echo "  ✓ 架构: ${ARCH_INFO}" ;;
+    *) echo "错误: 主二进制不是通用包（当前: ${ARCH_INFO}）"; exit 1 ;;
+esac
+
+# 80 端口转发器（「无端口访问」用）：编成独立可执行文件塞进 app 包。
+# 它同样要两份切片再 lipo 合体，否则 M 系机器上只能靠 Rosetta 跑。
 echo "  → 编译 80 端口转发器..."
-swiftc -O -target x86_64-apple-macos13.0 Tools/Port80Relay.swift \
-    -o "${APP_PATH}/Contents/MacOS/${APP_NAME}Port80"
-echo "  ✓ 转发器: ${APP_PATH}/Contents/MacOS/${APP_NAME}Port80"
+swiftc -O -target x86_64-apple-macos13.0 Tools/Port80Relay.swift -o "${BUILD_DIR}/Port80-x86_64"
+swiftc -O -target arm64-apple-macos13.0 Tools/Port80Relay.swift -o "${BUILD_DIR}/Port80-arm64"
+lipo -create "${BUILD_DIR}/Port80-x86_64" "${BUILD_DIR}/Port80-arm64" \
+    -output "${APP_PATH}/Contents/MacOS/${APP_NAME}Port80"
+rm -f "${BUILD_DIR}/Port80-x86_64" "${BUILD_DIR}/Port80-arm64"
+echo "  ✓ 转发器: ${APP_PATH}/Contents/MacOS/${APP_NAME}Port80 ($(lipo -archs "${APP_PATH}/Contents/MacOS/${APP_NAME}Port80"))"
 
 # 重新签名：刚塞进去的转发器让 Xcode 那次签名的封条失效，必须重签一遍，
 # 否则系统会认定 app 已损坏（Finder 上显示禁用图标，双击提示“已损坏”）

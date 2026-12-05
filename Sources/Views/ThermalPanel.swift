@@ -39,7 +39,7 @@ struct ThermalPanel: View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: PanelMetrics.cardSpacing) {
                 PanelPageHeader(title: "散热与传感器",
-                                subtitle: "SMC 全键扫描 · \(snap.scannedKeys) 个键 · 2 秒采样") {
+                                subtitle: "\(snap.machineClass) · SMC 全键扫描 \(snap.scannedKeys) 键 · 2 秒采样") {
                     Text(lastUpdated.formatted(date: .omitted, time: .standard))
                         .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
                         .foregroundColor(.secondary)
@@ -79,6 +79,10 @@ struct ThermalPanel: View {
 
                 if !snap.fans.isEmpty {
                     fanSection
+                } else if snap.fanKeysPresent == false && snap.scannedKeys > 30 {
+                    // 键表里连 F0Ac 都没有：这是无风扇机型（MacBook Air 全系、部分 M 系无风扇
+                    // 设计），不是读取失败。照实说明，别让用户以为传感器坏了。
+                    fanlessCard
                 }
 
                 if !snap.powerRails.isEmpty || !snap.voltages.isEmpty {
@@ -229,6 +233,22 @@ struct ThermalPanel: View {
     }
 
     // MARK: - 风扇
+
+    /// 无风扇机型专用说明卡：M 系 MacBook Air 这类被动散热机器整机没有风扇实体，
+    /// SMC 键表里也不会出现 F0Ac，所以这里写「无风扇」而不是显示空的转速列表。
+    private var fanlessCard: some View {
+        section(title: "风扇", trailing: "无风扇机型") {
+            VStack(alignment: .leading, spacing: 5) {
+                Text("整机无风扇，靠机身被动散热")
+                    .font(.system(size: 12.5 * AppTheme.fontScale, weight: .semibold))
+                Text("SMC 键表里没有 F0Ac/FNum 一类的转速键，说明这台机器本身不带风扇，散热表现由温度曲线体现即可。")
+                    .font(.system(size: 11 * AppTheme.fontScale))
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
 
     private var fanSection: some View {
         section(title: "风扇",
