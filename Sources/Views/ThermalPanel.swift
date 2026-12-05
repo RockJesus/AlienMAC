@@ -174,7 +174,7 @@ struct ThermalPanel: View {
         return section(title: "全部温度传感器",
                        trailing: "\(snap.allTemps.count) 路 · 按温度排序") {
             VStack(spacing: 8) {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 8)],
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 128), spacing: 8)],
                           alignment: .leading, spacing: 8) {
                     ForEach(shown) { sensor in
                         tempChip(sensor)
@@ -203,31 +203,29 @@ struct ThermalPanel: View {
         }
     }
 
+    /// 温度小卡：中文名独占一行、数值落在右下。原始 SMC 键只留在悬停提示里，
+    /// 界面上一串 mono 大写字母对普通用户没有信息量，还会把中文名挤成「CPU…」。
     private func tempChip(_ sensor: SMCReader.Sensor) -> some View {
         VStack(alignment: .leading, spacing: 1) {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(sensor.key)
-                    .font(.system(size: 9.5, weight: .medium, design: .monospaced))
-                    .foregroundColor(.cyan.opacity(0.8))
+            Text(sensor.label)
+                .font(.system(size: 9.5 * AppTheme.fontScale, weight: .medium))
+                .foregroundColor(.secondary.opacity(0.9))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Spacer(minLength: 0)
+            HStack(spacing: 0) {
                 Spacer(minLength: 0)
                 Text(String(format: "%.1f", sensor.value))
                     .font(.system(size: 15 * AppTheme.fontScale, weight: .semibold, design: .rounded))
                     .foregroundColor(tint(for: sensor.value))
             }
-            // 厂商没给语义的小写温度键，label 原样等于键名 —— 同一串字符连写两行只是噪音，直接不占位。
-            // 有语义的（CPU 内存簇、GPU 本体等）照常显示第二行，所以卡片给个统一最小高度保持网格齐整。
-            if sensor.label.uppercased() != sensor.key.uppercased() {
-                Text(sensor.label)
-                    .font(.system(size: 9.5 * AppTheme.fontScale))
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
-        .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.04)))
+        .help("SMC 键 \(sensor.key)")
     }
 
     // MARK: - 分组卡片
@@ -349,9 +347,10 @@ struct ThermalPanel: View {
                     HStack(spacing: 14) {
                         ForEach(snap.voltages) { v in
                             HStack(spacing: 4) {
-                                Text(v.key)
-                                    .font(.system(size: 9.5, weight: .medium, design: .monospaced))
-                                    .foregroundColor(.cyan.opacity(0.8))
+                                Text(v.label)
+                                    .font(.system(size: 9.5 * AppTheme.fontScale))
+                                    .foregroundColor(.secondary.opacity(0.8))
+                                    .help("SMC 键 \(v.key)")
                                 Text(String(format: "%.3f V", v.value))
                                     .font(.system(size: 11.5 * AppTheme.fontScale, design: .monospaced))
                                     .foregroundColor(.secondary)
@@ -514,24 +513,20 @@ struct ThermalPanel: View {
         .panelCard()
     }
 
-    /// 一行键命中：键名 + 中文语义 + 格式化值。语义没登记时是同名字符串，不再重复显示
+    /// 一行键命中：中文名 + 格式化值，键名只进悬停提示，和温度网格保持同一套读法
     private func hitRow(_ hit: SMCReader.KeyHit) -> some View {
         HStack(spacing: 5) {
-            Text(hit.key)
-                .font(.system(size: 10, weight: .medium, design: .monospaced))
-                .foregroundColor(.cyan.opacity(0.85))
-            if hit.label.uppercased() != hit.key.uppercased() {
-                Text(hit.label)
-                    .font(.system(size: 9.5 * AppTheme.fontScale))
-                    .foregroundColor(.secondary.opacity(0.75))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
+            Text(hit.label)
+                .font(.system(size: 10 * AppTheme.fontScale))
+                .foregroundColor(.secondary.opacity(0.85))
+                .lineLimit(1)
+                .truncationMode(.tail)
             Spacer(minLength: 0)
             Text(hit.value)
                 .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
                 .foregroundColor(.secondary)
         }
+        .help("SMC 键 \(hit.key)")
     }
 
     private func refresh() {

@@ -405,16 +405,77 @@ final class SMCReader {
         "TH0T": "SSD", "TH0x": "SSD 2"
     ]
 
-    private static func label(_ key: String) -> String {
+    /// 温度键 → 中文名。界面上一律只出中文，原始键名放进 .help 里备查。
+    /// 厂商没登记语义的私有键（M 系一堆 Tp4z / Tc8x）按「子系统 + 编号 + 测点」推一个
+    /// 读得懂的名字，不去硬猜它焊在哪颗芯片上 —— 猜错了比不给名字更误导。
+    static func label(_ key: String) -> String {
         if let hit = labels[key] { return hit }
-        if key.hasPrefix("TC"), key.hasSuffix("C"), key.count == 4,
-           let n = Int(key.dropFirst(2).prefix(1)) {
-            return "核心 \(n)"
-        }
+        // 非温度键：电压 / 功耗 / 风扇这几族直接给中文，别让 VC0C 这类键名漏到界面上
         if key.hasPrefix("F"), key.hasSuffix("Ac") { return "风扇转速" }
         if key.hasPrefix("PC") { return "功耗" }
+        if key.hasPrefix("VC"), key.hasSuffix("C") { return "CPU 核心电压" }
         if key.hasPrefix("VC") { return "电压" }
-        return key
+        let chars = Array(key)
+        guard chars.count >= 3, chars[0] == "T" else { return "温度点" }
+
+        let family: String
+        switch String(chars[1]).uppercased() {
+        case "C": family = "CPU"
+        case "G": family = "GPU"
+        case "M": family = "内存"
+        case "P", "V": family = "供电"
+        case "B": family = "电池"
+        case "A": family = "环境"
+        case "S": family = "外壳"
+        case "H": family = "硬盘"
+        case "I": family = "接口"
+        case "R": family = "机身"
+        case "W": family = "无线"
+        case "N": family = "固态盘"
+        case "L": family = "屏幕"
+        case "D": family = "显示"
+        case "O": family = "光驱"
+        case "E": family = "扩展"
+        case "K": family = "键盘"
+        default: family = "温度点"
+        }
+
+        // 编号：第三位是数字就直取；不是数字（TVD0、TVS1 这类）就退到键里最后一个数字
+        var index: String?
+        if let n = Int(String(chars[2])), n > 0 {
+            index = "\(n)"
+        } else if let digit = key.reversed().first(where: { $0.isNumber }), digit != "0" {
+            index = String(digit)
+        }
+
+        // 部位词（邻近 / 核心 / 封装…）比编号重要，中文习惯是「CPU 核心 7」读着顺，
+        // 测点编号则跟在子系统后面念：「供电 4 测点 1」
+        var site: String?
+        switch String(chars[3]) {
+        case "P": site = "邻近"
+        case "D", "d": site = "二极管"
+        case "H": site = "散热片"
+        case "C": site = "核心"
+        case "E": site = "封装"
+        case "F": site = "封装 2"
+        case "V": site = "热点"
+        case "z": site = "测点 1"
+        case "x": site = "测点 2"
+        case "b": site = "测点 3"
+        default: break
+        }
+
+        var parts = [family]
+        if let site, site.hasPrefix("测点") {
+            if let index { parts.append(index) }
+            parts.append(site)
+        } else if let site {
+            parts.append(site)
+            if let index { parts.append(index) }
+        } else if let index {
+            parts.append(index)
+        }
+        return parts.joined(separator: " ")
     }
 
     func snapshot() -> Snapshot {
@@ -425,6 +486,7 @@ final class SMCReader {
         // ---- 温度：凡是 T* 键、数值落在 0–130 的都收 ----
         // SMC 常把同一路温度挂成大小写两套键（TC0P / TC0p），只保留大写那套，避免面板重复
         var seenTemp = Set<String>()
+        var usedNames: [String: Int] = [:]
         for meta in keys where meta.key.hasPrefix("T") {
             let bucket = meta.key.uppercased()
             guard !seenTemp.contains(bucket) else { continue }
@@ -435,7 +497,16 @@ final class SMCReader {
             // 留在列表里会把「最高温」和排序一起带偏，直接不收。
             guard let v = numeric(meta.key, type: meta.type, size: meta.size), v >= 1, v <= 110 else { continue }
             seenTemp.insert(bucket)
-            s.allTemps.append(Sensor(key: meta.key, label: SMCReader.label(meta.key),
+            // 同一路温度在中英文键上是两套写法，中文名可能撞（供电 4 测点 1 出现两次这类），
+            // 撞了就补序号，保证网格里每张卡都能被单独指认
+            var name = SMCReader.label(meta.key)
+            if let n = usedNames[name] {
+                usedNames[name] = n + 1
+                name += " ·\(n + 1)"
+            } else {
+                usedNames[name] = 1
+            }
+            s.allTemps.append(Sensor(key: meta.key, label: name,
                                      value: v, unit: "°C", kind: .temperature))
         }
         s.allTemps.sort { $0.key < $1.key }
