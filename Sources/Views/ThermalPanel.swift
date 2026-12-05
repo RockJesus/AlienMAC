@@ -13,8 +13,6 @@ struct ThermalPanel: View {
     @State private var fanPeaks: [Int: Int] = [:]
     /// 113 路温度一次铺满会把整页拉长到要滚很久，默认只给最热的 12 路
     @State private var showAllTemps = false
-    /// 非温度键诊断默认收起：它是排查工具，不是日常读数
-    @State private var showExtraHits = false
     private let historyLimit = 60
 
     private var hasAnyReading: Bool {
@@ -54,7 +52,7 @@ struct ThermalPanel: View {
                         Text("这台机器没读到 SMC 温度/风扇键")
                             .font(.system(size: 12.5 * AppTheme.fontScale, weight: .semibold))
                             .foregroundColor(.orange)
-                        Text("已按 #KEY 逐索引枚举全表并对 T*（温度）、F*Ac（转速）、PC*（功耗）、VC*（电压）逐键解码，全部读空说明这台机器的 SMC 不向用户态暴露传感器，面板不会编造数值。")
+                        Text("已按 #KEY 逐索引枚举全表，对温度、转速、功耗、电压逐键解码，电池与适配器另走 IOKit 的电池节点；全部读空说明这台机器确实没有对外暴露这些传感器，面板不会编造数值。")
                             .font(.system(size: 11 * AppTheme.fontScale))
                             .foregroundColor(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -89,8 +87,8 @@ struct ThermalPanel: View {
                     fanlessCard
                 }
 
-                if !snap.powerRails.isEmpty || !snap.voltages.isEmpty {
-                    powerSection
+                if !otherGroups.isEmpty {
+                    otherSensorsSection
                 }
 
                 chartSection
@@ -115,7 +113,6 @@ struct ThermalPanel: View {
             // 截图 / 自检用的直达开关：两个折叠区一次性展开，省得手点
             if ProcessInfo.processInfo.environment["ALIENMAC_THERMAL_EXPAND"] == "1" {
                 showAllTemps = true
-                showExtraHits = true
             }
             refresh()
             DiskTempReader.shared.current { self.disks = $0 }
@@ -168,26 +165,60 @@ struct ThermalPanel: View {
 
     // MARK: - 全部温度
 
+    /// 温度按子系统分簇：中文名第一个词就是家族（CPU / 供电 / 硬盘 / 外壳…），
+    /// 113 路平铺成一片时没法扫，分簇之后「供电整体 50℃、CPU 单核 71℃」一眼能分开看。
+    /// 簇内仍按温度降序，簇间按各自最高温降序。
+    private var tempFamilies: [(name: String, sensors: [SMCReader.Sensor])] {
+        var buckets: [String: [SMCReader.Sensor]] = [:]
+        for sensor in snap.allTemps {
+            let family = sensor.label.split(separator: " ").first.map(String.init) ?? "温度"
+            buckets[family, default: []].append(sensor)
+        }
+        return buckets
+            .map { (name: $0.key, sensors: $0.value.sorted { $0.value > $1.value }) }
+            .sorted { ($0.sensors.first?.value ?? 0) > ($1.sensors.first?.value ?? 0) }
+    }
+
     private var allTempsSection: some View {
-        let sorted = snap.allTemps.sorted { $0.value > $1.value }
-        let shown = showAllTemps ? sorted : Array(sorted.prefix(12))
+        let families = tempFamilies
+        // 默认只铺最热的 4 类：Air 上 113 路能拆出十来类，全展开一页要滚很久
+        let shown = showAllTemps ? families : Array(families.prefix(4))
+        let hiddenCount = families.dropFirst(4).map(\.sensors.count).reduce(0, +)
         return section(title: "全部温度传感器",
-                       trailing: "\(snap.allTemps.count) 路 · 按温度排序") {
-            VStack(spacing: 8) {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 128), spacing: 8)],
-                          alignment: .leading, spacing: 8) {
-                    ForEach(shown) { sensor in
-                        tempChip(sensor)
+                       trailing: "\(snap.allTemps.count) 路 · \(families.count) 类 · 按温度排序") {
+            VStack(alignment: .leading, spacing: 11) {
+                ForEach(shown, id: \.name) { family in
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 6) {
+                            Text(family.name)
+                                .font(.system(size: 10.5 * AppTheme.fontScale, weight: .semibold))
+                                .foregroundColor(.cyan.opacity(0.9))
+                            Text("\(family.sensors.count) 路")
+                                .font(.system(size: 9 * AppTheme.fontScale))
+                                .foregroundColor(.secondary.opacity(0.7))
+                            Spacer(minLength: 0)
+                            if let top = family.sensors.first {
+                                Text(String(format: "最高 %.1f", top.value))
+                                    .font(.system(size: 9.5 * AppTheme.fontScale, design: .monospaced))
+                                    .foregroundColor(.secondary.opacity(0.75))
+                            }
+                        }
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 128), spacing: 8)],
+                                  alignment: .leading, spacing: 8) {
+                            ForEach(family.sensors) { sensor in
+                                tempChip(sensor)
+                            }
+                        }
                     }
                 }
 
-                if snap.allTemps.count > 12 {
+                if families.count > 4 {
                     Button {
                         withAnimation(.easeInOut(duration: 0.18)) { showAllTemps.toggle() }
                     } label: {
                         HStack(spacing: 4) {
-                            Text(showAllTemps ? "收起，只看最热 12 路"
-                                              : "展开其余 \(snap.allTemps.count - 12) 路")
+                            Text(showAllTemps ? "收起，只看最热 4 类"
+                                              : "展开其余 \(families.count - 4) 类共 \(hiddenCount) 路")
                             Image(systemName: showAllTemps ? "chevron.up" : "chevron.down")
                                 .font(.system(size: 8.5, weight: .bold))
                         }
@@ -334,29 +365,60 @@ struct ThermalPanel: View {
         }
     }
 
-    // MARK: - 功耗与电压
+    // MARK: - 其它传感器（按类别）
 
-    private var powerSection: some View {
-        section(title: "功耗与电压", trailing: "\(snap.powerRails.count) 路功耗 · \(snap.voltages.count) 路电压") {
-            VStack(spacing: 8) {
-                ForEach(snap.powerRails) { rail in
-                    railRow(rail)
+    /// 温度以外的读数按类别分开列：功耗 / 电压 / 电流 / 电池 / 电源适配器。
+    /// 风扇有自己那张卡（带百分比条和合计），这里不重复列，避免和上一轮的重复问题撞车。
+    private var otherGroups: [(group: SMCReader.KeyHit.Group, rows: [SMCReader.KeyHit])] {
+        SMCReader.KeyHit.Group.allCases.compactMap { group in
+            guard group != .fan else { return nil }
+            let rows = snap.extraHits.filter { $0.group == group }
+            return rows.isEmpty ? nil : (group, rows)
+        }
+    }
+
+    private var otherSensorsSection: some View {
+        let total = otherGroups.map(\.rows.count).reduce(0, +)
+        return section(title: "其它传感器", trailing: "\(total) 项 · \(otherGroups.count) 类") {
+            VStack(alignment: .leading, spacing: 13) {
+                ForEach(otherGroups, id: \.group) { entry in
+                    categoryBlock(entry.group, rows: entry.rows)
                 }
-                if !snap.voltages.isEmpty {
-                    Divider().overlay(Color.white.opacity(0.06))
-                    HStack(spacing: 14) {
-                        ForEach(snap.voltages) { v in
-                            HStack(spacing: 4) {
-                                Text(v.label)
-                                    .font(.system(size: 9.5 * AppTheme.fontScale))
-                                    .foregroundColor(.secondary.opacity(0.8))
-                                    .help("SMC 键 \(v.key)")
-                                Text(String(format: "%.3f V", v.value))
-                                    .font(.system(size: 11.5 * AppTheme.fontScale, design: .monospaced))
-                                    .foregroundColor(.secondary)
-                            }
+            }
+        }
+    }
+
+    /// 一类传感器：小标题（类别名 + 来源 + 条数）再加下面的行。
+    /// 功耗沿用带比例条的行，其余用紧凑的两列键值行 —— 阈值都满了再加三种画法只会更难扫。
+    private func categoryBlock(_ group: SMCReader.KeyHit.Group, rows: [SMCReader.KeyHit]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Text(group.rawValue)
+                    .font(.system(size: 11 * AppTheme.fontScale, weight: .semibold))
+                    .foregroundColor(.cyan.opacity(0.9))
+                Text(group.source)
+                    .font(.system(size: 9 * AppTheme.fontScale))
+                    .foregroundColor(.secondary.opacity(0.7))
+                Spacer(minLength: 0)
+                Text("\(rows.count)")
+                    .font(.system(size: 9.5 * AppTheme.fontScale, design: .monospaced))
+                    .foregroundColor(.secondary.opacity(0.7))
+            }
+            if group == .power {
+                VStack(spacing: 7) {
+                    ForEach(rows) { hit in
+                        if let rail = snap.powerRails.first(where: { $0.key == hit.key }) {
+                            railRow(rail)
+                        } else {
+                            hitRow(hit)
                         }
-                        Spacer(minLength: 0)
+                    }
+                }
+            } else {
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())],
+                          alignment: .leading, spacing: 5) {
+                    ForEach(rows) { hit in
+                        hitRow(hit)
                     }
                 }
             }
@@ -449,7 +511,8 @@ struct ThermalPanel: View {
     }
 
     /// 键诊断：只回答一个问题 —— 这台机器的 SMC 到底读得出多少键。
-    /// 温度明细不再在这里重复列一遍（那和「全部温度传感器」是同一批数），只留非温度项。
+    /// 具体数值不再在这里列第二遍：温度在网格里、其余各类在「其它传感器」卡里，
+    /// 这里只留「扫了多少、命中多少、每类各几条」，作为排查口径而不是又一份读数。
     private var readReport: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
@@ -465,48 +528,20 @@ struct ThermalPanel: View {
 
             Text(snap.hitCount == 0
                  ? "按 #KEY 全表枚举后全部读空：这台机器的 SMC 不向用户态暴露这些传感器，面板不会补 0。"
-                 : "把本机 SMC 全表扫一遍，只有真能读出值的键才算命中。温度 \(snap.allTemps.count) 个已在上面的卡片里按温度排好，这里只列剩下的功耗、电压、风扇。")
+                 : "把本机 SMC 全表扫一遍，只有真能读出值的键才算命中。温度 \(snap.allTemps.count) 路已在上面的网格里，其余按类别列在「其它传感器」卡，这里只报分类条数。")
                 .font(.system(size: 10.5 * AppTheme.fontScale))
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
             if !snap.extraHits.isEmpty {
-                Button {
-                    withAnimation(.easeInOut(duration: 0.18)) { showExtraHits.toggle() }
-                } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: showExtraHits ? "chevron.down" : "chevron.right")
-                            .font(.system(size: 8.5, weight: .bold))
-                        Text("非温度键 \(snap.extraHits.count) 条")
-                        Spacer(minLength: 0)
-                    }
-                    .font(.system(size: 10.5 * AppTheme.fontScale, weight: .medium))
-                    .foregroundColor(Color(red: 0.35, green: 0.9, blue: 1.0))
-                    .contentShape(Rectangle())
+                let counts = SMCReader.KeyHit.Group.allCases.compactMap { group -> String? in
+                    let n = snap.extraHits.filter { $0.group == group }.count
+                    return n == 0 ? nil : "\(group.rawValue) \(n)"
                 }
-                .buttonStyle(.plain)
-
-                if showExtraHits {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(SMCReader.KeyHit.Group.allCases, id: \.self) { group in
-                            let rows = snap.extraHits.filter { $0.group == group }
-                            if !rows.isEmpty {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text("\(group.rawValue) · \(rows.count)")
-                                        .font(.system(size: 10 * AppTheme.fontScale, weight: .semibold))
-                                        .foregroundColor(.secondary.opacity(0.9))
-                                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())],
-                                              alignment: .leading, spacing: 3) {
-                                        ForEach(rows) { hit in
-                                            hitRow(hit)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    .padding(.top, 2)
-                }
+                Text(counts.joined(separator: " · "))
+                    .font(.system(size: 10 * AppTheme.fontScale, design: .monospaced))
+                    .foregroundColor(.secondary.opacity(0.85))
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

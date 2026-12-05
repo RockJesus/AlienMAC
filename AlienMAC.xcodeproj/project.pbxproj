@@ -53,6 +53,7 @@
 		41D1244241E0FABE4AD2BD47 /* PeripheralCatalogTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C08BE9A4C5D4B8A002CA654 /* PeripheralCatalogTypes.swift */; };
 		42BB3A9628B585C8E7023B82 /* PeripheralProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 981B37FC4AE9DD5B9D6EF4AF /* PeripheralProtocol.swift */; };
 		4343C6E10D3C34572A7540A3 /* VisionPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7440BAC08CDBC9C860D14CA /* VisionPanel.swift */; };
+		4362074237DAC46A71C7586F /* PowerSensorReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCBD86CB4E723A733213BF3C /* PowerSensorReader.swift */; };
 		43926DE9DDB04815EB342F52 /* AlienFXHIDManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 984C696F08ADE18428D0C2DA /* AlienFXHIDManager.swift */; };
 		45B728FD001ADEFDCE76E343 /* FXProtocolCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34105BC4BE46C5EDDD22E91C /* FXProtocolCatalog.swift */; };
 		46189E2CE14D1F487AC16E91 /* FXCodecTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16A075843D6E1C09D9C5D818 /* FXCodecTests.swift */; };
@@ -302,6 +303,7 @@
 		D8D89D581DE9FE3AA2CBEF89 /* PeripheralMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeripheralMonitor.swift; sourceTree = "<group>"; };
 		DC84E4ED05767F25E2CE9CEE /* PeripheralDebugPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeripheralDebugPanel.swift; sourceTree = "<group>"; };
 		DCB527AC46D39F92A60F154F /* MacroRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacroRouter.swift; sourceTree = "<group>"; };
+		DCBD86CB4E723A733213BF3C /* PowerSensorReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PowerSensorReader.swift; sourceTree = "<group>"; };
 		E02FFB264FDC3263194847C4 /* SiriIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiriIntents.swift; sourceTree = "<group>"; };
 		E037340F19BC9271AF1CE575 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		E270CCC6C72729592976F17E /* PeripheralCatalogPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeripheralCatalogPanel.swift; sourceTree = "<group>"; };
@@ -389,6 +391,7 @@
 				07C1F93E7C95AF0FCFF5F1C8 /* PeripheralSharedStores.swift */,
 				43BDF394B27B4154B44156C0 /* Port80Bridge.swift */,
 				A2135F1E0BDF8CA1AE31D04A /* PowerInfo.swift */,
+				DCBD86CB4E723A733213BF3C /* PowerSensorReader.swift */,
 				77032B8F548BBCA8EFF36633 /* PowerStateWatcher.swift */,
 				41BC51A7B7AFAE6E326FB255 /* ScheduleController.swift */,
 				8A5D004A266571F2FB640351 /* SecretStore.swift */,
@@ -782,6 +785,7 @@
 				BC1FA6FB320446A3515390D1 /* PeripheralSharedStores.swift in Sources */,
 				BC2B15E8CB32B52CAC3C087C /* Port80Bridge.swift in Sources */,
 				7F97B1FBF2AB600B95B9B2B7 /* PowerInfo.swift in Sources */,
+				4362074237DAC46A71C7586F /* PowerSensorReader.swift in Sources */,
 				4D65FA211249ED287755CE86 /* PowerStateWatcher.swift in Sources */,
 				87A35BEE719AC2C8BDB34BE2 /* ProbeArchive.swift in Sources */,
 				60971A69BB2BECE8E3B38E77 /* SMCReader.swift in Sources */,

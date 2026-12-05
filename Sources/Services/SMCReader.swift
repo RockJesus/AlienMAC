@@ -344,8 +344,20 @@ final class SMCReader {
         let group: Group
         var id: String { group.rawValue + key }
 
+        /// 面板按这个顺序分类列出：与「温度」并列的六类非温度读数。
+        /// 顺序即界面顺序：先看散热相关（功耗/电压/电流/风扇），再看供电健康（电池/适配器）。
         enum Group: String, Hashable, CaseIterable {
-            case power = "功耗", voltage = "电压", fan = "风扇"
+            case power = "功耗", voltage = "电压", current = "电流", fan = "风扇"
+            case battery = "电池", adapter = "电源适配器"
+
+            /// 小标题里的来源说明，写清这一类到底从哪儿读的，避免用户以为是 SMC
+            var source: String {
+                switch self {
+                case .power, .voltage: return "SMC 功耗/电压键"
+                case .current, .battery, .adapter: return "IOKit 电池节点"
+                case .fan: return "SMC 转速键"
+                }
+            }
         }
     }
 
@@ -635,6 +647,10 @@ final class SMCReader {
                                           value: "\(mx) RPM", group: .fan))
             }
         }
+
+        // ---- 电池 / 电流 / 适配器：走 IOKit 的 AppleSmartBattery，不走 SMC ----
+        // 台式机没有这个节点，返回空数组，面板里电池与适配器两类直接不出现。
+        s.extraHits.append(contentsOf: PowerSensorReader.hits())
         return s
     }
 
