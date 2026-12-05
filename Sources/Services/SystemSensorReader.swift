@@ -8,6 +8,7 @@
 //
 
 import Foundation
+import IOKit
 
 enum SystemSensorReader {
 
@@ -139,12 +140,97 @@ enum SystemSensorReader {
                                          group: .storage))
         }
 
+        // 通电时长与坏块：只在这块盘真的报了才列，不拿 0 顶替「不知道」
+        if let hours = disks.compactMap({ $0.powerOnHours }).max() {
+            let text = hours >= 1000
+                ? String(format: "%.1f 千小时", Double(hours) / 1000)
+                : "\(hours) 小时"
+            rows.append(SMCReader.KeyHit(key: "smart.power_on_time", label: "通电时长",
+                                         value: text, group: .storage))
+        }
+        if let bad = disks.compactMap({ $0.reallocated }).max() {
+            rows.append(SMCReader.KeyHit(key: "smart.reallocated", label: "重映射扇区",
+                                         value: bad == 0 ? "无" : "\(bad)", group: .storage))
+        }
+
+        // 磁盘吞吐：IOBlockStorageDriver 的累计字节数做差分。第一次只记基线，
+        // 所以面板刚打开时这一行是「采样中」，两秒后才出数，不能拿累计量冒充速率。
+        if let io = diskThroughput() {
+            rows.append(SMCReader.KeyHit(key: "IOBlockStorageDriver.BytesRead", label: "磁盘读取",
+                                         value: formatRate(io.read), group: .storage))
+            rows.append(SMCReader.KeyHit(key: "IOBlockStorageDriver.BytesWritten", label: "磁盘写入",
+                                         value: formatRate(io.write), group: .storage))
+        } else if ioBaselineExists {
+            rows.append(SMCReader.KeyHit(key: "IOBlockStorageDriver.sample", label: "磁盘吞吐",
+                                         value: "采样中", group: .storage))
+        }
+
         for (index, disk) in disks.enumerated() {
             rows.append(SMCReader.KeyHit(key: "smartctl.\(disk.device)", label: "硬盘 \(index + 1) 温度",
                                          value: String(format: "%.0f ℃ · %@", disk.celsius, disk.model),
                                          group: .storage))
         }
         return rows
+    }
+
+    // MARK: - 磁盘吞吐
+
+    /// 上一次的累计字节与时间戳：速率只能靠两次采样的差算，单次读数没有意义
+    private static var lastIO: (read: Double, write: Double, at: Date)?
+    private static var ioBaselineExists: Bool { lastIO != nil }
+
+    private static func diskThroughput() -> (read: Double, write: Double)? {
+        guard let bytes = ioBytes() else { return nil }
+        let now = Date()
+        defer { lastIO = (bytes.read, bytes.write, now) }
+        guard let last = lastIO else { return nil }
+        let dt = now.timeIntervalSince(last.at)
+        guard dt > 0.4 else { return nil }
+        let read = (bytes.read - last.read) / dt
+        let write = (bytes.write - last.write) / dt
+        // 整机睡眠唤醒、驱动重载都会让累计值回退，这时只更新基线不报负速率
+        guard read >= 0, write >= 0 else { return nil }
+        return (read, write)
+    }
+
+    /// 累加所有块设备驱动的 Statistics：每块盘各有一份，取总量就是整机吞吐
+    private static func ioBytes() -> (read: Double, write: Double)? {
+        var iterator: io_iterator_t = 0
+        guard IOServiceGetMatchingServices(kIOMasterPortDefault,
+                                           IOServiceMatching("IOBlockStorageDriver"),
+                                           &iterator) == KERN_SUCCESS else { return nil }
+        defer { IOObjectRelease(iterator) }
+        var read: Double = 0
+        var write: Double = 0
+        var found = false
+        var service = IOIteratorNext(iterator)
+        while service != 0 {
+            if let property = IORegistryEntryCreateCFProperty(service, "Statistics" as CFString,
+                                                              kCFAllocatorDefault, 0),
+               let stats = property.takeRetainedValue() as? [String: Any] {
+                if let value = (stats["Bytes (Read)"] as? NSNumber)?.doubleValue {
+                    read += value
+                    found = true
+                }
+                if let value = (stats["Bytes (Write)"] as? NSNumber)?.doubleValue {
+                    write += value
+                }
+            }
+            IOObjectRelease(service)
+            service = IOIteratorNext(iterator)
+        }
+        return found ? (read, write) : nil
+    }
+
+    /// 速率文案：低于 1 KB/s 直接写 0，避免一串 0.0x MB/s 的噪声
+    private static func formatRate(_ bytesPerSecond: Double) -> String {
+        if bytesPerSecond >= 1024 * 1024 {
+            return String(format: "%.1f MB/s", bytesPerSecond / 1024 / 1024)
+        }
+        if bytesPerSecond >= 1024 {
+            return String(format: "%.0f KB/s", bytesPerSecond / 1024)
+        }
+        return "0 B/s"
     }
 
     private static func volumeCapacity() -> (free: Double, total: Double)? {

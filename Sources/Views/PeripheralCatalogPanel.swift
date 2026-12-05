@@ -316,7 +316,11 @@ struct PeripheralCatalogPanel: View {
                         .font(.system(size: 10))
                         .foregroundColor(.secondary)
                 }
-                .contentShape(Rectangle())
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(Capsule(style: .continuous).fill(Color.white.opacity(0.05)))
+                .overlay(Capsule(style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 1))
+                .contentShape(Capsule())
             }
             .buttonStyle(.plain)
 

@@ -395,6 +395,7 @@ struct PeripheralPanel: View {
                     }
                     .buttonStyle(.plain)
                     .foregroundColor(.cyan)
+                    .pillSurface(.cyan)
                 }
                 if mode == .catalog {
                     Text("设备库")

@@ -437,7 +437,11 @@ struct ThermalPanel: View {
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())],
                           alignment: .leading, spacing: 5) {
                     ForEach(shown) { hit in
-                        hitRow(hit)
+                        if hit.label == "内存压力" {
+                            memoryPressureRow(hit)
+                        } else {
+                            hitRow(hit)
+                        }
                     }
                 }
             }
@@ -590,6 +594,39 @@ struct ThermalPanel: View {
                 .foregroundColor(.secondary)
         }
         .help("SMC 键 \(hit.key)")
+    }
+
+    /// 内存压力行：三档配色条，当前所在档整段点亮、其余压暗。
+    /// 只写「正常 / 偏高 / 紧张」两个汉字，扫一眼分辨不出来，条子能。
+    private func memoryPressureRow(_ hit: SMCReader.KeyHit) -> some View {
+        let level: Int
+        switch hit.value {
+        case "偏高": level = 1
+        case "紧张": level = 2
+        default: level = 0
+        }
+        let tones: [Color] = [.green, .orange, .red]
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 5) {
+                Text(hit.label)
+                    .font(.system(size: 10 * AppTheme.fontScale))
+                    .foregroundColor(.secondary.opacity(0.85))
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                Text(hit.value)
+                    .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
+                    .foregroundColor(tones[level].opacity(0.95))
+            }
+            HStack(spacing: 3) {
+                ForEach(0..<3, id: \.self) { index in
+                    Capsule(style: .continuous)
+                        // 未点亮的档用中性灰，别用低透明度的同色 —— 那样三段会连成一条
+                        .fill(index == level ? tones[level].opacity(0.92) : Color.white.opacity(0.12))
+                        .frame(height: 3.5)
+                }
+            }
+        }
+        .help("内核 vm_pressure_level：绿 正常 / 橙 偏高 / 红 紧张")
     }
 
     private func refresh() {

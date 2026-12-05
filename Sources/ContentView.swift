@@ -1463,6 +1463,7 @@ struct ContentView: View {
                     }
                     .buttonStyle(.plain)
                     .foregroundColor(.cyan)
+                    .pillSurface(.cyan)
                     .disabled(viewModel.selectedZones.isEmpty)
                     .help("用当前配色/效果给选中灯区建立独立动作")
                 }
@@ -2052,6 +2053,7 @@ struct ContentView: View {
                     Button("知道了") { showImportResult = false }
                         .buttonStyle(.plain)
                         .foregroundColor(.secondary)
+                        .pillSurface(.secondary)
                 }
                 .padding(10)
                 .background(Color.green.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
@@ -2570,6 +2572,7 @@ struct ContentView: View {
                                     }
                                     .buttonStyle(.plain)
                                     .foregroundColor(.secondary)
+                                    .pillSurface(.secondary)
                                 }
                             }
                         }
@@ -3258,7 +3261,8 @@ struct AWCCThemeTile: View {
                         .font(.system(size: 9, weight: .semibold))
                         .foregroundStyle(.secondary.opacity(0.75))
                         .frame(width: 16, height: 16)
-                        .contentShape(Rectangle())
+                        .background(Circle().fill(Color.white.opacity(0.06)))
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
                 .help(previewing ? "收起每区配色" : "展开每区配色")

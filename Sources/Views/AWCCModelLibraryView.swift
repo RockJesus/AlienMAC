@@ -65,6 +65,7 @@ struct AWCCModelLibraryView: View {
                     }
                     .buttonStyle(.plain)
                     .foregroundColor(.cyan)
+                    .pillSurface(.cyan)
                     FXProtocolReferenceView()
                 }
             } else if let model = selected {
@@ -78,6 +79,7 @@ struct AWCCModelLibraryView: View {
                     }
                     .buttonStyle(.plain)
                     .foregroundColor(.cyan)
+                    .pillSurface(.cyan)
                     Text("· \(model.name)")
                         .font(.system(size: 12 * AppTheme.fontScale))
                         .foregroundStyle(.secondary)
@@ -343,7 +345,11 @@ struct AWCCModelLibraryView: View {
                         .font(.system(size: 10))
                         .foregroundColor(.secondary)
                 }
-                .contentShape(Rectangle())
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(Capsule(style: .continuous).fill(Color.white.opacity(0.05)))
+                .overlay(Capsule(style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 1))
+                .contentShape(Capsule())
             }
             .buttonStyle(.plain)
 
@@ -734,6 +740,7 @@ struct FXProtocolReferenceView: View {
                     }
                     .buttonStyle(.plain)
                     .foregroundColor(.cyan)
+                    .pillSurface(.cyan)
                     FXMockRunView(result: run)
                 }
                 .padding(14)
@@ -751,6 +758,7 @@ struct FXProtocolReferenceView: View {
                     Button("知道了") { self.smokeResult = nil }
                         .buttonStyle(.plain)
                         .foregroundColor(.secondary)
+                        .pillSurface(.secondary)
                 }
                 .padding(10)
                 .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 8))
@@ -805,6 +813,7 @@ struct FXProtocolReferenceView: View {
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(.cyan)
+                    .pillSurface(.cyan)
 
                     Button {
                         AlienFXController.shared.runForeignSmokeTest(target: proto.alienFXProtocol) { smokeResult = $0 }
@@ -814,6 +823,7 @@ struct FXProtocolReferenceView: View {
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(.orange)
+                    .pillSurface(.orange)
                     .help("只点亮第一盏灯并压暗，用于首次上机核对；返回码写入 diagnostics")
                 }
                 Spacer()

@@ -15,6 +15,10 @@ struct DiskTemp: Identifiable {
     let celsius: Double
     /// smartctl 的 smart_status.passed：true 通过、false 告警、nil 这块盘没报健康位
     var healthy: Bool? = nil
+    /// 通电小时数：SMART 里最能说明「盘有多老」的一个数，比容量更能预告寿命
+    var powerOnHours: Int? = nil
+    /// 重映射扇区 / 介质错误：只要不是 0 就说明盘已经在拿备用块顶事
+    var reallocated: Int? = nil
     var id: String { device }
 }
 
@@ -78,9 +82,32 @@ final class DiskTempReader {
             if result.contains(where: { $0.model == model }) { continue }
             let healthy = (json["smart_status"] as? [String: Any])
                 .flatMap { $0["passed"] as? NSNumber }?.boolValue
-            result.append(DiskTemp(device: device, model: model, celsius: celsius, healthy: healthy))
+            result.append(DiskTemp(device: device, model: model, celsius: celsius,
+                                   healthy: healthy,
+                                   powerOnHours: powerOnHours(json),
+                                   reallocated: reallocatedSectors(json)))
         }
         return result
+    }
+
+    /// 通电小时：ATA 与 NVMe 都放在 power_on_time.hours；SCSI 盘没有这个字段就返回 nil
+    private static func powerOnHours(_ json: [String: Any]) -> Int? {
+        guard let block = json["power_on_time"] as? [String: Any] else { return nil }
+        return (block["hours"] as? NSNumber)?.intValue
+    }
+
+    /// 坏块口径：SATA 看 ata_smart_attributes 里 id 5 的 raw 值，NVMe 看 media_errors。
+    /// 两者都没有就当没报，不写 0 —— 0 的含义是「查过且干净」，跟查不到不是一回事。
+    private static func reallocatedSectors(_ json: [String: Any]) -> Int? {
+        if let table = (json["ata_smart_attributes"] as? [String: Any])?["table"] as? [[String: Any]],
+           let row = table.first(where: { ($0["id"] as? NSNumber)?.intValue == 5 }) {
+            return ((row["raw"] as? [String: Any])?["value"] as? NSNumber)?.intValue
+        }
+        if let log = json["nvme_smart_health_information_log"] as? [String: Any],
+           let media = log["media_errors"] as? NSNumber {
+            return media.intValue
+        }
+        return nil
     }
 
     /// 只取整块物理盘：disk2/disk3 这类 APFS 合成卷会被 smartctl 挡掉，自然就过滤掉了
