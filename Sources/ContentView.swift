@@ -49,14 +49,28 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .presets: return "square.grid.2x2"
         case .models: return "laptopcomputer.and.arrow.down"
         case .phone: return "iphone"
-        case .triggers: return "bolt.badge.clock"
+        // bolt.badge.clock 在 SwiftUI 里画出来是空白的（SF Symbols 的 badge 变体在此处不渲染），
+        // 直接用手绘一致的闪电，稳。
+        case .triggers: return "bolt.fill"
         case .peripherals: return "keyboard.badge.ellipsis"
-        case .thermal: return "thermometer.medium"
+        case .thermal: return SFSymbolPick.first(["thermometer.medium", "thermometer"])
         case .vision: return "eye"
         case .lan: return "network"
         case .settings: return "gearshape"
         case .debug: return "waveform.path.ecg"
         }
+    }
+}
+
+/// SF Symbols 里「触发」「散热」这两个是 macOS 13 才有的，部署目标却是 12.0：
+/// 在旧系统上 Image(systemName:) 只会画出一块空白，图标看着像丢了。
+/// 所以按运行时真实存在的名字挑，缺了就退回低版本就有的同义符号。
+enum SFSymbolPick {
+    static func first(_ candidates: [String]) -> String {
+        for name in candidates where NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil {
+            return name
+        }
+        return candidates.last ?? "questionmark"
     }
 }
 
