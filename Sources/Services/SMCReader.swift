@@ -3,7 +3,11 @@
 //  AlienMAC
 //
 //  AW17R4 的温控数据来自 Apple SMC（与风扇驱动同一路），这里只做「读」：
-//  CPU / GPU / 机身温度、风扇当前转速与上下限，全部走标准 SMC key，不做任何写入。
+//  温度 / 风扇 / 功耗 / 电压 全部走标准 SMC key，不做任何写入。
+//
+//  设计要点：键表不再写死。先读 #KEY 拿到键总数，逐个取键名+类型缓存，
+//  之后按类型分类（T*/F*Ac/PC*/VC*），这样换机型也能把该机真实暴露的传感器读全，
+//  读不到的就真的没有，面板不编造数值。
 //
 
 import Foundation
@@ -57,6 +61,7 @@ final class SMCReader {
     private let kernelIndexSMC: UInt32 = 2
     private let cmdReadKeyInfo: UInt8 = 9
     private let cmdReadBytes: UInt8 = 5
+    private let cmdReadIndex: UInt8 = 8
 
     private init() {}
 
@@ -74,6 +79,12 @@ final class SMCReader {
         return result
     }
 
+    private func text(_ raw: UInt32) -> String {
+        let bytes = [UInt8((raw >> 24) & 0xFF), UInt8((raw >> 16) & 0xFF),
+                     UInt8((raw >> 8) & 0xFF), UInt8(raw & 0xFF)]
+        return String(bytes: bytes, encoding: .ascii) ?? "????"
+    }
+
     private func call(_ input: inout KeyData, output: inout KeyData) -> kern_return_t {
         let inputSize = MemoryLayout<KeyData>.stride
         var outputSize = inputSize
@@ -87,9 +98,7 @@ final class SMCReader {
         input.key = fourCC(key)
         input.data8 = cmdReadKeyInfo
         guard call(&input, output: &output) == KERN_SUCCESS, output.keyInfo.dataSize > 0 else { return nil }
-        let t = output.keyInfo.dataType
-        let typeBytes = [UInt8((t >> 24) & 0xFF), UInt8((t >> 16) & 0xFF), UInt8((t >> 8) & 0xFF), UInt8(t & 0xFF)]
-        return (String(bytes: typeBytes, encoding: .ascii) ?? "    ", Int(output.keyInfo.dataSize))
+        return (text(output.keyInfo.dataType), Int(output.keyInfo.dataSize))
     }
 
     private func rawBytes(_ key: String, size: Int) -> [UInt8]? {
@@ -106,49 +115,112 @@ final class SMCReader {
         return Array(bytes.prefix(size))
     }
 
-    /// 按 SMC 声明的 dataType 解码；温度/功耗/转速共用这一条通路
-    private func numeric(_ key: String) -> (type: String, value: Double)? {
-        guard let info = keyInfo(key), let bytes = rawBytes(key, size: info.size) else { return nil }
-        switch info.type {
-        case "sp78":
+    // MARK: - 键表枚举（缓存）
+
+    struct KeyMeta: Hashable {
+        let key: String
+        let type: String
+        let size: Int
+    }
+
+    private var keyCache: [KeyMeta] = []
+    private var keyCacheAt: Date = .distantPast
+    /// 键表本身很少变，60 秒刷一次就够；每 2 秒的采样只按缓存逐键读数
+    private let keyCacheTTL: TimeInterval = 60
+
+    /// 全量键表：先读 #KEY 拿数量，再逐索引取键名 + 类型
+    func allKeys() -> [KeyMeta] {
+        if !keyCache.isEmpty, Date().timeIntervalSince(keyCacheAt) < keyCacheTTL { return keyCache }
+        guard open() else { return keyCache }
+
+        var count = 0
+        if let info = keyInfo("#KEY"), let bytes = rawBytes("#KEY", size: info.size), bytes.count >= 4 {
+            count = Int(UInt32(bytes[0]) << 24 | UInt32(bytes[1]) << 16
+                        | UInt32(bytes[2]) << 8 | UInt32(bytes[3]))
+        }
+        guard count > 0, count < 8192 else { return keyCache }
+
+        var metas: [KeyMeta] = []
+        for index in 0..<count {
+            var input = KeyData()
+            var output = KeyData()
+            input.data8 = cmdReadIndex
+            input.data32 = UInt32(index)
+            guard call(&input, output: &output) == KERN_SUCCESS else { continue }
+            let name = text(output.key)
+            guard name.count == 4, let info = keyInfo(name) else { continue }
+            metas.append(KeyMeta(key: name, type: info.type, size: info.size))
+        }
+        if !metas.isEmpty {
+            keyCache = metas
+            keyCacheAt = Date()
+        }
+        return keyCache
+    }
+
+    // MARK: - 解码
+
+    /// 按 SMC 声明的 dataType 解码；温度/功耗/转速/电压共用这一条通路
+    private func numeric(_ key: String, type: String, size: Int) -> Double? {
+        guard let bytes = rawBytes(key, size: size) else { return nil }
+        return Self.decode(type: type, bytes: bytes)
+    }
+
+    private static func decode(type: String, bytes: [UInt8]) -> Double? {
+        switch type {
+        case "sp78", "sp87":
             guard bytes.count >= 2 else { return nil }
-            return (info.type, Double(Int16(bitPattern: UInt16(bytes[0]) << 8 | UInt16(bytes[1]))) / 256.0)
+            let raw = Int16(bitPattern: UInt16(bytes[0]) << 8 | UInt16(bytes[1]))
+            return Double(raw) / (type == "sp87" ? 128.0 : 256.0)
         case "sp96":
             guard bytes.count >= 2 else { return nil }
-            return (info.type, Double(Int16(bitPattern: UInt16(bytes[0]) << 8 | UInt16(bytes[1]))) / 64.0)
+            return Double(Int16(bitPattern: UInt16(bytes[0]) << 8 | UInt16(bytes[1]))) / 64.0
+        case "sp5a":
+            guard bytes.count >= 2 else { return nil }
+            return Double(Int16(bitPattern: UInt16(bytes[0]) << 8 | UInt16(bytes[1]))) / 1024.0
+        case "sp69", "sp4b":
+            guard bytes.count >= 2 else { return nil }
+            return Double(Int16(bitPattern: UInt16(bytes[0]) << 8 | UInt16(bytes[1])))
+                / (type == "sp69" ? 512.0 : 2048.0)
         case "sp3c":
             guard bytes.count >= 2 else { return nil }
-            return (info.type, Double(Int16(bitPattern: UInt16(bytes[0]) << 8 | UInt16(bytes[1]))) / 4096.0)
+            return Double(Int16(bitPattern: UInt16(bytes[0]) << 8 | UInt16(bytes[1]))) / 4096.0
         case "flt ":
             guard bytes.count >= 4 else { return nil }
             let raw = UInt32(bytes[0]) | UInt32(bytes[1]) << 8 | UInt32(bytes[2]) << 16 | UInt32(bytes[3]) << 24
-            let value = Double(Float(bitPattern: raw))
+            let value = Float(bitPattern: raw)
             guard value.isFinite else { return nil }
-            return (info.type, value)
+            return Double(value)
         case "fpe2":
             guard bytes.count >= 2 else { return nil }
-            return (info.type, Double(Int(bytes[0]) << 8 | Int(bytes[1])) / 4.0)
+            return Double(Int(bytes[0]) << 8 | Int(bytes[1])) / 4.0
+        case "fp2e":
+            guard bytes.count >= 2 else { return nil }
+            return Double(Int(bytes[0]) << 8 | Int(bytes[1])) / 16384.0
         case "ui16":
             guard bytes.count >= 2 else { return nil }
-            return (info.type, Double(Int(bytes[0]) << 8 | Int(bytes[1])))
-        case "ui8 ":
-            guard let first = bytes.first else { return nil }
-            return (info.type, Double(first))
+            return Double(Int(bytes[0]) << 8 | Int(bytes[1]))
+        case "ui32":
+            guard bytes.count >= 4 else { return nil }
+            return Double(UInt32(bytes[0]) << 24 | UInt32(bytes[1]) << 16 | UInt32(bytes[2]) << 8 | UInt32(bytes[3]))
+        case "ui8 ", "flag":
+            return bytes.first.map(Double.init)
+        case "si16":
+            guard bytes.count >= 2 else { return nil }
+            return Double(Int16(bitPattern: UInt16(bytes[0]) << 8 | UInt16(bytes[1])))
+        case "si8 ":
+            return bytes.first.map { Double(Int8(bitPattern: $0)) }
         default:
             return nil
         }
     }
 
+    /// 温度读数：0 < v < 130 才算有效（SMC 未就绪时会返回 0 或负数）
     func temperature(_ key: String) -> Double? {
-        guard let reading = numeric(key) else { return nil }
-        switch reading.type {
-        case "sp78", "sp87":
-            guard reading.value > 0, reading.value < 130 else { return nil }
-            return reading.value
-        default:
-            guard reading.value > 0, reading.value < 130 else { return nil }
-            return reading.value
-        }
+        guard let meta = meta(for: key),
+              let v = numeric(key, type: meta.type, size: meta.size),
+              v > 0, v < 130 else { return nil }
+        return v
     }
 
     /// 功耗：sp96/flt 两种在这台机器上都在用，统一折成瓦特。
@@ -157,9 +229,10 @@ final class SMCReader {
     private var powerCache: [String: (value: Double, at: Date)] = [:]
 
     func watts(_ key: String) -> Double? {
-        if let reading = numeric(key), reading.value > 0, reading.value < 400 {
-            powerCache[key] = (reading.value, Date())
-            return reading.value
+        guard let meta = meta(for: key) else { return nil }
+        if let v = numeric(key, type: meta.type, size: meta.size), v > 0, v < 400 {
+            powerCache[key] = (v, Date())
+            return v
         }
         if let cached = powerCache[key], Date().timeIntervalSince(cached.at) < 8 {
             return cached.value
@@ -168,29 +241,36 @@ final class SMCReader {
     }
 
     func fanRPM(_ key: String) -> Int? {
-        guard let info = keyInfo(key), let bytes = rawBytes(key, size: info.size) else { return nil }
-        switch info.type {
-        case "fpe2":
-            guard bytes.count >= 2 else { return nil }
-            return (Int(bytes[0]) << 8 | Int(bytes[1])) / 4
-        case "flt ":
-            guard bytes.count >= 4 else { return nil }
-            let raw = UInt32(bytes[0]) | UInt32(bytes[1]) << 8 | UInt32(bytes[2]) << 16 | UInt32(bytes[3]) << 24
-            let value = Float(bitPattern: raw)
-            guard value.isFinite, value >= 0 else { return nil }
-            return Int(value.rounded())
-        case "sp78":
-            guard bytes.count >= 2 else { return nil }
-            return Int(bytes[0]) + Int(Double(bytes[1]) / 256.0)
-        case "ui16":
-            guard bytes.count >= 2 else { return nil }
-            return Int(bytes[0]) << 8 | Int(bytes[1])
-        case "ui8 ":
-            return bytes.isEmpty ? nil : Int(bytes[0])
-        default:
-            return nil
-        }
+        guard let meta = meta(for: key),
+              let v = numeric(key, type: meta.type, size: meta.size), v >= 0, v < 20000 else { return nil }
+        return Int(v.rounded())
     }
+
+    func volts(_ key: String) -> Double? {
+        guard let meta = meta(for: key),
+              let v = numeric(key, type: meta.type, size: meta.size), v > 0, v < 30 else { return nil }
+        return v
+    }
+
+    private var metaIndex: [String: KeyMeta] = [:]
+    private var metaIndexAt: Date = .distantPast
+
+    /// 单键元信息（查缓存表，找不到再单独问一次）
+    func meta(for key: String) -> KeyMeta? {
+        if metaIndexAt != keyCacheAt {
+            var map: [String: KeyMeta] = [:]
+            for m in keyCache { map[m.key] = m }
+            metaIndex = map
+            metaIndexAt = keyCacheAt
+        }
+        if let hit = metaIndex[key] { return hit }
+        guard let info = keyInfo(key) else { return nil }
+        let m = KeyMeta(key: key, type: info.type, size: info.size)
+        metaIndex[key] = m
+        return m
+    }
+
+    // MARK: - 面板数据
 
     struct Sensor: Identifiable, Hashable {
         let key: String
@@ -201,7 +281,21 @@ final class SMCReader {
         var id: String { key }
     }
 
-    enum Kind: String, Hashable { case temperature, power, fan }
+    enum Kind: String, Hashable { case temperature, power, fan, voltage, other }
+
+    struct FanState: Identifiable, Hashable {
+        let index: Int
+        let rpm: Int?
+        let maxRPM: Int?
+        let minRPM: Int?
+        var label: String { "风扇 \(index)" }
+        var id: Int { index }
+        /// 百分比：有 Mx 键就用官方上限，没有（部分机型不暴露）就退回观测峰值
+        func percent(peak: Int?) -> Double? {
+            guard let rpm, let ceiling = maxRPM ?? peak, ceiling > 0 else { return nil }
+            return min(1, Double(rpm) / Double(ceiling))
+        }
+    }
 
     struct Snapshot {
         var cpuTemp: Double?
@@ -209,34 +303,78 @@ final class SMCReader {
         var memoryTemp: Double?
         var wifiTemp: Double?
         var enclosureTemp: Double?
+        var hotTemp: Double?
         var cpuCores: [Sensor] = []
+        /// 这台机器 SMC 真实暴露的全部温度键（含 CPU/GPU/内存/无线/机身/盘位/电源等）
+        var allTemps: [Sensor] = []
         var powerRails: [Sensor] = []
+        var voltages: [Sensor] = []
+        var fans: [FanState] = []
+        /// 风扇个数声明（FNum），有些机型键位比实际风扇多
+        var declaredFanCount: Int?
         var fanLeftRPM: Int?
         var fanRightRPM: Int?
         var fanLeftMax: Int?
         var fanRightMax: Int?
-        /// 温度传感器（含 CPU 各核心 / GPU / 内存邻近 / 无线 / 机身），按面板顺序
         var thermals: [Sensor] = []
-        /// 全部命中的键（含别名键），用于读取明细
         var hits: [(key: String, label: String, value: String)] = []
+        /// 键表规模，面板用来证明「扫了多少个键」
+        var scannedKeys: Int = 0
+    }
+
+    /// 常见键的中文名；没登记的就直接显示键名
+    private static let labels: [String: String] = [
+        "TC0P": "CPU 邻近", "TC0D": "CPU 核心二极管", "TC0E": "CPU 封装",
+        "TC0F": "CPU 封装 2", "TC0H": "CPU 散热片", "TC0C": "CPU",
+        "TG0P": "GPU 邻近", "TG0D": "GPU 二极管", "TG0E": "GPU 封装",
+        "TG0F": "GPU 封装 2", "TG0H": "GPU 散热片",
+        "Tm0P": "内存邻近", "TM0P": "内存", "TM0S": "内存插槽",
+        "TW0P": "Wi-Fi", "TB0T": "电池", "TB1T": "电池 2", "TB2T": "电池 3",
+        "Ts0P": "掌托", "TA0P": "环境", "TA1P": "环境 2",
+        "TH0P": "硬盘邻近", "TH0H": "硬盘散热片",
+        "TN0P": "M.2 邻近", "TN0D": "M.2 盘",
+        "TP0P": "电源邻近", "TPCD": "PCH 二极管", "TPCP": "PCH 邻近",
+        "TCXC": "CPU 交叉", "TCXR": "CPU 交叉 2",
+        "VC0C": "CPU 核心电压"
+    ]
+
+    private static func label(_ key: String) -> String {
+        if let hit = labels[key] { return hit }
+        if key.hasPrefix("TC"), key.hasSuffix("C"), key.count == 4,
+           let n = Int(key.dropFirst(2).prefix(1)) {
+            return "核心 \(n)"
+        }
+        if key.hasPrefix("F"), key.hasSuffix("Ac") { return "风扇转速" }
+        if key.hasPrefix("PC") { return "功耗" }
+        if key.hasPrefix("VC") { return "电压" }
+        return key
     }
 
     func snapshot() -> Snapshot {
         var s = Snapshot()
+        let keys = allKeys()
+        s.scannedKeys = keys.count
 
-        // CPU 整体：TC0P → TC0D → TC0E → TC0F → TC0H
-        for key in ["TC0P", "TC0D", "TC0E", "TC0F", "TC0H"] {
+        // ---- 温度：凡是 T* 键、数值落在 0–130 的都收 ----
+        // SMC 常把同一路温度挂成大小写两套键（TC0P / TC0p），只保留大写那套，避免面板重复
+        var seenTemp = Set<String>()
+        for meta in keys where meta.key.hasPrefix("T") {
+            let bucket = meta.key.uppercased()
+            guard !seenTemp.contains(bucket) else { continue }
+            // 大写键先到先得；小写同名键直接跳过
+            guard meta.key == meta.key.uppercased() || !keys.contains(where: { $0.key == bucket }) else { continue }
+            guard let v = numeric(meta.key, type: meta.type, size: meta.size), v > 0, v < 130 else { continue }
+            seenTemp.insert(bucket)
+            s.allTemps.append(Sensor(key: meta.key, label: SMCReader.label(meta.key),
+                                     value: v, unit: "°C", kind: .temperature))
+        }
+        s.allTemps.sort { $0.key < $1.key }
+
+        // CPU 整体：TC0P → TC0D → TC0E → TC0F → TC0H → TC0C
+        for key in ["TC0P", "TC0D", "TC0E", "TC0F", "TC0H", "TC0C"] {
             guard s.cpuTemp == nil, let v = temperature(key) else { continue }
             s.cpuTemp = v
         }
-
-        // 各核心：TC1C–TC8C（只收真实存在的）
-        for index in 1...8 {
-            let key = "TC\(index)C"
-            guard let v = temperature(key) else { continue }
-            s.cpuCores.append(Sensor(key: key, label: "核心 \(index)", value: v, unit: "°C", kind: .temperature))
-        }
-
         for key in ["TG0P", "TG0D", "TG0E", "TG0F", "TG0H"] {
             guard s.gpuTemp == nil, let v = temperature(key) else { continue }
             s.gpuTemp = v
@@ -254,23 +392,55 @@ final class SMCReader {
             s.enclosureTemp = v
         }
 
-        // 功耗：封装核心 / 核显 / 封装合计，是这台机器 SMC 真实给出的三路
-        let powerKeys: [(String, String)] = [
-            ("PC0C", "CPU 核心功耗"),
-            ("PC0G", "核显功耗"),
-            ("PCPT", "封装合计功耗")
-        ]
-        for (key, label) in powerKeys {
-            guard let v = watts(key) else { continue }
-            s.powerRails.append(Sensor(key: key, label: label, value: v, unit: "W", kind: .power))
+        // 各核心：TC1C–TC9C
+        for index in 1...9 {
+            let key = "TC\(index)C"
+            guard let v = temperature(key) else { continue }
+            s.cpuCores.append(Sensor(key: key, label: "核心 \(index)", value: v, unit: "°C", kind: .temperature))
         }
 
-        s.fanLeftRPM = fanRPM("F0Ac")
-        s.fanRightRPM = fanRPM("F1Ac")
-        s.fanLeftMax = fanRPM("F0Mx")
-        s.fanRightMax = fanRPM("F1Mx")
+        s.hotTemp = s.allTemps.map(\.value).max()
 
-        // 面板顺序：CPU → 各核心 → GPU → 内存邻近 → 无线 → 机身
+        // ---- 风扇：FNum 声明个数，实读 FxAc / FxMx / FxMn ----
+        if let meta = meta(for: "FNum"), let v = numeric("FNum", type: meta.type, size: meta.size) {
+            s.declaredFanCount = Int(v)
+        }
+        let fanCount = max(s.declaredFanCount ?? 0, 2)
+        for index in 0..<min(fanCount, 10) {
+            let rpm = fanRPM("F\(index)Ac")
+            let maxRPM = fanRPM("F\(index)Mx")
+            let minRPM = fanRPM("F\(index)Mn")
+            guard rpm != nil || maxRPM != nil else { continue }
+            s.fans.append(FanState(index: index, rpm: rpm, maxRPM: maxRPM, minRPM: minRPM))
+        }
+        // 只显示真的在转的（多数机型空键位读 0），一个都没转就全留
+        let spinning = s.fans.filter { ($0.rpm ?? 0) > 0 }
+        if !spinning.isEmpty { s.fans = spinning }
+
+        s.fanLeftRPM = s.fans.first?.rpm
+        s.fanLeftMax = s.fans.first?.maxRPM
+        s.fanRightRPM = s.fans.dropFirst().first?.rpm
+        s.fanRightMax = s.fans.dropFirst().first?.maxRPM
+
+        // ---- 功耗：PC* 全收，按瓦特排序 ----
+        for meta in keys where meta.key.hasPrefix("PC") {
+            guard let v = watts(meta.key) else { continue }
+            s.powerRails.append(Sensor(key: meta.key, label: SMCReader.powerLabel(meta.key),
+                                       value: v, unit: "W", kind: .power))
+        }
+        s.powerRails.sort { $0.value > $1.value }
+        // PCPR / PCTR 这类同一物理量会挂两个键，按中文名去重，保留最大值那条
+        var seenPower = Set<String>()
+        s.powerRails = s.powerRails.filter { seenPower.insert($0.label).inserted }
+
+        // ---- 电压：VC* ----
+        for meta in keys where meta.key.hasPrefix("VC") {
+            guard let v = volts(meta.key) else { continue }
+            s.voltages.append(Sensor(key: meta.key, label: SMCReader.label(meta.key),
+                                     value: v, unit: "V", kind: .voltage))
+        }
+
+        // ---- 面板主序列：CPU → 各核心 → GPU → 内存 → 无线 → 机身 ----
         if let v = s.cpuTemp {
             s.thermals.append(Sensor(key: "TC0P", label: "CPU", value: v, unit: "°C", kind: .temperature))
         }
@@ -288,23 +458,37 @@ final class SMCReader {
             s.thermals.append(Sensor(key: "TB0T", label: "机身", value: v, unit: "°C", kind: .temperature))
         }
 
-        // 读取明细：把这台机器上真正命中的键全部列出来（含温度别名与其它功耗键）
-        for sensor in s.thermals {
+        // ---- 明细清单 ----
+        for sensor in s.allTemps {
             s.hits.append((sensor.key, sensor.label, String(format: "%.1f°C", sensor.value)))
         }
         for sensor in s.powerRails {
-            s.hits.append((sensor.key, sensor.label, String(format: "%.1fW", sensor.value)))
+            s.hits.append((sensor.key, SMCReader.powerLabel(sensor.key), String(format: "%.1fW", sensor.value)))
         }
-        for key in ["PC0R", "PCPC", "PCPG", "PCPR", "PCTR", "PCAM", "PCEC", "PCGC", "PC3C", "PCGM"] {
-            guard let v = watts(key) else { continue }
-            s.hits.append((key, "功耗(net)", String(format: "%.2f", v)))
+        for sensor in s.voltages {
+            s.hits.append((sensor.key, sensor.label, String(format: "%.3fV", sensor.value)))
         }
-        for key in ["TC0D", "TC0E", "TC0F", "TC0H"] {
-            guard let v = temperature(key) else { continue }
-            s.hits.append((key, "CPU 邻近", String(format: "%.1f°C", v)))
+        for fan in s.fans {
+            if let rpm = fan.rpm { s.hits.append(("F\(fan.index)Ac", fan.label, "\(rpm) RPM")) }
+            if let mx = fan.maxRPM { s.hits.append(("F\(fan.index)Mx", "\(fan.label) 上限", "\(mx) RPM")) }
         }
-        if let v = s.fanLeftRPM { s.hits.append(("F0Ac", "左风扇", "\(v) RPM")) }
-        if let v = s.fanRightRPM { s.hits.append(("F1Ac", "右风扇", "\(v) RPM")) }
         return s
+    }
+
+    private static func powerLabel(_ key: String) -> String {
+        switch key {
+        case "PC0C": return "CPU 核心功耗"
+        case "PC0G": return "核显功耗"
+        case "PCPT": return "封装合计功耗"
+        case "PCPC", "PC0R": return "CPU 功耗"
+        case "PCPG": return "GPU 功耗"
+        case "PCPR", "PCTR": return "整机功耗"
+        case "PCAM": return "内存功耗"
+        case "PCEC": return "供电输入"
+        case "PCGC": return "核显输入"
+        case "PC3C": return "CPU 3.3V 轨"
+        case "PCGM": return "核显功耗 2"
+        default: return "功耗 \(key)"
+        }
     }
 }
