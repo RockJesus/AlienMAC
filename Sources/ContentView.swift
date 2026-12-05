@@ -2644,10 +2644,14 @@ struct ContentView: View {
                                                  : (ha.gaveUp ? Color(red: 0.98, green: 0.72, blue: 0.26) : .secondary))
                                 .fixedSize(horizontal: false, vertical: true)
                             Spacer()
-                            if !ha.lastCommandText.isEmpty {
-                                Text("HA 命令 \(ha.lastCommandText)")
-                                    .font(.system(size: 12 * AppTheme.fontScale)).foregroundColor(.secondary).lineLimit(1)
-                            }
+                        }
+                        if !ha.lastCommandText.isEmpty {
+                            // 实体数一多，状态行就撑满了；命令回显单独占一行，别把状态挤成断句
+                            Text("HA 命令 \(ha.lastCommandText)")
+                                .font(.system(size: 12 * AppTheme.fontScale))
+                                .foregroundColor(.secondary)
+                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                         if !ha.selfCheckText.isEmpty {
                             Text(ha.selfCheckText)
@@ -2655,6 +2659,8 @@ struct ContentView: View {
                                 .foregroundColor(Color(red: 0.62, green: 0.85, blue: 1.0))
                                 .fixedSize(horizontal: false, vertical: true)
                         }
+                        Toggle("每 10 分钟自动断线自检", isOn: $ha.periodicSelfCheck)
+                        Text("打开后每 10 分钟静默跑一次「离线 → 重连」，只在失败时写到上面那行状态，成功不打扰。用来尽早发现 broker 掉线或被防火墙拦掉的时段。")
                         Text("先在 HA 的 Mosquitto broker 加载项里建账号（或直接用现有 MQTT 账号），把主机、端口、用户名密码填这里。连上后 HA 会自动发现这台机器的「键盘灯」「整机灯」，以及每个 Alienware / Dell 外设（鼠标、键盘、耳机等）的连接状态、类别、灯区数与接口页；前缀不同就等于两台独立设备，接同一个 broker 也不会互相覆盖。点「断线自检」会主动把可用性置为离线再重连，用来确认 HA 里这些实体确实会灰掉再恢复。外设目前只做只读展示，灯控下发等真机协议稳定后再放开。")
                             .font(.system(size: 13 * AppTheme.fontScale)).foregroundColor(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
