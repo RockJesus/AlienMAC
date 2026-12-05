@@ -236,7 +236,7 @@ final class HomeAssistantBridge: ObservableObject {
         ]
 
         let keyboard: [String: Any] = [
-            "name": "AlienMAC 键盘灯",
+            "name": "键盘灯",
             "unique_id": "\(prefix)_keyboard",
             "schema": "json",
             "command_topic": keyboardCommandTopic,
@@ -252,7 +252,7 @@ final class HomeAssistantBridge: ObservableObject {
         ]
 
         let chassis: [String: Any] = [
-            "name": "AlienMAC 整机灯",
+            "name": "整机灯",
             "unique_id": "\(prefix)_chassis",
             "schema": "json",
             "command_topic": chassisCommandTopic,
