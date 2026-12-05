@@ -2761,6 +2761,49 @@ final class LaptopSceneNSView: SCNView {
         flyCamera(to: target, duration: animated ? 0.65 : 0)
     }
 
+    /// 镜头飞到外设特写：外设页看的是那只 AW558，注视点取鼠标模型的当前世界包围盒
+    func focusPeripheral(animated: Bool = true) {
+        beginDetailFocus()
+        let center: SCNVector3
+        var width: CGFloat = 13.0
+        var depth: CGFloat = 9.0
+        if let mouse = mouseNode, !mouse.isHidden {
+            let (lo, hi) = Self.worldBounds(of: mouse)
+            center = SCNVector3((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2)
+            width = max(6.0, CGFloat(hi.x - lo.x))
+            depth = max(5.0, CGFloat(hi.z - lo.z))
+        } else {
+            // 鼠标没建出来时的兜底：按建模基准位
+            center = SCNVector3(Float(mouseBaseX), Float(mouseBaseY), 6.2)
+        }
+        // 俯视偏斜一点（phi 约 66°），鼠标的圆弧背脊和两侧灯线才立得起来，不至于压成一张饼
+        // 取景按鼠标自身尺寸再收紧一档：广角下机身边缘会从左沿探进来，收一半才能把整只鼠标框满
+        let target = CameraState(theta: 0.18,
+                                 phi: 1.40,
+                                 targetY: CGFloat(center.y) + 0.6,
+                                 zoom: zoom(fitting: width + 2.2, depth: depth + 3.0) * 0.84,
+                                 lookX: CGFloat(center.x) + 4.4,
+                                 lookZ: CGFloat(center.z) - 0.1)
+        flyCamera(to: target, duration: animated ? 0.7 : 0)
+    }
+
+    /// 某个节点的世界包围盒（局部 boundingBox 的 8 个角换到根坐标）
+    private static func worldBounds(of node: SCNNode) -> (SCNVector3, SCNVector3) {
+        let (lo, hi) = node.boundingBox
+        var minV = SCNVector3(Float.greatestFiniteMagnitude, Float.greatestFiniteMagnitude, Float.greatestFiniteMagnitude)
+        var maxV = SCNVector3(-Float.greatestFiniteMagnitude, -Float.greatestFiniteMagnitude, -Float.greatestFiniteMagnitude)
+        for xi in [lo.x, hi.x] {
+            for yi in [lo.y, hi.y] {
+                for zi in [lo.z, hi.z] {
+                    let p = node.convertPosition(SCNVector3(xi, yi, zi), to: nil)
+                    minV = SCNVector3(min(minV.x, p.x), min(minV.y, p.y), min(minV.z, p.z))
+                    maxV = SCNVector3(max(maxV.x, p.x), max(maxV.y, p.y), max(maxV.z, p.z))
+                }
+            }
+        }
+        return (minV, maxV)
+    }
+
     /// 键盘键帽的世界包围盒中心与跨度（未命名的非灯区键不算入，留 margin 补足）
     private func keyboardWorldBounds() -> (center: SCNVector3, size: (x: CGFloat, z: CGFloat)) {
         var minX = CGFloat.greatestFiniteMagnitude, maxX = -CGFloat.greatestFiniteMagnitude

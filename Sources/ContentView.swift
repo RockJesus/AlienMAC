@@ -165,9 +165,20 @@ struct ContentView: View {
                                 exploded: exploded,
                                 onScreenHover: { screenHoverPoint = $0 },
                                 onModelCenterRatio: { modelCenterRatio = $0 },
-                                onMouseTap: { page = .peripherals },
+                                onMouseTap: {
+                                    page = .peripherals
+                                    LaptopSceneNSView.shared?.focusPeripheral()
+                                },
                                 keyPick: page == .light && module == .keys)
-                    .onAppear { syncOutlines() }
+                    .onAppear {
+                        syncOutlines()
+                        // 直接落在外设页（含截图钩子）时，也要一开始就是外设特写机位
+                        if page == .peripherals {
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                                LaptopSceneNSView.shared?.focusPeripheral(animated: false)
+                            }
+                        }
+                    }
                     .onChange(of: page) { _ in syncOutlines() }
                     .onChange(of: module) { _ in syncOutlines() }
                     .frame(width: max(320, geo.size.width - AppTheme.sceneInset),
@@ -840,6 +851,9 @@ struct ContentView: View {
             LaptopSceneNSView.shared?.focusTouchpad()
         } else if item == .keys {
             LaptopSceneNSView.shared?.focusKeyboard()
+        } else if item == .peripherals {
+            // 外设页看的是那只 AW558，镜头直接飞过去俯视特写
+            LaptopSceneNSView.shared?.focusPeripheral()
         } else {
             LaptopSceneNSView.shared?.clearDetailFocus()
         }
