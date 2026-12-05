@@ -303,7 +303,7 @@ struct PeripheralDebugPanel: View {
             String(format: "usage %02X/%02X · out %dB · feature %dB · in %dB · %@",
                    $0.usagePage, $0.usage, $0.maxOut, $0.maxFeature, $0.maxInput, $0.transport)
         } ?? "usage \(device.usageText) · 输入 \(device.maxInputReportSize)B"
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+        let version = AppVersion.short
         let frames = PeripheralFrameExport.frames(family: family)
         let text = PeripheralDiagnosticReport.text(deviceName: device.product, vid: device.vendorID,
                                                    pid: device.productID, family: family, capability: capText,
@@ -351,7 +351,7 @@ struct PeripheralDebugPanel: View {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         let stamp = DateFormatter()
         stamp.dateFormat = "yyyy-MM-dd HH:mm"
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+        let version = AppVersion.short
         var items: [ProbeArchive] = []
         for device in probe.interfaces {
             let cap = probe.capability(for: device)

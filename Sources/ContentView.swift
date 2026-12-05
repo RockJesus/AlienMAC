@@ -3122,14 +3122,8 @@ struct InfoRow: View {
 // MARK: - 版本信息
 
 enum AppInfo {
-    static var shortVersion: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.1.0"
-    }
-    static var version: String {
-        let short = shortVersion
-        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
-        return "\(short) (\(build))"
-    }
+    static var shortVersion: String { AppVersion.short }
+    static var version: String { AppVersion.full }
 }
 
 /// 状态条上的呼吸点：连接时青色慢呼吸，断开时灰点常亮。

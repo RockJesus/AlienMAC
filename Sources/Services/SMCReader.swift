@@ -401,7 +401,10 @@ final class SMCReader {
             guard !seenTemp.contains(bucket) else { continue }
             // 大写键先到先得；小写同名键直接跳过
             guard meta.key == meta.key.uppercased() || !keys.contains(where: { $0.key == bucket }) else { continue }
-            guard let v = numeric(meta.key, type: meta.type, size: meta.size), v > 0, v < 130 else { continue }
+            // 上限卡 110℃：M 系存在几条语义不明的键（如 TR5d）会解出 128℃ 这种
+            // 物理上不可能的值（Apple Silicon 到 105℃ 就降频关机了），
+            // 留在列表里会把「最高温」和排序一起带偏，直接不收。
+            guard let v = numeric(meta.key, type: meta.type, size: meta.size), v >= 1, v <= 110 else { continue }
             seenTemp.insert(bucket)
             s.allTemps.append(Sensor(key: meta.key, label: SMCReader.label(meta.key),
                                      value: v, unit: "°C", kind: .temperature))
@@ -411,12 +414,13 @@ final class SMCReader {
         // CPU 整体：Intel 走 TC0P 一族；M 系没有 0x 这套命名，改读 Tc0a/Tc0x（性能簇与邻近）
         for key in ["TC0P", "TC0D", "TC0E", "TC0F", "TC0H", "TC0C",
                     "Tc0a", "Tc0x", "TC0A", "TCMb"] {
-            guard s.cpuTemp == nil, let v = temperature(key) else { continue }
+            // 下限 10℃：个别键位在 M 系上会被解成 0.1℃ 这类明显错值，跳过继续试下一个键
+            guard s.cpuTemp == nil, let v = temperature(key), v >= 10 else { continue }
             s.cpuTemp = v
             s.cpuTempKey = key
         }
         for key in ["TG0P", "TG0D", "TG0E", "TG0F", "TG0H", "TG0B", "TG0C"] {
-            guard s.gpuTemp == nil, let v = temperature(key) else { continue }
+            guard s.gpuTemp == nil, let v = temperature(key), v >= 10 else { continue }
             s.gpuTemp = v
             s.gpuTempKey = key
         }

@@ -95,6 +95,7 @@
 		82D6038E46D2A78451F3F0BE /* AWCC6Presets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5787EE94FA63347571C93576 /* AWCC6Presets.swift */; };
 		87142F27D30DC973D185B763 /* ModelCatalog.json in Resources */ = {isa = PBXBuildFile; fileRef = C99A6B6A5ED974512D57B702 /* ModelCatalog.json */; };
 		87A35BEE719AC2C8BDB34BE2 /* ProbeArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = C83818A6F054F377402CEFBA /* ProbeArchive.swift */; };
+		88BF3C3781D4020B9F05FB6E /* AppVersion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53FB0A524A98FBE6D26B0878 /* AppVersion.swift */; };
 		8AAE95FE3B9908D54CB7E342 /* AWCC6Zones.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36A61520D216F5340CECC9B8 /* AWCC6Zones.swift */; };
 		8BF086AC13785A5728CDB7B6 /* DiskTempReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE597E9C1DF390A550555CF9 /* DiskTempReader.swift */; };
 		8F77044AA461F46F36454790 /* SettingsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A38B381E34D1E51B00B0F85B /* SettingsStore.swift */; };
@@ -222,6 +223,7 @@
 		4D65A51C0A5704095D0B1E49 /* AW558GLBModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AW558GLBModel.swift; sourceTree = "<group>"; };
 		4FF472B80CFD52818B2FA0BF /* AW558Snapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AW558Snapshot.swift; sourceTree = "<group>"; };
 		53D4A8AF4CA5C45CD7898C08 /* PeripheralDiagnosticReportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeripheralDiagnosticReportTests.swift; sourceTree = "<group>"; };
+		53FB0A524A98FBE6D26B0878 /* AppVersion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppVersion.swift; sourceTree = "<group>"; };
 		5787EE94FA63347571C93576 /* AWCC6Presets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AWCC6Presets.swift; sourceTree = "<group>"; };
 		578F712336C1911CC935C790 /* HotKeyCenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotKeyCenter.swift; sourceTree = "<group>"; };
 		57CCA44253146629922C6253 /* AlienwareModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlienwareModels.swift; sourceTree = "<group>"; };
@@ -340,6 +342,7 @@
 			children = (
 				A342B654F89545F38CCD9D79 /* AlienFXController.swift */,
 				984C696F08ADE18428D0C2DA /* AlienFXHIDManager.swift */,
+				53FB0A524A98FBE6D26B0878 /* AppVersion.swift */,
 				70EE1421A6800F665600BD5B /* ATHThemeImporter.swift */,
 				0713205E6D99DC856FB86488 /* AW558Console.swift */,
 				33CD0593466E13966FD4A147 /* AW558Reply.swift */,
@@ -716,6 +719,7 @@
 				B3F847C261C524D88EF8A0A0 /* AlienModule.swift in Sources */,
 				3CF3CDC4FA2937DAF9FA6896 /* AlienwareModels.swift in Sources */,
 				3485D842D9E0D0000ED99ADC /* AppTheme.swift in Sources */,
+				88BF3C3781D4020B9F05FB6E /* AppVersion.swift in Sources */,
 				ADE8AB6D7C6620BACB1C714B /* CameraService.swift in Sources */,
 				5B372396B0DBC8B25BFED82D /* ChannelMemory.swift in Sources */,
 				A566B64E5DF01631415CDC0D /* ContentView.swift in Sources */,
