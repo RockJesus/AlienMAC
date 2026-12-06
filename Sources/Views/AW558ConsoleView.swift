@@ -445,21 +445,24 @@ struct AW558ConsoleView: View {
                                     get: { AW558Profile.tempoStep(ms: Double(settings.tempoMsResolved)) },
                                     set: { settings.tempoMs = AW558Profile.tempoMs[$0]; settings.tempo = $0 }
                                   ), compact: true)
-                    .frame(width: 132)
+                    .frame(width: 116)
                     .disabled(!settings.effect.usesTempo)
                     Slider(value: Binding(
                         get: { Double(settings.tempoMsResolved) },
                         set: { settings.tempoMs = Int($0.rounded()); settings.tempo = AW558Profile.tempoStep(ms: $0) }
                     ), in: 100...20000, step: 100)
-                    .frame(width: 200)
+                    .frame(width: 148)
                     .disabled(!settings.effect.usesTempo)
                     .help("100–20000 ms。与 HA 的 number.*_节奏毫秒 同口径，硬件只有三档，下发时按 4000 / 2500 / 1200 就近取档")
-                    Text("\(settings.tempoMsResolved) ms")
+                    // verbatim：否则 Text 的本地化插值会给数字加千分位，变成「4,000 ms」
+                    Text(verbatim: "\(settings.tempoMsResolved) ms")
                         .font(.system(size: 11 * AppTheme.fontScale, design: .monospaced))
                         .foregroundColor(.cyan)
-                    Text(settings.effect.usesTempo ? "硬件三档，毫秒就近吸附" : "当前灯效没有节奏参数")
-                        .font(.system(size: 10 * AppTheme.fontScale))
+                        .fixedSize()
+                    Text(settings.effect.usesTempo ? "就近取档" : "无节奏参数")
+                        .font(.system(size: 9.5 * AppTheme.fontScale))
                         .foregroundColor(Color.secondary.opacity(0.6))
+                        .fixedSize()
                     Spacer(minLength: 0)
                 }
 
