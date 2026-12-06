@@ -1119,14 +1119,7 @@ final class KVMService: ObservableObject {
             }
             pub { self.status = "对端正在控制本机" }
             bumpRecvWatchdog()
-            // 按住键时的移动要还原成 dragged，否则只有指针在动、窗口/选区不跟着走
-            let hb = obj["bd"] as? Int ?? -1
-            switch hb {
-            case 0: dragPosts += 1; postMouse(.leftMouseDragged, remotePos, button: .left)
-            case 1: dragPosts += 1; postMouse(.rightMouseDragged, remotePos, button: .right)
-            case 2: dragPosts += 1; postMouse(.otherMouseDragged, remotePos, button: .center)
-            default: postMouse(.mouseMoved, remotePos)
-            }
+            postMouse(.mouseMoved, remotePos)
             let opp: ShareSide = { switch side { case .right: return .left; case .left: return .right; case .up: return .down; case .down: return .up } }()
             sendOnInbound(["t": "ack", "side": opp.rawValue, "sid": incomingSid,
                            "w": Double(screen.width), "h": Double(screen.height)], on: reply)
@@ -1178,7 +1171,13 @@ final class KVMService: ObservableObject {
             remotePos.x = min(max(rawX, screen.minX + 2), screen.maxX - 2)
             remotePos.y = min(max(rawY, screen.minY + 2), screen.maxY - 2)
             bumpRecvWatchdog()
-            postMouse(.mouseMoved, remotePos)
+            // 按住键时的移动必须还原成 dragged，否则只有指针在动、窗口/选区不跟着走
+            switch obj["bd"] as? Int ?? -1 {
+            case 0: dragPosts += 1; postMouse(.leftMouseDragged, remotePos, button: .left)
+            case 1: dragPosts += 1; postMouse(.rightMouseDragged, remotePos, button: .right)
+            case 2: dragPosts += 1; postMouse(.otherMouseDragged, remotePos, button: .center)
+            default: postMouse(.mouseMoved, remotePos)
+            }
             // 交还要「真往外推出去」才算：把越界量累加到 30px 才退出，
             // 旧写法 12px 阈值 + 起点就在边上 = 抖两下就弹回，用户看到的就是边缘闪烁
             var over = 0.0
