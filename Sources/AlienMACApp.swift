@@ -70,7 +70,6 @@ struct AlienMACApp: App {
         VoiceControlController.shared.onCommand = { command in
             vm.perform(voice: command)
         }
-        HomeAssistantBridge.shared.bootstrap()
         TriggerEngine.shared.start()
         PeripheralMonitor.shared.start()
         PeripheralMonitor.shared.onKeyEvent = { page, usage in
