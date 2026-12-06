@@ -135,7 +135,10 @@ enum LocalAPI {
         let lightingInfo: [String: Any] = [
             "available": fx.isConnected,
             "model": fx.deviceInfo?.productName ?? LocalAPI.modelName,
-            "firmware": fx.firmwareVersion ?? ""
+            "firmware": fx.firmwareVersion ?? "",
+            // 没接管就是 0 区：HA 里一眼能分出「没插本体」和「插了但只认到 9 个区」
+            "zones": fx.isConnected ? zoneLights.count : 0,
+            "protocol": fx.deviceInfo?.proto.rawValue ?? ""
         ]
         let allOn = !vm.isLightsOff
         let keyboardOn = allOn && zoneLit(.keyboardMidLeft)
@@ -271,7 +274,7 @@ enum LocalAPI {
         let peripherals: [[String: Any]] = peripheralMap.values
             .sorted { $0.vidPid < $1.vidPid }
             .map { device in
-                [
+                var entry: [String: Any] = [
                     "id": device.vidPid,
                     "name": device.product,
                     // label 是给 HA 设备卡片用的短名（AW558 而不是整串产品名）
@@ -281,6 +284,17 @@ enum LocalAPI {
                     "vid_pid": device.vidPid,
                     "device": peripheralKey(device.vidPid)
                 ]
+                // AW558 的 DPI 档位与回报率就摆在控制台里，顺手报给 HA，
+                // 免得为了看一眼当前回报率还得翻开 App。别的外设没有这套设置，就不报。
+                if device.product.uppercased().contains("AW558") {
+                    let s = AW558Sync.shared.settings
+                    entry["dpi_stages"] = zip(s.dpiValues, s.dpiEnabled)
+                        .filter { $0.1 }
+                        .map { $0.0 }
+                    // reportRateIndex 0…7 对应 1…8 ms
+                    entry["report_rate_ms"] = 1 + s.reportRateIndex
+                }
+                return entry
             }
 
         return [
