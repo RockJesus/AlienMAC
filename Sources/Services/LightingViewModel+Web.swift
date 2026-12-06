@@ -230,7 +230,12 @@ extension LightingViewModel {
     func applyZoneFromRemote(
         _ zone: LightZone, color: Color?, effect: LightEffect?, on: Bool?
     ) {
-        if let effect { currentEffect = effect }
+        // 效果按灯区记，而不是改全局 currentEffect：
+        // HA 里只给顶盖设呼吸，App 主界面的全局效果不该跟着变，
+        // 否则用户下一次点「应用」会把 13 个区一起换成呼吸。
+        if let effect {
+            rememberZoneEffect(zone, effect: effect, color: color, tempo: nil)
+        }
         if let color { zoneColors[zone] = color }
 
         if on == false {
@@ -244,9 +249,11 @@ extension LightingViewModel {
         // 就退回全局当前色，否则 HA 里点「开」会亮出个黑灯，看着像没反应。
         let stored = zoneColors[zone]
         let primary = color ?? (stored.flatMap { Self.isDark($0) ? nil : $0 } ?? currentColor)
+        // 这一区如果记着自己的效果，重开时要按它的效果亮起来，别退回全局效果
+        let resolvedEffect = effect ?? zoneActions[zone]?.effect ?? currentEffect
         let snapshot = ZoneSnapshot(primary: RGBColor(color: primary),
                                     secondary: RGBColor(color: secondaryColor),
-                                    effectCode: (effect ?? currentEffect).code,
+                                    effectCode: resolvedEffect.code,
                                     tempo: UInt16(tempo))
         apply(zones: zone, snapshot: snapshot, persist: false)
         isLightsOff = false

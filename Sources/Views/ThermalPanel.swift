@@ -146,10 +146,20 @@ struct ThermalPanel: View {
 
     private var temperatureOverview: some View {
         HStack(spacing: 10) {
-            gauge(title: "CPU", value: snap.cpuTemp, tint: .cyan)
-            gauge(title: "GPU", value: snap.gpuTemp, tint: .purple)
-            gauge(title: "内存邻近", value: snap.memoryTemp, tint: .orange)
-            gauge(title: "最高温", value: snap.hotTemp, tint: hotTint)
+            // 每格都带上「读的是哪个键 / 为什么没有」：以前四格缺失时一律写
+            // 「本机未暴露该键」，看不出是机型就没这键，还是这一路读失败了。
+            gauge(title: "CPU", value: snap.cpuTemp, tint: .cyan,
+                  source: snap.cpuTempKey,
+                  missing: "SMC 无 CPU 温度键")
+            gauge(title: "GPU", value: snap.gpuTemp, tint: .purple,
+                  source: snap.gpuTempKey,
+                  missing: "SMC 无 TG* 键，IOAccelerator 也没暴露")
+            gauge(title: "内存邻近", value: snap.memoryTemp, tint: .orange,
+                  source: nil,
+                  missing: "SMC 未暴露内存温度键")
+            gauge(title: "最高温", value: snap.hotTemp, tint: hotTint,
+                  source: nil,
+                  missing: "未读到任何温度键")
         }
     }
 
@@ -158,7 +168,8 @@ struct ThermalPanel: View {
         return tint(for: v)
     }
 
-    private func gauge(title: String, value: Double?, tint: Color) -> some View {
+    private func gauge(title: String, value: Double?, tint: Color,
+                       source: String?, missing: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
                 .font(.system(size: 11.5 * AppTheme.fontScale))
@@ -170,15 +181,18 @@ struct ThermalPanel: View {
             if let value {
                 ProgressView(value: min(1, max(0, value / 100))).tint(tint)
             } else {
-                Text("本机未暴露该键")
+                Text(missing)
                     .font(.system(size: 9.5 * AppTheme.fontScale))
                     .foregroundColor(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.05)))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 1))
+        .help(value == nil ? missing : (source.map { "来源：\($0)" } ?? ""))
     }
 
     // MARK: - 全部温度

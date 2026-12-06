@@ -1069,9 +1069,13 @@ final class LightingViewModel: ObservableObject {
     func applyToSelected() {
         guard !selectedZones.isEmpty else { return }
 
+        // 选中的区要被全局配置覆盖，它们各自的旧动作得一起清掉，
+        // 否则 dispatchColors 里「每区动作优先」会让刚应用的效果立刻被旧动作盖回去
+        clearZoneEffects(selectedZones)
         let zones = selectedZones.reduce(LightZone()) { $0.union($1) }
         apply(zones: zones, snapshot: currentSnapshot(), persist: true)
         isLightsOff = false
+        persistState()
     }
 
     // MARK: - 实时应用（调色/调亮度即改即生效）
@@ -1224,6 +1228,41 @@ final class LightingViewModel: ObservableObject {
             lightBrightness: Int(powerButton.lightBrightness.rounded())
         )
         store.snapshot = s
+    }
+
+    // MARK: - 每区效果（本地接口 / HA 下发用）
+
+    /// 给单个灯区记一条常驻动作，让效果只作用这一区。
+    /// 不设 private：LightingViewModel+Web 的远程下发必须走同一条通路——
+    /// 那边自己写 zoneActions 会漏掉 actionTimers 的清理，旧计时器到点会把效果改回去。
+    func rememberZoneEffect(_ zone: LightZone, effect: LightEffect, color: Color?, tempo: UInt16?) {
+        let existing = zoneActions[zone]
+        let base = color ?? zoneColors[zone] ?? currentColor
+        zoneActions[zone] = ZoneAction(
+            zone: zone,
+            primary: existing?.primary ?? RGBColor(color: base),
+            secondary: existing?.secondary ?? RGBColor(color: secondaryColor),
+            effectCode: effect.code,
+            // 该区已经有动作时沿用它的节奏，别让 HA 改个效果顺带把速度也重置了
+            tempo: existing?.tempo ?? tempo ?? UInt16(self.tempo),
+            durationMs: 0,
+            loop: true
+        )
+        // 常驻动作不需要结束计时器；残留的旧计时器会把这一区按旧时长改回去
+        actionTimers[zone]?.cancel()
+        actionTimers.removeValue(forKey: zone)
+        persistState()
+    }
+
+    /// 全局配置覆盖某些灯区时，把这些区的独立动作一并清掉。
+    /// 不清的话 dispatchColors 里「每区动作优先」会把用户刚应用的效果盖回旧动作。
+    func clearZoneEffects(_ zones: Set<LightZone>) {
+        guard !zoneActions.isEmpty else { return }
+        for zone in zones {
+            actionTimers[zone]?.cancel()
+            actionTimers.removeValue(forKey: zone)
+            zoneActions.removeValue(forKey: zone)
+        }
     }
 
     /// 应用到所有灯区

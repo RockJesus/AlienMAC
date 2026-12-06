@@ -159,7 +159,9 @@ enum LocalAPI {
                 entry["on"] = allOn && brightness > 0
             default:
                 entry["on"] = allOn && zoneLit(item.zone)
-                entry["effect"] = effect
+                // 这一区有自己的动作就用它的效果，没有才回退到全局效果。
+                // HA 里每个区都有独立的效果下拉，报错效果会让下拉跳回全局值。
+                entry["effect"] = (vm.zoneActions[item.zone]?.effect ?? vm.currentEffect).rawValue
                 entry["effects"] = effects
             }
             return entry
@@ -213,6 +215,24 @@ enum LocalAPI {
         if let value = snapshot.enclosureTemp { climate["enclosure"] = round1(value) }
         if let value = snapshot.memoryTemp { climate["memory"] = round1(value) }
 
+        // 每格温度的实际来源键（SMC 的 TC0C、显卡驱动的 NVAccel·Temperature…）。
+        // HA 里点开实体就能看到来源，不用再猜这个数是 SMC 读的还是驱动给的。
+        var climateSource: [String: String] = [:]
+        if snapshot.cpuTemp != nil, let key = snapshot.cpuTempKey { climateSource["cpu"] = key }
+        if snapshot.gpuTemp != nil, let key = snapshot.gpuTempKey { climateSource["gpu"] = key }
+
+        // 缺失的那几格直接写清原因：集成按「有键才建实体」，没有 GPU 实体时
+        // 用户不知道是机型不支持还是集成坏了，把原因带上就能自己判断。
+        var climateMissing: [String: String] = [:]
+        if snapshot.gpuTemp == nil {
+            climateMissing["gpu"] = snapshot.machineClass == "Intel"
+                ? "SMC 里没有 TG* 系列键，IOAccelerator 也没暴露温度（核显机型常见）"
+                : "SMC 里没有 GPU 温度键"
+        }
+        if snapshot.memoryTemp == nil {
+            climateMissing["memory"] = "SMC 未暴露内存邻近温度键（多数 iMac 都这样）"
+        }
+
         let fans: [[String: Any]] = snapshot.fans.map { fan in
             [
                 "index": fan.index,
@@ -248,6 +268,8 @@ enum LocalAPI {
             "api_version": version,
             "lights": lights,
             "climate": climate,
+            "climate_source": climateSource,
+            "climate_missing": climateMissing,
             "fans": fans,
             "peripherals": peripherals
         ]
