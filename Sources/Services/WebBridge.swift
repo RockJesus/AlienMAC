@@ -34,6 +34,12 @@ final class WebBridge: ObservableObject {
     private let queue = DispatchQueue(label: "com.alienmac.web")
     private var listener: NWListener?
     private var port: UInt16 = 0
+    /// 上次用的端口：重建广播时优先抢回它，避免地址漂移
+    private var stickyPort: UInt16?
+    private var driftRetry = 0
+    /// 主动 stop 时置位：否则 cancel 会走 .cancelled 分支被当成端口失败，
+    /// 立刻去抢下一个端口，还没等重建回来地址就已经变了
+    private var suppressAutoRestart = false
 
     /// 当前监听的端口（局域网互控用来识别本机、判断自己不是对端）
     var currentPort: UInt16 { port }
@@ -77,10 +83,12 @@ final class WebBridge: ObservableObject {
             }
         }
         guard listener == nil else { return }
+        suppressAutoRestart = false
         startAttempt(0)
     }
 
     func stop() {
+        suppressAutoRestart = true
         listener?.cancel()
         listener = nil
         queue.async { [weak self] in
@@ -94,15 +102,27 @@ final class WebBridge: ObservableObject {
 
     /// 改令牌后 Bonjour 的 TXT 要跟着变（auth=0/1），否则 HA 拿到的还是旧标记。
     /// NWListener 的服务记录在创建时就定死了，改不了，只能重建。
+    ///
+    /// 重建必须抢回原端口：stop() 之后 socket 还没被内核收回，0.4 秒就去 bind 会失败、
+    /// 一路退到 8900，用户书签、手机二维码、HA 里存的地址全跟着变。所以记住旧端口、
+    /// 多等一会儿，并且如果还是漂了就在 ready 后再抢一次。
     func refreshAdvertisement() {
+        guard isRunning || listener != nil else { start(); return }
+        let sticky = port
+        if sticky != 0 { stickyPort = sticky }
         stop()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
             self?.start()
         }
     }
 
     private func startAttempt(_ index: Int) {
-        let candidates: [UInt16] = [8899, 8900, 8901, 8890, 8080, 8091, 9090]
+        var candidates: [UInt16] = [8899, 8900, 8901, 8890, 8080, 8091, 9090]
+        // 重建广播时把上次的端口提到最前面，尽量不让地址变
+        if let sticky = stickyPort, let at = candidates.firstIndex(of: sticky) {
+            candidates.remove(at: at)
+            candidates.insert(sticky, at: 0)
+        }
         guard index < candidates.count else { return }
         do {
             let params = NWParameters.tcp
@@ -125,6 +145,15 @@ final class WebBridge: ObservableObject {
                     self.port = candidates[index]
                     let host = WebBridge.lanIPv4() ?? "localhost"
                     WebBridge.writePort(candidates[index])
+                    // 还是漂到别的端口：再等旧 socket 彻底释放，抢回原端口（最多两次，之后认了）
+                    if let want = self.stickyPort, want != candidates[index], self.driftRetry < 2 {
+                        self.driftRetry += 1
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+                            self?.refreshAdvertisement()
+                        }
+                    } else {
+                        self.driftRetry = 0
+                    }
                     DispatchQueue.main.async {
                         self.isRunning = true
                         self.refreshAddresses()
@@ -135,6 +164,7 @@ final class WebBridge: ObservableObject {
                 case .failed, .cancelled:
                     self.listener = nil
                     DispatchQueue.main.async { self.isRunning = false }
+                    if self.suppressAutoRestart { return }
                     self.startAttempt(index + 1)
                 default:
                     break

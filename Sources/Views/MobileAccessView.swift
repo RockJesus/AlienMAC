@@ -162,17 +162,23 @@ struct MobileAccessView: View {
                 Image(systemName: "dot.radiowaves.left.and.right")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(Color(red: 0.3, green: 0.95, blue: 1))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Home Assistant 可自动发现")
+                VStack(alignment: .leading, spacing: 2) {
+                    // 卡片右侧被令牌按钮占掉一块，标题再长就会折成两行，缩成 HA 缩写刚好一行
+                    Text("HA 可自动发现")
                         .font(.system(size: 12.5, weight: .semibold))
-                    Text(LocalAPI.authRequired ? "已开令牌校验 · 广播名 \(LocalAPI.serviceName)"
-                                               : "内网免令牌 · 广播名 \(LocalAPI.serviceName)")
+                        .lineLimit(1)
+                    Text(LocalAPI.authRequired ? "已开令牌校验" : "内网免令牌")
                         .font(.system(size: 11))
                         .foregroundColor(.secondary)
+                    // 广播名单独一行：挤在同一行会被截成「…02HM3Y2PN5T」，序列号认不出来就没法手动核对
+                    Text(LocalAPI.serviceName)
+                        .font(.system(size: 10.5, design: .monospaced))
+                        .foregroundColor(Color(red: 0.3, green: 0.95, blue: 1).opacity(0.9))
                         .lineLimit(1)
-                        .truncationMode(.middle)
+                        .minimumScaleFactor(0.8)
                 }
-                Spacer()
+                .layoutPriority(1)
+                Spacer(minLength: 6)
                 Button(LocalAPI.authRequired ? "取消令牌" : "生成令牌") {
                     LocalAPI.token = LocalAPI.authRequired ? "" : Self.makeToken()
                     localToken = LocalAPI.token
@@ -180,6 +186,7 @@ struct MobileAccessView: View {
                 }
                 .buttonStyle(AlienPillButtonStyle())
                 .controlSize(.small)
+                .fixedSize()
             }
 
             if localToken.isEmpty {
@@ -224,7 +231,7 @@ struct MobileAccessView: View {
                         .font(.system(size: 12.5, weight: .semibold))
                         .foregroundColor(.primary)
                     Text(port80.enabled ? "手机直接输 \(bridge.address.replacingOccurrences(of: "http://", with: "")) 就能打开"
-                         : "把 80 端口借给 app，手机就不用输 :8899")
+                         : "把 80 端口借给 app，手机就不用输 :\(WebBridge.shared.currentPort)")
                         .font(.system(size: 11))
                         .foregroundColor(.secondary)
                 }
