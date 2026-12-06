@@ -17,6 +17,8 @@ struct MobileAccessView: View {
     @ObservedObject var port80 = Port80Bridge.shared
     @Environment(\.dismiss) private var dismiss
     @State private var copied = false
+    /// 令牌是本机 UserDefaults 里的值，改了要手动同步给界面才会刷新
+    @State private var localToken = LocalAPI.token
 
     var body: some View {
         VStack(alignment: .leading, spacing: PanelMetrics.cardSpacing) {
@@ -60,6 +62,8 @@ struct MobileAccessView: View {
                     }
 
                     port80Row
+
+                    haDiscoveryRow
 
                     Text(bridge.clientCount > 0 ? "已连接 \(bridge.clientCount) 台设备，改动实时双向同步" :
                             "等待手机扫码连接 · 页面里的机身建模与 app 实时同步")
@@ -150,8 +154,67 @@ struct MobileAccessView: View {
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.045)))
     }
 
-    private var port80Row: some View {
+    /// HA 自动发现：不用在这里做任何配置，卡片只把「广播名 + 是否需要令牌」亮出来。
+    /// 生成令牌是为了 wifi 里有不认识的设备时还能守住接口。
+    private var haDiscoveryRow: some View {
         VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Image(systemName: "dot.radiowaves.left.and.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(Color(red: 0.3, green: 0.95, blue: 1))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Home Assistant 可自动发现")
+                        .font(.system(size: 12.5, weight: .semibold))
+                    Text(LocalAPI.authRequired ? "已开令牌校验 · 广播名 \(LocalAPI.serviceName)"
+                                               : "内网免令牌 · 广播名 \(LocalAPI.serviceName)")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                Spacer()
+                Button(LocalAPI.authRequired ? "取消令牌" : "生成令牌") {
+                    LocalAPI.token = LocalAPI.authRequired ? "" : Self.makeToken()
+                    localToken = LocalAPI.token
+                    WebBridge.shared.refreshAdvertisement()
+                }
+                .buttonStyle(AlienPillButtonStyle())
+                .controlSize(.small)
+            }
+
+            if localToken.isEmpty {
+                Text("HA 装好 ha-alienware 集成后，在「添加集成」里会出现这台机器，点一下就能加。")
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                HStack(spacing: 8) {
+                    Text(localToken)
+                        .font(.system(size: 10.5, design: .monospaced))
+                        .textSelection(.enabled)
+                        .lineLimit(1)
+                    Button("复制") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(localToken, forType: .string)
+                    }
+                    .buttonStyle(AlienPillButtonStyle())
+                    .controlSize(.small)
+                }
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 1))
+    }
+
+    /// 只够内网用的长度：24 个十六进制字符，肉眼抄得动，猜不出来
+    private static func makeToken() -> String {
+        let raw = UUID().uuidString.replacingOccurrences(of: "-", with: "")
+        return String((raw + raw).prefix(24))
+    }
+
+    private var port80Row: some View {        VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 Image(systemName: port80.enabled ? "checkmark.seal.fill" : "number.slash")
                     .font(.system(size: 12, weight: .semibold))

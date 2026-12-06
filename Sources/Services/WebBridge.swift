@@ -44,6 +44,8 @@ final class WebBridge: ObservableObject {
         var buffer = Data()
         var streaming = false
         var userAgent = ""
+        /// HA 集成带来的 Bearer 令牌，路由时再校验（空令牌模式直接放行）
+        var authorization = ""
         init(nw: NWConnection) { self.nw = nw }
     }
 
@@ -90,6 +92,15 @@ final class WebBridge: ObservableObject {
         DispatchQueue.main.async { self.isRunning = false; self.clientCount = 0 }
     }
 
+    /// 改令牌后 Bonjour 的 TXT 要跟着变（auth=0/1），否则 HA 拿到的还是旧标记。
+    /// NWListener 的服务记录在创建时就定死了，改不了，只能重建。
+    func refreshAdvertisement() {
+        stop()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+            self?.start()
+        }
+    }
+
     private func startAttempt(_ index: Int) {
         let candidates: [UInt16] = [8899, 8900, 8901, 8890, 8080, 8091, 9090]
         guard index < candidates.count else { return }
@@ -98,8 +109,14 @@ final class WebBridge: ObservableObject {
             params.allowLocalEndpointReuse = true
             guard let nwPort = NWEndpoint.Port(rawValue: candidates[index]) else { return }
             let l = try NWListener(using: params, on: nwPort)
-            // 顺手广播一个 Bonjour 服务名，方便高级用户在「本地网络」里找到
-            l.service = NWListener.Service(name: "AlienMAC", type: "_http._tcp")
+            // 广播 _alienmac._tcp：HA 的 ha-alienware 集成就是认这个类型弹发现卡片，
+            // TXT 里带 name / model / serial / api，用户不用再去查 IP。
+            // 序列号进服务名，同一网段多台 Alienware 不会重名。
+            l.service = NWListener.Service(
+                name: LocalAPI.serviceName,
+                type: "_alienmac._tcp",
+                txtRecord: LocalAPI.txtRecord()
+            )
             l.stateUpdateHandler = { [weak self] state in
                 guard let self = self else { return }
                 switch state {
@@ -191,10 +208,15 @@ final class WebBridge: ObservableObject {
 
         var contentLength = 0
         conn.userAgent = ""
+        conn.authorization = ""
         for line in lines.dropFirst() {
             let lower = line.lowercased()
             if lower.hasPrefix("user-agent:") {
                 conn.userAgent = line.split(separator: ":", maxSplits: 1).last
+                    .map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
+            }
+            if lower.hasPrefix("authorization:") {
+                conn.authorization = line.split(separator: ":", maxSplits: 1).last
                     .map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
             }
             if lower.hasPrefix("content-length:") {
@@ -232,8 +254,52 @@ final class WebBridge: ObservableObject {
 
     // MARK: - 路由
 
+    /// HA 集成专用接口。和手机页面的 /api/state 分两套：
+    /// 那个快照带着 3D 模型和整页配色，每次轮询都吐一遍太浪费，字段也不是 HA 要的。
+    private func handleLocalAPI(_ conn: Connection, method: String, path: String, body: Data) {
+        guard LocalAPI.authorized(conn.authorization) else {
+            respond(conn, status: 401, type: "application/json; charset=utf-8",
+                    body: Data("{\"ok\":false,\"error\":\"unauthorized\"}".utf8))
+            return
+        }
+
+        switch (method, path) {
+        case ("GET", "/api/v1/info"):
+            let payload: [String: Any] = [
+                "name": LocalAPI.deviceName,
+                "model": LocalAPI.modelName,
+                "serial": LocalAPI.serial,
+                "api_version": LocalAPI.version,
+                "port": Int(port),
+                "auth": LocalAPI.authRequired
+            ]
+            respond(conn, status: 200, type: "application/json; charset=utf-8",
+                    body: Data((LocalAPI.encode(payload) ?? "{}").utf8))
+
+        case ("GET", "/api/v1/state"):
+            respond(conn, status: 200, type: "application/json; charset=utf-8",
+                    body: Data(LocalAPI.stateJSON().utf8))
+
+        default:
+            guard method == "POST", path.hasPrefix("/api/v1/lights/") else {
+                respond(conn, status: 404, type: "application/json; charset=utf-8",
+                        body: Data("{\"ok\":false,\"error\":\"not-found\"}".utf8))
+                return
+            }
+            let lightID = String(path.dropFirst("/api/v1/lights/".count))
+            let object = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:]
+            let (status, text) = LocalAPI.applyLight(id: lightID, body: object)
+            respond(conn, status: status, type: "application/json; charset=utf-8", body: Data(text.utf8))
+        }
+    }
+
     private func route(_ conn: Connection, method: String, path: String, body: Data) {
         let routePath = path.components(separatedBy: "?").first ?? path
+
+        if routePath.hasPrefix("/api/v1") {
+            handleLocalAPI(conn, method: method, path: routePath, body: body)
+            return
+        }
 
         switch (method, routePath) {
         case ("GET", "/"), ("GET", "/index.html"):

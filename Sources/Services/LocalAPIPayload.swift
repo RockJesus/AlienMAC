@@ -1,0 +1,330 @@
+//
+//  LocalAPIPayload.swift
+//  AlienMAC
+//
+//  HA 自定义集成（ha-alienware）用的本地接口 v1：状态快照 + 灯光命令。
+//  契约固定写在 https://github.com/RockJesus/ha-alienware/blob/main/docs/api.md，
+//  字段有任何增删都要同时改 version——集成那边版本对不上会直接拒连，
+//  比连上去之后读到一堆不认识的东西更好查。
+//
+//  只读 SMC 和外设监控的现成快照，不额外开销；WebBridge 已经把这套服务常驻在 8899。
+//
+
+import AppKit
+import Foundation
+import IOKit
+import SwiftUI
+
+enum LocalAPI {
+
+    /// 接口版本，与 docs/api.md 和集成的 API_VERSION 三处必须一致
+    static let version = 1
+    static let tokenKey = "AlienMAC.localAPIToken"
+
+    /// 访问令牌。空串表示不校验——只在可信内网这么用，公网必须设。
+    static var token: String {
+        get { UserDefaults.standard.string(forKey: tokenKey) ?? "" }
+        set { UserDefaults.standard.set(newValue, forKey: tokenKey) }
+    }
+
+    static var authRequired: Bool { !token.isEmpty }
+
+    // MARK: - 身份
+
+    private static var cachedSerial: String?
+
+    /// 机器序列号。集成拿它当 unique_id，换 IP 也能认出是同一台机器。
+    static var serial: String {
+        if let cachedSerial { return cachedSerial }
+        let value = readSerialNumber() ?? "ALIENMAC-\(Host.current().localizedName ?? "mac")"
+        cachedSerial = value
+        return value
+    }
+
+    static var modelName: String {
+        LightingViewModel.shared.controller.model.name
+    }
+
+    /// 集成里设备卡片的标题
+    static var deviceName: String { modelName }
+
+    private static func readSerialNumber() -> String? {
+        let service = IOServiceGetMatchingService(
+            kIOMasterPortDefault, IOServiceMatching("IOPlatformExpertDevice")
+        )
+        guard service != 0 else { return nil }
+        defer { IOObjectRelease(service) }
+        guard let raw = IORegistryEntryCreateCFProperty(
+            service,
+            "IOPlatformSerialNumber" as CFString,
+            kCFAllocatorDefault,
+            0
+        )?.takeRetainedValue() as? String else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    // MARK: - Bonjour
+
+    /// NWListener 的 TXT 是 DNS-SD 的 length-prefixed 原始字节，不是 plist 字典。
+    /// serial 必须在里面：集成没有它就没法判断「这台是不是我加过的那台」。
+    static func txtRecord() -> Data {
+        let fields: [(String, String)] = [
+            ("name", deviceName),
+            ("model", modelName),
+            ("serial", serial),
+            ("api", "\(version)"),
+            ("auth", authRequired ? "1" : "0"),
+            ("path", "/api/v1")
+        ]
+        var data = Data()
+        for (key, value) in fields {
+            let entry = Data("\(key)=\(value)".utf8)
+            // 单条上限 255 字节；超长的宁可整条丢掉也别塞坏整个 TXT
+            guard entry.count <= 255 else { continue }
+            data.append(UInt8(entry.count))
+            data.append(entry)
+        }
+        return data
+    }
+
+    /// Bonjour 服务名。带序列号是为了同一网段多台 Alienware 不重名。
+    static var serviceName: String { "AlienMAC-\(serial)" }
+
+    // MARK: - 鉴权
+
+    static func authorized(_ authorization: String) -> Bool {
+        let expected = token
+        guard !expected.isEmpty else { return true }
+        let raw = authorization.trimmingCharacters(in: .whitespaces)
+        let prefix = "bearer "
+        guard raw.lowercased().hasPrefix(prefix) else { return false }
+        return String(raw.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces) == expected
+    }
+
+    // MARK: - 状态快照
+
+    static func stateJSON() -> String {
+        encode(state()) ?? "{\"error\":\"encode-failed\"}"
+    }
+
+    static func state() -> [String: Any] {
+        let vm = LightingViewModel.shared
+        let allOn = !vm.isLightsOff
+        let keyboardOn = allOn && zoneLit(.keyboardMidLeft)
+        let (r, g, b) = rgbComponents(of: vm.currentColor)
+        // 界面上的亮度是 0–100，HA 的 brightness 也是 0–100，中间不再换算，
+        // 免得到处乘 2.55 之后四舍五入把 1% 抹成 0%（那等于关灯）。
+        let brightness = Int(vm.brightness.rounded())
+        let effect = vm.currentEffect.rawValue
+        let effects = LightEffect.allCases.map { $0.rawValue }
+
+        var lights: [[String: Any]] = [
+            [
+                "id": "keyboard",
+                "name": "键盘灯",
+                "on": keyboardOn,
+                "brightness": brightness,
+                "rgb": [r, g, b],
+                "effect": effect,
+                "effects": effects
+            ],
+            [
+                "id": "chassis",
+                "name": "整机灯",
+                "on": allOn,
+                "brightness": brightness,
+                "rgb": [r, g, b],
+                "effect": effect,
+                "effects": effects
+            ]
+        ]
+
+        // AW558 只在真的插着时出现。集成按 id 建实体，拔掉就自动禁用，
+        // 所以这里不需要预留一个 always-present 的占位灯。
+        let sync = AW558Sync.shared
+        if sync.present {
+            let settings = sync.settings
+            let (mr, mg, mb) = hexRGB(settings.color1)
+            lights.append([
+                "id": "periph_aw558",
+                "name": sync.deviceName ?? "AW558 鼠标灯",
+                "on": settings.brightness > 0,
+                "brightness": settings.brightness,
+                "rgb": [mr, mg, mb],
+                "effect": AW558Profile.Effect(rawValue: settings.effectRaw)?.title ?? "",
+                "effects": AW558Profile.Effect.allCases.map { $0.title }
+            ])
+        }
+
+        let snapshot = SMCReader.shared.snapshot()
+        var climate: [String: Any] = [:]
+        // 读不到就不放这个键：集合里没有键，集成就不建实体，
+        // 避免 Intel 机型上挂一堆永远显示未知的 GPU / 内存温度。
+        if let value = snapshot.cpuTemp { climate["cpu"] = round1(value) }
+        if let value = snapshot.gpuTemp { climate["gpu"] = round1(value) }
+        if let value = snapshot.enclosureTemp { climate["enclosure"] = round1(value) }
+        if let value = snapshot.memoryTemp { climate["memory"] = round1(value) }
+
+        let fans: [[String: Any]] = snapshot.fans.map { fan in
+            [
+                "index": fan.index,
+                "rpm": fan.rpm ?? 0,
+                "max_rpm": fan.maxRPM ?? 0
+            ]
+        }
+
+        // 一台外设会暴露多个 HID 接口（本体页 / 厂商私有页 / LED 页），
+        // 按 VID:PID 合并成一台，否则 HA 里冒出七八个同名设备互相打架。
+        var peripheralMap: [String: PeripheralDevice] = [:]
+        for device in PeripheralMonitor.shared.devices where !device.isBuiltIn {
+            if peripheralMap[device.vidPid] == nil { peripheralMap[device.vidPid] = device }
+        }
+        let peripherals: [[String: Any]] = peripheralMap.values
+            .sorted { $0.vidPid < $1.vidPid }
+            .map { device in
+                [
+                    "id": device.vidPid,
+                    "name": device.product,
+                    "connected": true,
+                    "category": device.category,
+                    "vid_pid": device.vidPid
+                ]
+            }
+
+        return [
+            "name": deviceName,
+            "model": modelName,
+            "serial": serial,
+            "app": "AlienMAC",
+            "app_version": AppInfo.shortVersion,
+            "api_version": version,
+            "lights": lights,
+            "climate": climate,
+            "fans": fans,
+            "peripherals": peripherals
+        ]
+    }
+
+    // MARK: - 灯光命令
+
+    /// 返回 (HTTP 状态码, JSON 文本)。集成只关心 2xx / 4xx / 5xx 三类。
+    static func applyLight(id: String, body: [String: Any]) -> (Int, String) {
+        if id.hasPrefix("periph_") {
+            return applyPeripheralLight(body)
+        }
+        guard id == "keyboard" || id == "chassis" else {
+            return (404, "{\"ok\":false,\"error\":\"unknown-light\"}")
+        }
+        applyChassisLight(id: id, body: body)
+        return (200, "{\"ok\":true}")
+    }
+
+    private static func applyChassisLight(id: String, body: [String: Any]) {
+        let vm = LightingViewModel.shared
+
+        let desiredOn = (body["on"] as? NSNumber)?.boolValue
+        let desiredBrightness = (body["brightness"] as? NSNumber).map {
+            min(100, max(0, $0.doubleValue))
+        }
+        var desiredColor: Color?
+        if let rgb = body["rgb"] as? [NSNumber], rgb.count == 3 {
+            desiredColor = Color(
+                red: min(1, max(0, rgb[0].doubleValue / 255)),
+                green: min(1, max(0, rgb[1].doubleValue / 255)),
+                blue: min(1, max(0, rgb[2].doubleValue / 255))
+            )
+        }
+        var desiredEffect: LightEffect?
+        if let name = body["effect"] as? String {
+            desiredEffect = LightEffect(rawValue: name)
+        }
+
+        if let color = desiredColor { vm.currentColor = color }
+        if let effect = desiredEffect { vm.currentEffect = effect }
+        if let brightness = desiredBrightness {
+            vm.brightness = brightness
+            vm.onBrightnessChanged()
+        }
+
+        if let on = desiredOn {
+            if id == "keyboard" {
+                if on { vm.applyCurrentToKeyboard() } else { vm.setKeyboardLights(on: false) }
+            } else {
+                if on { vm.applyToAll() } else { vm.perform(.allOff) }
+            }
+        } else if desiredColor != nil || desiredEffect != nil {
+            // 只调色不开关：按当前状态把新颜色推下去，别把灯顺手点开
+            if id == "keyboard" { vm.applyCurrentToKeyboard() } else { vm.applyToAll() }
+        }
+    }
+
+    private static func applyPeripheralLight(_ body: [String: Any]) -> (Int, String) {
+        let sync = AW558Sync.shared
+        guard sync.present else {
+            // 鼠标拔了就是 409：集成那边会显示成「设备不在」，而不是当成命令写失败的 bug
+            return (409, "{\"ok\":false,\"error\":\"peripheral-offline\"}")
+        }
+        var settings = sync.settings
+        if let on = (body["on"] as? NSNumber)?.boolValue {
+            // AW558 没有独立关灯指令，亮度归零就是灭；再开时回到 100，避免开着却是黑的
+            if !on {
+                settings.brightness = 0
+            } else if settings.brightness == 0 {
+                settings.brightness = 100
+            }
+        }
+        if let brightness = (body["brightness"] as? NSNumber)?.intValue {
+            settings.brightness = min(100, max(0, brightness))
+        }
+        if let rgb = body["rgb"] as? [NSNumber], rgb.count == 3 {
+            settings.color1 = String(
+                format: "%02X%02X%02X",
+                min(255, max(0, rgb[0].intValue)),
+                min(255, max(0, rgb[1].intValue)),
+                min(255, max(0, rgb[2].intValue))
+            )
+        }
+        if let name = body["effect"] as? String,
+           let hit = AW558Profile.Effect.allCases.first(where: { $0.title == name }) {
+            settings.effectRaw = hit.rawValue
+        }
+        sync.update(from: settings, vid: sync.vid, pid: sync.pid, name: sync.deviceName)
+        sync.applyToHardware()
+        return (200, "{\"ok\":true}")
+    }
+
+    // MARK: - 工具
+
+    static func encode(_ object: Any) -> String? {
+        guard let data = try? JSONSerialization.data(withJSONObject: object) else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    private static func round1(_ value: Double) -> Double {
+        (value * 10).rounded() / 10
+    }
+
+    /// 灯区是否真的亮着：颜色分量和接近 0 就算灭，和手机的灯区提示同一个判定
+    private static func zoneLit(_ zone: LightZone) -> Bool {
+        let vm = LightingViewModel.shared
+        guard let color = vm.zoneColors[zone],
+              let ns = NSColor(color).usingColorSpace(.sRGB) else { return false }
+        return ns.redComponent + ns.greenComponent + ns.blueComponent > 0.08
+    }
+
+    private static func rgbComponents(of color: Color) -> (Int, Int, Int) {
+        guard let ns = NSColor(color).usingColorSpace(.sRGB) else { return (0, 0, 0) }
+        return (
+            Int((ns.redComponent * 255).rounded()),
+            Int((ns.greenComponent * 255).rounded()),
+            Int((ns.blueComponent * 255).rounded())
+        )
+    }
+
+    private static func hexRGB(_ hex: String) -> (Int, Int, Int) {
+        let clean = hex.replacingOccurrences(of: "#", with: "")
+        guard clean.count == 6, let value = UInt32(clean, radix: 16) else { return (0, 0, 0) }
+        return (Int((value >> 16) & 0xFF), Int((value >> 8) & 0xFF), Int(value & 0xFF))
+    }
+}

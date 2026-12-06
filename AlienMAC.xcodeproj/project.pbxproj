@@ -76,6 +76,7 @@
 		6B19FDB1C847FE5B33B33BD3 /* AW558ControlSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 970B510DF4B11B311478DB79 /* AW558ControlSettings.swift */; };
 		6CF2954924434ABAB9812CF6 /* PeripheralCatalogTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 715427A904B5BD53400D8773 /* PeripheralCatalogTests.swift */; };
 		6DAF285A50EB784EF64F29E6 /* MQTTClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1483364AC17A8EA410F26EF5 /* MQTTClient.swift */; };
+		6DC789B5A426777BA9EE43D1 /* LocalAPIPayload.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36A7E771C097DB79C927C34A /* LocalAPIPayload.swift */; };
 		6E19D8888A4422DF4D53A4DA /* ModelCatalogPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06BA7826E86709933E7CD6C9 /* ModelCatalogPanel.swift */; };
 		700D6696F2A3EEBD2170D7AA /* PeripheralLightSender.swift in Sources */ = {isa = PBXBuildFile; fileRef = 593585F422E35AD4CB38FDCE /* PeripheralLightSender.swift */; };
 		712A2FD2F14EB311BA93C74C /* FXFrameCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = 845EA22AC9163C6A579D719A /* FXFrameCodec.swift */; };
@@ -209,6 +210,7 @@
 		34105BC4BE46C5EDDD22E91C /* FXProtocolCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FXProtocolCatalog.swift; sourceTree = "<group>"; };
 		34DF9A96510EABD7C38F74BA /* IOKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = IOKit.framework; path = System/Library/Frameworks/IOKit.framework; sourceTree = SDKROOT; };
 		36A61520D216F5340CECC9B8 /* AWCC6Zones.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AWCC6Zones.swift; sourceTree = "<group>"; };
+		36A7E771C097DB79C927C34A /* LocalAPIPayload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalAPIPayload.swift; sourceTree = "<group>"; };
 		39540C2E49CAEC2D9966C5B1 /* PeripheralMouseRestore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeripheralMouseRestore.swift; sourceTree = "<group>"; };
 		3C9ED2BFC17A15EC453F95C3 /* MobileAccessView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileAccessView.swift; sourceTree = "<group>"; };
 		3CAADC391B36B92D93B9AD82 /* PeripheralFrameExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeripheralFrameExport.swift; sourceTree = "<group>"; };
@@ -376,6 +378,7 @@
 				E53795F3034757DA690B0633 /* LanPeerService.swift */,
 				7AE1E1916665C8152160205D /* LaunchAtLogin.swift */,
 				C8EECBEFCEADDEAA536870D1 /* LightingViewModel+Web.swift */,
+				36A7E771C097DB79C927C34A /* LocalAPIPayload.swift */,
 				CCDC2321CD59C888DFB8467B /* LocalDNSResponder.swift */,
 				DCB527AC46D39F92A60F154F /* MacroRouter.swift */,
 				30051717743FB467AEBEF9E1 /* MacroRunner.swift */,
@@ -753,6 +756,7 @@
 				26C9E8F69023FD12608E555B /* LaunchAtLogin.swift in Sources */,
 				CA8EB348A0278A87059F7F24 /* LightingViewModel+Web.swift in Sources */,
 				BB4F18EB3D8BD290C0B0F6A0 /* LightingViewModel.swift in Sources */,
+				6DC789B5A426777BA9EE43D1 /* LocalAPIPayload.swift in Sources */,
 				5975EB28859B953E3162CDA3 /* LocalDNSResponder.swift in Sources */,
 				6DAF285A50EB784EF64F29E6 /* MQTTClient.swift in Sources */,
 				1A5BA811BE4BE1B41C6C668E /* MacroBinding.swift in Sources */,

@@ -126,6 +126,28 @@ scripts/selfcheck.sh          # 纯逻辑自检（通道排序、错误码、鼠
 
 不想输端口号：在面板里点「启用」，输一次管理员密码，之后手机直接访问 `http://你的主机名.local` 就能打开（80 端口由系统守护进程转到 app 的网页服务）。随时点「停用」还原，恢复带端口的地址。
 
+### Home Assistant 自动发现与本地接口
+
+app 在跑的时候会用系统 Bonjour 广播一个 `_alienmac._tcp` 服务，名字是 `AlienMAC-<本机序列号>`，端口跟网页服务一致。装了配套集成 [ha-alienware](https://github.com/RockJesus/ha-alienware) 之后，Home Assistant 的「设备与服务」会直接弹出发现卡片，不用再查 IP。
+
+「手机访问」面板里有一张「Home Assistant 可自动发现」的卡片，显示当前广播名，右边是「生成令牌 / 取消令牌」：
+
+- 不生成令牌时，局域网里任何能连上端口的人都能读状态、改灯
+- 生成后，`/api/v1/*` 的每个请求都要带 `Authorization: Bearer <令牌>`，令牌是 24 位十六进制，卡片上可直接复制
+- 换令牌或取消令牌会重建广播，几秒后 HA 那边看到的就是新状态
+
+本地接口（都给 HA 集成用，也可以自己 curl）：
+
+| 方法 | 路径 | 作用 |
+| --- | --- | --- |
+| GET | `/api/v1/info` | 机型、序列号、端口、接口版本、是否需要令牌 |
+| GET | `/api/v1/state` | 全部灯的当前状态、温区、风扇、已连外设 |
+| POST | `/api/v1/lights/{id}` | 只发改动字段：`on` / `brightness` / `rgb` / `effect` |
+
+灯 id 有 `keyboard`、`chassis`，接了 AW558 时多一个 `periph_aw558`。未知灯返回 404，鼠标没插却去控它返回 409，令牌不对返回 401。
+
+这条通道和原来那套 MQTT Discovery 并存：MQTT 断线也不影响局域网直连，反之亦然。
+
 ### 快捷键
 
 | 快捷键 | 动作 |
