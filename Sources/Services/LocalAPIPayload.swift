@@ -399,9 +399,10 @@ enum LocalAPI {
         if let text = value as? String {
             let clean = text.replacingOccurrences(of: "#", with: "")
             guard clean.count == 6, let raw = UInt32(clean, radix: 16) else { return nil }
-            let r = Double(Int((raw >> 16) & 0xFF) / 255)
-            let g = Double(Int((raw >> 8) & 0xFF) / 255)
-            let b = Double(Int(raw & 0xFF) / 255)
+            // 三个分量必须先转 Double 再做除法：Int/Int 是整除，会把 0x33 这类中间值算成 0
+            let r = Double((raw >> 16) & 0xFF) / 255
+            let g = Double((raw >> 8) & 0xFF) / 255
+            let b = Double(raw & 0xFF) / 255
             return Color(red: r, green: g, blue: b)
         }
         return nil
