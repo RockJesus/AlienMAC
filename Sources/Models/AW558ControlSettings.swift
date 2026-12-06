@@ -120,7 +120,11 @@ struct AW558ControlSettings: Codable, Equatable {
     var color1: String = "00F0F0"
     var color2: String = "F000F0"
     var brightness: Int = 100
-    var tempo: Int = 1                     // 0 慢 / 1 中 / 2 快
+    var tempo: Int = 1                     // 0 慢 / 1 中 / 2 快（由 tempoMs 折出来的展示值）
+    /// 节奏毫秒（100–20000）。外设协议只有三档，但 HA 的 number 实体、以及
+    /// 「日落逐渐变慢」这类自动化给的都是连续毫秒，所以真值存这里，
+    /// 下发硬件时才就近折成档位。Optional 是为了让旧存档能正常解码。
+    var tempoMs: Int? = nil
 
     // AW558 只有 3 档可用（官方元数据 DPI_1…3）；4/5 号槽位留给 Blackhand，默认关闭
     var dpiValues: [Int] = [800, 1600, 3200, 3200, 3200]
@@ -144,7 +148,12 @@ struct AW558ControlSettings: Codable, Equatable {
         s.color1 = AW558ControlSettings.normalizedHex(s.color1, fallback: "00F0F0")
         s.color2 = AW558ControlSettings.normalizedHex(s.color2, fallback: "F000F0")
         s.brightness = min(max(s.brightness / 10 * 10, 0), 100)
-        s.tempo = min(max(s.tempo, 0), 2)
+        // 节奏以毫秒为唯一真值，档位由它折出来：这样「滑块拖到 3000」
+        // 和「HA 写 3000」落的是同一个数，而 UI 上的三档只是快捷方式。
+        // 旧存档没有 tempoMs，用它的档位代表值补齐，行为与升级前一致。
+        let ms = s.tempoMs ?? AW558Profile.tempoMs[min(max(s.tempo, 0), 2)]
+        s.tempoMs = min(max(ms, 100), 20000)
+        s.tempo = AW558Profile.tempoStep(ms: Double(s.tempoMs ?? 2500))
 
         s.dpiValues = AW558ControlSettings.normalizedDPI(s.dpiValues)
         s.dpiYValues = AW558ControlSettings.normalizedDPI(s.dpiYValues)
@@ -228,6 +237,11 @@ struct AW558ControlSettings: Codable, Equatable {
 
     var effect: AW558Profile.Effect {
         AW558Profile.Effect(rawValue: effectRaw) ?? .color
+    }
+
+    /// 对外一律用这个：老存档的 nil 在这里兜底成档位代表值
+    var tempoMsResolved: Int {
+        tempoMs ?? AW558Profile.tempoMs[min(max(tempo, 0), 2)]
     }
 
     /// 生效的 DPI 档数（AW558 = 3；Blackhand 系为 5）

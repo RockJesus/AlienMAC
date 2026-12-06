@@ -93,7 +93,10 @@ final class AW558Sync: ObservableObject {
             "effect": s.effectRaw,
             "color1": s.color1,
             "color2": s.color2,
-            "tempo": s.tempo
+            "tempo": s.tempo,
+            // 毫秒是节奏的真值：对端只有三档时也能拿到完整口径，
+            // HA 侧 number 写的连续值不会在跨机同步时被抹平成档位
+            "tempoMs": s.tempoMsResolved
         ]
     }
 
@@ -110,6 +113,8 @@ final class AW558Sync: ObservableObject {
         if let v = dict["color1"] as? String { s.color1 = v.uppercased() }
         if let v = dict["color2"] as? String { s.color2 = v.uppercased() }
         if let v = dict["tempo"] as? Int { s.tempo = v }
+        // 先按档位兜底，再用毫秒覆盖；sanitized 会以毫秒为准重算档位
+        if let v = dict["tempoMs"] as? Int { s.tempoMs = v }
         return s.sanitized()
     }
 

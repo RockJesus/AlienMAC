@@ -412,7 +412,7 @@ struct AW558ConsoleView: View {
             }
 
             sectionCard(title: "亮度与节奏",
-                        subtitle: "亮度 0–100 步进 10；节奏 = 官方 High / Medium / Low") {
+                        subtitle: "亮度 0–100 步进 10；节奏 100–20000 ms，硬件只认 High / Medium / Low，下发时就近取档") {
                 HStack(spacing: 12) {
                     Text("亮度")
                         .font(.system(size: 11 * AppTheme.fontScale))
@@ -441,10 +441,23 @@ struct AW558ConsoleView: View {
                         .font(.system(size: 11 * AppTheme.fontScale))
                         .foregroundColor(.secondary)
                     PillSegmented(options: (0..<3).map { ($0, AW558Profile.tempoTitles[$0]) },
-                                  selection: $settings.tempo, compact: true)
-                    .frame(width: 150)
+                                  selection: Binding(
+                                    get: { AW558Profile.tempoStep(ms: Double(settings.tempoMsResolved)) },
+                                    set: { settings.tempoMs = AW558Profile.tempoMs[$0]; settings.tempo = $0 }
+                                  ), compact: true)
+                    .frame(width: 132)
                     .disabled(!settings.effect.usesTempo)
-                    Text(settings.effect.usesTempo ? "当前灯效支持节奏" : "当前灯效没有节奏参数")
+                    Slider(value: Binding(
+                        get: { Double(settings.tempoMsResolved) },
+                        set: { settings.tempoMs = Int($0.rounded()); settings.tempo = AW558Profile.tempoStep(ms: $0) }
+                    ), in: 100...20000, step: 100)
+                    .frame(width: 200)
+                    .disabled(!settings.effect.usesTempo)
+                    .help("100–20000 ms。与 HA 的 number.*_节奏毫秒 同口径，硬件只有三档，下发时按 4000 / 2500 / 1200 就近取档")
+                    Text("\(settings.tempoMsResolved) ms")
+                        .font(.system(size: 11 * AppTheme.fontScale, design: .monospaced))
+                        .foregroundColor(.cyan)
+                    Text(settings.effect.usesTempo ? "硬件三档，毫秒就近吸附" : "当前灯效没有节奏参数")
                         .font(.system(size: 10 * AppTheme.fontScale))
                         .foregroundColor(Color.secondary.opacity(0.6))
                     Spacer(minLength: 0)

@@ -240,10 +240,9 @@ enum LocalAPI {
                 "effects": AW558Profile.Effect.allCases.map { $0.title },
                 // 节奏三档，0=慢 1=中 2=快（协议里是反的，这里统一成人话）
                 "tempo": min(2, max(0, settings.tempo)),
-                // 外设协议只有三档，报个毫秒值让 HA 侧能统一按 ms 读，别让自动化
-                // 里出现「机身给 2500、外设给 1」这种量纲分裂
-                "tempo_ms": AW558Profile.tempoTitles.indices.contains(min(2, max(0, settings.tempo)))
-                    ? [4000, 2500, 1200][min(2, max(0, settings.tempo))] : 2500,
+                // 外设协议只有三档，但报真实毫秒值：HA 的 number 实体写 3000 之后
+                // 回读也应是 3000（而不是被抹成 2500），否则看起来像没生效
+                "tempo_ms": settings.tempoMsResolved,
                 "tempo_title": AW558Profile.tempoTitles[min(2, max(0, settings.tempo))],
                 "tempos": AW558Profile.tempoTitles,
                 // 灯的 device 键必须跟 peripherals 里那条一致，否则 HA 里多一张同名设备卡
@@ -498,7 +497,9 @@ enum LocalAPI {
         if let name = body["effect"] as? String {
             desiredEffect = LightEffect(rawValue: name)
         }
-        let desiredTempo = tempoMs(from: body["tempo"])
+        // HA 的 number.*_节奏毫秒 写的是连续毫秒，优先认它；老接口的
+        // tempo（字符串档位或数字毫秒）继续兼容
+        let desiredTempo = tempoMs(from: body["tempo_ms"] ?? body["tempo"])
 
         if let color = desiredColor { vm.currentColor = color }
         if let effect = desiredEffect { vm.currentEffect = effect }
@@ -550,12 +551,16 @@ enum LocalAPI {
            let hit = AW558Profile.Effect.allCases.first(where: { $0.title == name }) {
             settings.effectRaw = hit.rawValue
         }
-        // 节奏：官方 BacklitTempo 三档，慢 / 中 / 快（协议里 0=快 2=慢）
-        if let text = body["tempo"] as? String,
+        // 节奏：官方 BacklitTempo 三档（协议里 0=快 2=慢）。
+        // tempo_ms 是 HA 的 number.*_节奏毫秒 写的连续值，落盘保存原值、
+        // 下发时按 4000/2500/1200 就近取档；tempo 的字符串/数字继续兼容。
+        if let ms = (body["tempo_ms"] as? NSNumber)?.doubleValue, ms >= 100 {
+            settings.tempoMs = min(20000, max(100, Int(ms.rounded())))
+        } else if let text = body["tempo"] as? String,
            let index = AW558Profile.tempoTitles.firstIndex(of: text) {
-            settings.tempo = index
+            settings.tempoMs = AW558Profile.tempoMs[index]
         } else if let number = body["tempo"] as? NSNumber {
-            settings.tempo = min(2, max(0, number.intValue))
+            settings.tempoMs = AW558Profile.tempoMs[min(2, max(0, number.intValue))]
         }
         sync.update(from: settings, vid: sync.vid, pid: sync.pid, name: sync.deviceName)
         sync.applyToHardware()

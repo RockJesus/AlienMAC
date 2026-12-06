@@ -43,7 +43,7 @@ enum AW558Console {
         }
         let frames = AW558Profile.frames(effect: effect,
                                         colors: colors,
-                                        tempo: AW558Profile.tempoIndex(settings.tempo),
+                                        tempo: AW558Profile.tempoIndex(AW558Profile.tempoStep(ms: Double(settings.tempoMsResolved))),
                                         brightness: settings.brightness)
         var lines: [String] = []
         var allOK = true

@@ -152,6 +152,19 @@ enum AW558Profile {
 
     static let tempoTitles = ["慢", "中", "快"]
 
+    /// 三档对应的代表毫秒。外设协议（BacklitTempo）只有三档，HA 那边
+    /// number.*_节奏毫秒 下发连续值时按这套口径就近吸附，上报也用它对齐量纲。
+    static let tempoMs = [4000, 2500, 1200]
+
+    /// 毫秒 → 人话档位（0 慢 / 1 中 / 2 快）。
+    /// 阈值与 HA 集成 side 的 tempo_title 完全一致：≥3500 慢、≤1500 快、其余中，
+    /// 两边不一致时会出现「HA 显示中、App 滑块显示慢」的错位。
+    static func tempoStep(ms: Double) -> Int {
+        if ms >= 3500 { return 0 }
+        if ms <= 1500 { return 2 }
+        return 1
+    }
+
     /// 一次特效切换要发的全部帧（先颜色、后模式，和 AWCC 的顺序一致）
     static func frames(effect: Effect,
                        colors: [(Int, Int, Int)],
