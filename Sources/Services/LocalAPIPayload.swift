@@ -216,9 +216,9 @@ enum LocalAPI {
             let (mr, mg, mb) = hexRGB(settings.color1)
             lights.append([
                 "id": "periph_aw558",
-                // 设备卡已经叫 AW558，实体名再带全称会被 HA 截成
-                // 「Alienware Advanced Gaming Mouse A…」，所以这里发短名
-                "name": shortProductName(sync.deviceName ?? "AW558") + " 灯",
+                // HA 里实体名 = 设备名 + 本字段。设备卡已经叫「AW558」，
+                // 这里再带一遍设备名就成了「AW558 AW558 灯」，所以只报「灯」
+                "name": "灯",
                 "kind": "group",
                 "on": settings.brightness > 0,
                 "brightness": settings.brightness,
