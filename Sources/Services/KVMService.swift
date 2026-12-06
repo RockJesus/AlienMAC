@@ -846,7 +846,17 @@ final class KVMService: ObservableObject {
         var payload: [String: Any] = ["t": "k", "down": down,
                                      "code": Int(event.getIntegerValueField(.keyboardEventKeycode)),
                                      "flags": Int(event.flags.rawValue)]
-        if let chars = NSEvent(cgEvent: event)?.characters, !chars.isEmpty { payload["text"] = chars }
+        // 绝不能在 tap 线程用 NSEvent(cgEvent:)?.characters：
+        // 它内部经 GetDeadKeyState 查 HIToolbox 输入源，非主线程直接
+        // dispatch_assert_queue → SIGILL（v2.29.5 两次崩溃、键鼠失灵的根因）。
+        // CGEventKeyboardGetUnicodeString 是纯 CoreGraphics 调用，tap 线程安全。
+        var buf = [UniChar](repeating: 0, count: 32)
+        var len = 0
+        event.keyboardGetUnicodeString(maxStringLength: buf.count, actualStringLength: &len, unicodeString: &buf)
+        if len > 0 {
+            let s = String(utf16CodeUnits: buf, count: len)
+            if !s.isEmpty { payload["text"] = s }
+        }
         queueSend(payload)
     }
 
