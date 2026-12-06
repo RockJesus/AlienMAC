@@ -98,6 +98,16 @@ final class KVMService: ObservableObject {
     private(set) var maxDrift: Double = 0 // 抓取期间指针离冻结点的最大偏离（诊断用）
     private(set) var pinnedWarpCount = 0
     private(set) var tapDisabledCount = 0
+    private(set) var dragPosts = 0      // 接收端还原出的 dragged 事件数
+    private(set) var dblClicks = 0      // 接收端识别出的连击（>=2）次数
+    // 拖拽/单击语义（2.29.7）：采集端记按住哪个键，接收端还原 dragged 与连击数
+    private var heldBtn = -1            // -1 无，0 左，1 右，2 中（accLock 保护）
+    private var remoteHeld = -1
+    private var lastDownAt: TimeInterval = 0
+    private var lastDownPos = CGPoint.zero
+    private var clickCount = 1
+    private var syncedFlags: UInt64 = 0
+    private let flagLock = NSLock()
     private var prevTapLoc = CGPoint.zero
     private var suppressUntil: TimeInterval = 0
     private var captureHost: String?
@@ -539,6 +549,10 @@ final class KVMService: ObservableObject {
                 pinToFrozen()
                 hideCursor()
                 flushMoves()
+                // tap 被停期间漏过去的抬起事件会直接落到本机，对端就一直卡在「拖拽中」，
+                // 这里补一条抬起把状态收干净（宁可少拖一下，不能拖不动）
+                accLock.lock(); let hb = heldBtn; heldBtn = -1; accLock.unlock()
+                if hb >= 0 { queueSend(["t": "b", "btn": hb, "down": false]) }
             }
             return Unmanaged.passUnretained(event)
         }
@@ -567,10 +581,18 @@ final class KVMService: ObservableObject {
                       "dx": Double(event.getIntegerValueField(.scrollWheelEventDeltaAxis2))])
                 return nil
             case .leftMouseDown, .leftMouseUp:
-                queueSend(["t": "b", "btn": 0, "down": type == .leftMouseDown])
+                let dn = type == .leftMouseDown
+                accLock.lock(); heldBtn = dn ? 0 : -1; accLock.unlock()
+                var o: [String: Any] = ["t": "b", "btn": 0, "down": dn]
+                if dn { o["cc"] = Int(event.getIntegerValueField(.mouseEventClickState)) }
+                queueSend(o)
                 return nil
             case .rightMouseDown, .rightMouseUp:
-                queueSend(["t": "b", "btn": 1, "down": type == .rightMouseDown])
+                let dn = type == .rightMouseDown
+                accLock.lock(); heldBtn = dn ? 1 : -1; accLock.unlock()
+                var o: [String: Any] = ["t": "b", "btn": 1, "down": dn]
+                if dn { o["cc"] = Int(event.getIntegerValueField(.mouseEventClickState)) }
+                queueSend(o)
                 return nil
             case .keyDown:
                 sendKey(event, down: true)
@@ -664,7 +686,11 @@ final class KVMService: ObservableObject {
 
     private func forwardMove(dx: Double, dy: Double) {
         guard abs(dx) >= 0.4 || abs(dy) >= 0.4 else { return }
-        send(["t": "m", "dx": dx, "dy": dy])
+        accLock.lock(); let hb = heldBtn; accLock.unlock()
+        var p: [String: Any] = ["t": "m", "dx": dx, "dy": dy]
+        // 按住键时的移动必须让对端还原成 *MouseDragged，否则窗口根本不会跟着走
+        if hb >= 0 { p["bd"] = hb }
+        send(p)
         bumpEventsSent()
     }
 
@@ -733,6 +759,7 @@ final class KVMService: ObservableObject {
     /// 测试钩子：把一次鼠标按下/抬起走真实路径发出去（0=左键 1=右键）
     func simulateButton(btn: Int, down: Bool) {
         guard _cap else { return }
+        accLock.lock(); heldBtn = down ? btn : -1; accLock.unlock()
         send(["t": "b", "btn": btn, "down": down])
     }
 
@@ -780,11 +807,11 @@ final class KVMService: ObservableObject {
             if d > self.maxDrift { self.maxDrift = d }
             // HID 层已把事件吞掉，正常情况光标根本不动；只有真的被系统挪开了才补一针，
             // 不用每 8ms 都投一条合成事件（那样会白白增加 tap 负载）
-            if d > 2 { self.pinToFrozen() }
+            if d > 0.5 { self.pinToFrozen() }
             // 每隔约 0.1 秒重新宣示一次「硬件与本机光标解耦」：
             // 任何外部因素（别的 app、系统设置切换）把它恢复成关联，本机指针就会跟着鼠标跑
             self.reassertDecoupleTick += 1
-            if self.reassertDecoupleTick % 12 == 0, self.cursorDecoupled {
+            if self.cursorDecoupled {
                 CGAssociateMouseAndMouseCursorPosition(0)
             }
         }
@@ -846,16 +873,21 @@ final class KVMService: ObservableObject {
         var payload: [String: Any] = ["t": "k", "down": down,
                                      "code": Int(event.getIntegerValueField(.keyboardEventKeycode)),
                                      "flags": Int(event.flags.rawValue)]
-        // 绝不能在 tap 线程用 NSEvent(cgEvent:)?.characters：
-        // 它内部经 GetDeadKeyState 查 HIToolbox 输入源，非主线程直接
-        // dispatch_assert_queue → SIGILL（v2.29.5 两次崩溃、键鼠失灵的根因）。
-        // CGEventKeyboardGetUnicodeString 是纯 CoreGraphics 调用，tap 线程安全。
-        var buf = [UniChar](repeating: 0, count: 32)
-        var len = 0
-        event.keyboardGetUnicodeString(maxStringLength: buf.count, actualStringLength: &len, unicodeString: &buf)
-        if len > 0 {
-            let s = String(utf16CodeUnits: buf, count: len)
-            if !s.isEmpty { payload["text"] = s }
+        // 带 Cmd/Ctrl 的组合键不能附 unicode 字符：附了之后对端会当成「插入文本」，
+        // Cmd+C / Cmd+V 这类快捷键就整条失效
+        let isShortcut = event.flags.contains(.maskCommand) || event.flags.contains(.maskControl)
+        if !isShortcut {
+            // 绝不能在 tap 线程用 NSEvent(cgEvent:)?.characters：
+            // 它内部经 GetDeadKeyState 查 HIToolbox 输入源，非主线程直接
+            // dispatch_assert_queue → SIGILL（v2.29.5 两次崩溃、键鼠失灵的根因）。
+            // CGEventKeyboardGetUnicodeString 是纯 CoreGraphics 调用，tap 线程安全。
+            var buf = [UniChar](repeating: 0, count: 32)
+            var len = 0
+            event.keyboardGetUnicodeString(maxStringLength: buf.count, actualStringLength: &len, unicodeString: &buf)
+            if len > 0 {
+                let s = String(utf16CodeUnits: buf, count: len)
+                if !s.isEmpty { payload["text"] = s }
+            }
         }
         queueSend(payload)
     }
@@ -939,6 +971,10 @@ final class KVMService: ObservableObject {
         recoupleCursor(at: innerPoint(defaultsTo: NSEvent.mouseLocation))
         frozenPoint = .zero
         suppressUntil = Date().timeIntervalSince1970 + 1.2
+        // 结束时若还按着键，补一条抬起，避免对端停在拖拽态
+        accLock.lock(); let hb = heldBtn; heldBtn = -1; accLock.unlock()
+        if hb >= 0 { queueSend(["t": "b", "btn": hb, "down": false]) }
+        flushOut()
         pub { self.status = message }
         // 把指针从边缘收回屏内，避免卡在边缘反复触发
         if cachedScreen != .zero {
@@ -958,6 +994,9 @@ final class KVMService: ObservableObject {
     private func releaseCapture() {
         dbg("release capture")
         guard _cap else { return }
+        // 结束时若还按着键，补一条抬起，避免对端停在拖拽态
+        accLock.lock(); let hb = heldBtn; heldBtn = -1; accLock.unlock()
+        if hb >= 0 { queueSend(["t": "b", "btn": hb, "down": false]) }
         flushOut()
         setCap(false)
         awaitingAck = false
@@ -1080,7 +1119,14 @@ final class KVMService: ObservableObject {
             }
             pub { self.status = "对端正在控制本机" }
             bumpRecvWatchdog()
-            postMouse(.mouseMoved, remotePos)
+            // 按住键时的移动要还原成 dragged，否则只有指针在动、窗口/选区不跟着走
+            let hb = obj["bd"] as? Int ?? -1
+            switch hb {
+            case 0: dragPosts += 1; postMouse(.leftMouseDragged, remotePos, button: .left)
+            case 1: dragPosts += 1; postMouse(.rightMouseDragged, remotePos, button: .right)
+            case 2: dragPosts += 1; postMouse(.otherMouseDragged, remotePos, button: .center)
+            default: postMouse(.mouseMoved, remotePos)
+            }
             let opp: ShareSide = { switch side { case .right: return .left; case .left: return .right; case .up: return .down; case .down: return .up } }()
             sendOnInbound(["t": "ack", "side": opp.rawValue, "sid": incomingSid,
                            "w": Double(screen.width), "h": Double(screen.height)], on: reply)
@@ -1153,9 +1199,29 @@ final class KVMService: ObservableObject {
         case "b":
             let btn = obj["btn"] as? Int ?? 0
             let down = obj["down"] as? Bool ?? false
-            dbg("← b btn=\(btn) down=\(down)")
+            let now = Date().timeIntervalSince1970
+            // 双击必须由接收端算连击数：采集时光标是冻结的，每条都按 1 发过去，
+            // 系统永远认不出双击（双击打开文件、双击选词全失效）
+            if down {
+                let near = abs(remotePos.x - lastDownPos.x) <= 6 && abs(remotePos.y - lastDownPos.y) <= 6
+                if btn == remoteHeld, now - lastDownAt < 0.45, near {
+                    clickCount += 1
+                } else {
+                    clickCount = 1
+                }
+                // 采集端系统算出的连击数更权威（双击时它一定是 2），取两者较大值
+                let cc = obj["cc"] as? Int ?? 0
+                if cc > clickCount { clickCount = min(cc, 3) }
+                lastDownAt = now
+                lastDownPos = remotePos
+                remoteHeld = btn
+                if clickCount >= 2 { dblClicks += 1 }
+            } else {
+                remoteHeld = -1
+            }
+            dbg("← b btn=\(btn) down=\(down) cc=\(clickCount)")
             postMouse(btn == 0 ? (down ? .leftMouseDown : .leftMouseUp) : (down ? .rightMouseDown : .rightMouseUp),
-                      remotePos, button: btn == 0 ? .left : .right)
+                      remotePos, button: btn == 0 ? .left : .right, click: clickCount)
         case "s":
             let e = CGEvent(scrollWheelEvent2Source: nil, units: .line,
                             wheelCount: 2, wheel1: Int32(obj["dy"] as? Double ?? 0), wheel2: Int32(obj["dx"] as? Double ?? 0), wheel3: 0)
@@ -1175,6 +1241,13 @@ final class KVMService: ObservableObject {
     private func finishReceiving() {
         setRcv(false)
         idleStrikes = 0
+        // 交还时若对端还按着键，先补一条抬起，避免本机留一个「一直按着」的假状态
+        if remoteHeld >= 0 {
+            postMouse(remoteHeld == 0 ? .leftMouseUp : .rightMouseUp, remotePos,
+                      button: remoteHeld == 0 ? .left : .right, click: clickCount)
+            remoteHeld = -1
+        }
+        clickCount = 1
         postFlags(0)
         edgeArmed = true
         stopRecvWatchdog()
@@ -1198,33 +1271,67 @@ final class KVMService: ObservableObject {
         suppressUntil = Date().timeIntervalSince1970 + 1.2
     }
 
-    private func postMouse(_ type: CGEventType, _ p: CGPoint, button: CGMouseButton = .left) {
+    private func postMouse(_ type: CGEventType, _ p: CGPoint, button: CGMouseButton = .left, click: Int = 0) {
         // p 是 NSEvent 坐标（左下原点、y 向上），CGWarp / CGEvent 要左上原点（y 向下）。
         // 之前直接把 p 传下去，整块屏幕的纵向全被镜像 —— 也是「上下颠倒」的元凶之一
         let cg = cgPoint(fromNS: p)
-        if type == .mouseMoved, !axTrusted {
+        let moving = type == .mouseMoved || type == .leftMouseDragged || type == .rightMouseDragged || type == .otherMouseDragged
+        if moving, !axTrusted {
             // 有权限时 CGEvent.post 本身就移动指针，warp 纯属多一次系统调用；
             // 只给无权限的降级路径保留 warp（那时 post 会被系统丢弃）
             CGWarpMouseCursorPosition(cg)
         }
         let e = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: cg, mouseButton: button)
+        if click > 0 { e?.setIntegerValueField(.mouseEventClickState, value: Int64(click)) }
         e?.setIntegerValueField(.eventSourceUserData, value: magic)
         e?.post(tap: .cghidEventTap)
     }
 
     private func postFlags(_ raw: UInt64) {
-        // 合成一次 flagsChanged，让系统把本机的修饰键状态对齐到对端给的 flags
-        guard let e = CGEvent(keyboardEventSource: nil, virtualKey: 0x38, keyDown: false) else { return }
-        e.type = .flagsChanged
-        e.flags = CGEventFlags(rawValue: raw)
-        e.setIntegerValueField(.eventSourceUserData, value: magic)
-        e.post(tap: .cghidEventTap)
+        // 修饰键必须按「真实按下/抬起」逐颗同步：早先只发一条 keycode=0x38（shift）
+        // 的 flagsChanged 冒充所有修饰键，对端修饰状态机是乱的，
+        // Cmd+C / Cmd+V 到对端拿不到 command，复制粘贴整条失效
+        flagLock.lock()
+        var cur = syncedFlags
+        let target = raw & Self.modMask
+        var list: [(CGKeyCode, Bool, UInt64)] = []
+        for (mask, key) in Self.modKeys {
+            let want = (target & mask) != 0
+            let have = (cur & mask) != 0
+            guard want != have else { continue }
+            cur = want ? (cur | mask) : (cur & ~mask)
+            list.append((key, want, cur))
+        }
+        syncedFlags = cur
+        flagLock.unlock()
+        for (key, down, flags) in list {
+            guard let e = CGEvent(keyboardEventSource: nil, virtualKey: key, keyDown: down) else { continue }
+            e.type = .flagsChanged
+            e.flags = CGEventFlags(rawValue: flags)
+            e.setIntegerValueField(.eventSourceUserData, value: magic)
+            e.post(tap: .cghidEventTap)
+        }
     }
+
+    private static let modMask: UInt64 = CGEventFlags.maskCommand.rawValue
+        | CGEventFlags.maskShift.rawValue
+        | CGEventFlags.maskAlternate.rawValue
+        | CGEventFlags.maskControl.rawValue
+        | CGEventFlags.maskAlphaShift.rawValue
+    private static let modKeys: [(UInt64, CGKeyCode)] = [
+        (CGEventFlags.maskControl.rawValue, 0x3B),
+        (CGEventFlags.maskAlternate.rawValue, 0x3A),
+        (CGEventFlags.maskShift.rawValue, 0x38),
+        (CGEventFlags.maskCommand.rawValue, 0x37),
+        (CGEventFlags.maskAlphaShift.rawValue, 0x39)
+    ]
 
     private func postKey(_ obj: [String: Any]) {
         let down = obj["down"] as? Bool ?? true
         let code = CGKeyCode(obj["code"] as? Int ?? 0)
         let flags = CGEventFlags(rawValue: UInt64(obj["flags"] as? Int ?? 0))
+        // 先把修饰键真实同步过去（Cmd 真的按下），否则 Cmd+C 只是普通字母
+        postFlags(flags.rawValue)
         if let text = obj["text"] as? String, !text.isEmpty {
             let e = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)
             var chars = Array(text.utf16)

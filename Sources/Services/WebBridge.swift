@@ -426,6 +426,8 @@ final class WebBridge: ObservableObject {
                 "drift": KVMService.shared.maxDrift,
                 "moves": KVMService.shared.captureMoves,
                 "pins": KVMService.shared.pinnedWarpCount,
+                "drags": KVMService.shared.dragPosts,
+                "dbl": KVMService.shared.dblClicks,
                 "hidden": KVMService.shared.cursorHidden,
                 "decoupled": KVMService.shared.cursorDecoupledNow,
                 "tapDisabled": KVMService.shared.tapDisabledCount,
