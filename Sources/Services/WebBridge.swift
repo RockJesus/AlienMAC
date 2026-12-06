@@ -300,6 +300,8 @@ final class WebBridge: ObservableObject {
                 "model": LocalAPI.modelName,
                 "serial": LocalAPI.serial,
                 "api_version": LocalAPI.version,
+                // 集成启动时读一次就知道这台机认不认 hex / tempo_ms，不用按版本号猜
+                "capabilities": LocalAPI.capabilities,
                 "port": Int(port),
                 "auth": LocalAPI.authRequired
             ]

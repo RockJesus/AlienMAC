@@ -332,7 +332,22 @@ enum LocalAPI {
             "peripherals": peripherals,
             // 宿主电脑与机身灯控分开报：集成按这两个字段决定挂几张设备卡
             "host": hostInfo,
-            "lighting": lightingInfo
+            "lighting": lightingInfo,
+            // 集成/脚本按能力建实体，别再靠版本号猜这一版认不认 hex、认不认 tempo_ms
+            "capabilities": capabilities
+        ]
+    }
+
+    /// 写灯接口的能力清单。只有真实现了才写 true，避免下游照着一张过期表瞎填参数。
+    static var capabilities: [String: Any] {
+        [
+            "color_hex": true,          // rgb 可写 "#RRGGBB"
+            "color_rgb_array": true,    // rgb 可写 [r,g,b]
+            "tempo_ms": true,           // 单区/分组/外设都可写 tempo_ms 毫秒
+            "tempo_index": true,        // tempo 可写 1…3 档位序号
+            "tempo_titles": tempoTitles,
+            "unknown_effect_error": true,  // 灯效名不认识回 400
+            "brightness_max": 100
         ]
     }
 
@@ -380,8 +395,18 @@ enum LocalAPI {
             default: return nil
             }
         }
-        if let number = value as? NSNumber, number.doubleValue >= 100 {
-            return min(20000, number.doubleValue)
+        if let number = value as? NSNumber {
+            let ms = number.doubleValue
+            // 1…3 当档位序号（顺序与 state 里的 tempos 一致：1=慢 2=中 3=快），
+            // 省得脚本为了传一档还得写中文；旧脚本传 2 被静默丢弃，改成能落。
+            if ms == ms.rounded(), ms >= 1, ms <= 3 {
+                switch Int(ms) {
+                case 1: return 4000
+                case 2: return 2500
+                default: return 1200
+                }
+            }
+            if ms >= 100 { return min(20000, ms) }
         }
         return nil
     }
@@ -568,15 +593,11 @@ enum LocalAPI {
             settings.effectRaw = hit.rawValue
         }
         // 节奏：官方 BacklitTempo 三档（协议里 0=快 2=慢）。
-        // tempo_ms 是 HA 的 number.*_节奏毫秒 写的连续值，落盘保存原值、
-        // 下发时按 4000/2500/1200 就近取档；tempo 的字符串/数字继续兼容。
-        if let ms = (body["tempo_ms"] as? NSNumber)?.doubleValue, ms >= 100 {
+        // 三条写灯路径统一走 tempoMs(from:)：毫秒原样落盘、字符串档位和 1…3 序号折成毫秒，
+        // 下发时按 4000/2500/1200 就近取档。以前外设这里把数字当 0 起的下标，
+        // tempo:2 在灯区是「中」、在外设却是「快」，同一个值两种效果。
+        if let ms = tempoMs(from: body["tempo_ms"] ?? body["tempo"]) {
             settings.tempoMs = min(20000, max(100, Int(ms.rounded())))
-        } else if let text = body["tempo"] as? String,
-           let index = AW558Profile.tempoTitles.firstIndex(of: text) {
-            settings.tempoMs = AW558Profile.tempoMs[index]
-        } else if let number = body["tempo"] as? NSNumber {
-            settings.tempoMs = AW558Profile.tempoMs[min(2, max(0, number.intValue))]
         }
         sync.update(from: settings, vid: sync.vid, pid: sync.pid, name: sync.deviceName)
         sync.applyToHardware()
