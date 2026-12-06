@@ -67,7 +67,6 @@ final class KVMService: ObservableObject {
     private var runLoopSource: CFRunLoopSource?
     private var clipTimer: Timer?
     private var lastChangeCount = NSPasteboard.general.changeCount
-    private var suppressNextPaste = false
     private var remotePos = CGPoint.zero
     private var cursorDecoupled = false
     private var recvScale = CGSize(width: 1, height: 1)
@@ -1166,10 +1165,10 @@ final class KVMService: ObservableObject {
         let pb = NSPasteboard.general
         guard pb.changeCount != lastChangeCount else { return }
         lastChangeCount = pb.changeCount
-        if suppressNextPaste {
-            suppressNextPaste = false
-            return
-        }
+        // 防回环只靠 lastChangeCount 对齐：applyClip 与本方法同在主线程，
+        // 它写完剪贴板后已把 lastChangeCount 对齐到最新值，poll 永远看不到那次变化。
+        // 旧写法另设 suppressNextPaste，标志位在那次变化里根本不会被消费，
+        // 结果把用户「收到对端剪贴板后的第一次复制」吞掉不外发（实测复现）。
         // 只搬"实实在在的类型"，避免把私有拖拽类型也当成内容
         if let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty {
             sendFiles(urls)
@@ -1255,7 +1254,6 @@ final class KVMService: ObservableObject {
         default:
             break
         }
-        suppressNextPaste = true
         lastChangeCount = pb.changeCount
     }
 }

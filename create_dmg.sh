@@ -110,12 +110,22 @@ echo "  ✓ 转发器: ${APP_PATH}/Contents/MacOS/${APP_NAME}Port80 ($(lipo -arc
 
 # 重新签名：刚塞进去的转发器让 Xcode 那次签名的封条失效，必须重签一遍，
 # 否则系统会认定 app 已损坏（Finder 上显示禁用图标，双击提示“已损坏”）
+# 签名身份优先用固定自签证书「AlienMAC Dev」（Scripts/make-signing-cert.sh 生成）：
+# ad-hoc 签名的 designated requirement 是 cdhash，每次重编译都变，
+# TCC（辅助功能/输入监控）把新版当成另一个程序，键鼠共享的授权每次更新都失效；
+# 自签证书的 requirement 是 identifier + 证书根哈希，重编多少次授权都保留。
 echo "  → 重新签名 app 包..."
 xattr -cr "${APP_PATH}"
 codesign --remove-signature "${APP_PATH}" 2>/dev/null || true
-codesign --force --deep --sign - --options runtime "${APP_PATH}"
+SIGN_IDENTITY="AlienMAC Dev"
+if security find-certificate -c "${SIGN_IDENTITY}" "$HOME/Library/Keychains/login.keychain-db" >/dev/null 2>&1; then
+    codesign --force --deep --sign "${SIGN_IDENTITY}" --options runtime "${APP_PATH}"
+    echo "  ✓ 签名有效: ${SIGN_IDENTITY}（更新后 TCC 授权保留）"
+else
+    codesign --force --deep --sign - --options runtime "${APP_PATH}"
+    echo "  ⚠️ 未找到 ${SIGN_IDENTITY} 证书，退回 ad-hoc（每次更新后需重新授权辅助功能）"
+fi
 codesign --verify --deep --strict "${APP_PATH}"
-echo "  ✓ 签名有效: ad-hoc"
 echo ""
 
 # ----------------------------------------------------------

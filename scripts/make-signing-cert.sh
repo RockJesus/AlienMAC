@@ -14,7 +14,7 @@ KC="$HOME/Library/Keychains/login.keychain-db"
 WORK="/tmp/alienmac-signing"
 
 if security find-certificate -c "$CN" -Z "$KC" >/dev/null 2>&1; then
-    echo "已存在证书「$CN」，跳过生成。"
+    echo "已存在证书「${CN}」，跳过生成。"
     exit 0
 fi
 
