@@ -182,6 +182,7 @@ enum LocalAPI {
                     entry["effects"] = effects
                     // 节奏：AlienFX 是毫秒值（100–20000），HA 那边只给慢/中/快三档
                     entry["tempo"] = Int(vm.tempo.rounded())
+                    entry["tempo_ms"] = Int(vm.tempo.rounded())
                     entry["tempo_title"] = tempoTitle(vm.tempo)
                     entry["tempos"] = tempoTitles
                 }
@@ -198,6 +199,7 @@ enum LocalAPI {
                 "effect": effect,
                 "effects": effects,
                 "tempo": Int(vm.tempo.rounded()),
+                "tempo_ms": Int(vm.tempo.rounded()),
                 "tempo_title": tempoTitle(vm.tempo),
                 "tempos": tempoTitles,
                 "device": "chassis"
@@ -212,6 +214,7 @@ enum LocalAPI {
                 "effect": effect,
                 "effects": effects,
                 "tempo": Int(vm.tempo.rounded()),
+                "tempo_ms": Int(vm.tempo.rounded()),
                 "tempo_title": tempoTitle(vm.tempo),
                 "tempos": tempoTitles,
                 "device": "chassis"
@@ -237,6 +240,10 @@ enum LocalAPI {
                 "effects": AW558Profile.Effect.allCases.map { $0.title },
                 // 节奏三档，0=慢 1=中 2=快（协议里是反的，这里统一成人话）
                 "tempo": min(2, max(0, settings.tempo)),
+                // 外设协议只有三档，报个毫秒值让 HA 侧能统一按 ms 读，别让自动化
+                // 里出现「机身给 2500、外设给 1」这种量纲分裂
+                "tempo_ms": AW558Profile.tempoTitles.indices.contains(min(2, max(0, settings.tempo)))
+                    ? [4000, 2500, 1200][min(2, max(0, settings.tempo))] : 2500,
                 "tempo_title": AW558Profile.tempoTitles[min(2, max(0, settings.tempo))],
                 "tempos": AW558Profile.tempoTitles,
                 // 灯的 device 键必须跟 peripherals 里那条一致，否则 HA 里多一张同名设备卡
