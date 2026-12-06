@@ -180,6 +180,10 @@ enum LocalAPI {
                     // HA 里每个区都有独立的效果下拉，报错效果会让下拉跳回全局值。
                     entry["effect"] = (vm.zoneActions[item.zone]?.effect ?? vm.currentEffect).rawValue
                     entry["effects"] = effects
+                    // 节奏：AlienFX 是毫秒值（100–20000），HA 那边只给慢/中/快三档
+                    entry["tempo"] = Int(vm.tempo.rounded())
+                    entry["tempo_title"] = tempoTitle(vm.tempo)
+                    entry["tempos"] = tempoTitles
                 }
                 return entry
             }
@@ -193,6 +197,9 @@ enum LocalAPI {
                 "rgb": [r, g, b],
                 "effect": effect,
                 "effects": effects,
+                "tempo": Int(vm.tempo.rounded()),
+                "tempo_title": tempoTitle(vm.tempo),
+                "tempos": tempoTitles,
                 "device": "chassis"
             ])
             lights.append([
@@ -204,6 +211,9 @@ enum LocalAPI {
                 "rgb": [r, g, b],
                 "effect": effect,
                 "effects": effects,
+                "tempo": Int(vm.tempo.rounded()),
+                "tempo_title": tempoTitle(vm.tempo),
+                "tempos": tempoTitles,
                 "device": "chassis"
             ])
         }
@@ -225,6 +235,10 @@ enum LocalAPI {
                 "rgb": [mr, mg, mb],
                 "effect": AW558Profile.Effect(rawValue: settings.effectRaw)?.title ?? "",
                 "effects": AW558Profile.Effect.allCases.map { $0.title },
+                // 节奏三档，0=慢 1=中 2=快（协议里是反的，这里统一成人话）
+                "tempo": min(2, max(0, settings.tempo)),
+                "tempo_title": AW558Profile.tempoTitles[min(2, max(0, settings.tempo))],
+                "tempos": AW558Profile.tempoTitles,
                 // 灯的 device 键必须跟 peripherals 里那条一致，否则 HA 里多一张同名设备卡
                 "device": peripheralKey(aw558VidPid() ?? "04CA:00A5")
             ])
@@ -339,6 +353,33 @@ enum LocalAPI {
         return String(cString: buf)
     }
 
+    /// 节奏三档的中文名，和 App 里「慢 / 中 / 快」按钮一致
+    private static let tempoTitles = ["慢", "中", "快"]
+
+    /// HA 只给三档，机身灯区的毫秒值按这两个阈值折成档位
+    private static func tempoTitle(_ ms: Double) -> String {
+        if ms >= 3500 { return "慢" }
+        if ms <= 1500 { return "快" }
+        return "中"
+    }
+
+    /// 慢 / 中 / 快 → 毫秒。取 App 里已有的动画时长口径：
+    /// 呼吸 4000、波动/光谱 2500、脉冲 1200。
+    private static func tempoMs(from value: Any?) -> Double? {
+        if let text = value as? String {
+            switch text {
+            case "慢": return 4000
+            case "快": return 1200
+            case "中": return 2500
+            default: return nil
+            }
+        }
+        if let number = value as? NSNumber, number.doubleValue >= 100 {
+            return min(20000, number.doubleValue)
+        }
+        return nil
+    }
+
     /// 外设设备键。集成拿它把同一条外设的灯和连接状态归到同一张设备卡。
     private static func peripheralKey(_ vidPid: String) -> String {
         "periph:" + vidPid.lowercased().replacingOccurrences(of: ":", with: "_")
@@ -425,7 +466,8 @@ enum LocalAPI {
             if let name = body["effect"] as? String {
                 desiredEffect = LightEffect(rawValue: name)
             }
-            vm.applyZoneFromRemote(zone, color: desiredColor, effect: desiredEffect, on: desiredOn)
+            vm.applyZoneFromRemote(zone, color: desiredColor, effect: desiredEffect,
+                                   on: desiredOn, tempo: tempoMs(from: body["tempo"]))
             return (200, "{\"ok\":true}")
         }
     }
@@ -449,9 +491,11 @@ enum LocalAPI {
         if let name = body["effect"] as? String {
             desiredEffect = LightEffect(rawValue: name)
         }
+        let desiredTempo = tempoMs(from: body["tempo"])
 
         if let color = desiredColor { vm.currentColor = color }
         if let effect = desiredEffect { vm.currentEffect = effect }
+        if let tempo = desiredTempo { vm.tempo = tempo }
         if let brightness = desiredBrightness {
             vm.brightness = brightness
             vm.onBrightnessChanged()
@@ -463,8 +507,8 @@ enum LocalAPI {
             } else {
                 if on { vm.applyToAll() } else { vm.perform(.allOff) }
             }
-        } else if desiredColor != nil || desiredEffect != nil {
-            // 只调色不开关：按当前状态把新颜色推下去，别把灯顺手点开
+        } else if desiredColor != nil || desiredEffect != nil || desiredTempo != nil {
+            // 只调色/只调节奏不开关：按当前状态推下去，别把灯顺手点开
             if id == "keyboard" { vm.applyCurrentToKeyboard() } else { vm.applyToAll() }
         }
     }
@@ -498,6 +542,13 @@ enum LocalAPI {
         if let name = body["effect"] as? String,
            let hit = AW558Profile.Effect.allCases.first(where: { $0.title == name }) {
             settings.effectRaw = hit.rawValue
+        }
+        // 节奏：官方 BacklitTempo 三档，慢 / 中 / 快（协议里 0=快 2=慢）
+        if let text = body["tempo"] as? String,
+           let index = AW558Profile.tempoTitles.firstIndex(of: text) {
+            settings.tempo = index
+        } else if let number = body["tempo"] as? NSNumber {
+            settings.tempo = min(2, max(0, number.intValue))
         }
         sync.update(from: settings, vid: sync.vid, pid: sync.pid, name: sync.deviceName)
         sync.applyToHardware()

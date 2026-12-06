@@ -228,13 +228,18 @@ extension LightingViewModel {
     /// 关键约束：只刷这一区，绝不顺手 applyToAll。否则 HA 上调一个键盘段，
     /// 顶盖头像、屏下灯条会跟着一起变色，用户会以为是遥控串了台机器。
     func applyZoneFromRemote(
-        _ zone: LightZone, color: Color?, effect: LightEffect?, on: Bool?
+        _ zone: LightZone, color: Color?, effect: LightEffect?, on: Bool?, tempo tempoMs: Double? = nil
     ) {
+        // 节奏在 AlienFX 里是全局寄存器，没有分区速度；HA 给某一区调快慢时
+        // 如实同步全局值，免得下拉显示的档位和实际动画对不上。
+        if let tempoMs, tempoMs >= 100 {
+            tempo = min(max(tempoMs, 100), 20000)
+        }
         // 效果按灯区记，而不是改全局 currentEffect：
         // HA 里只给顶盖设呼吸，App 主界面的全局效果不该跟着变，
         // 否则用户下一次点「应用」会把 13 个区一起换成呼吸。
         if let effect {
-            rememberZoneEffect(zone, effect: effect, color: color, tempo: nil)
+            rememberZoneEffect(zone, effect: effect, color: color, tempo: UInt16(tempo))
         }
         if let color { zoneColors[zone] = color }
 
