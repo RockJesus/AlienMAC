@@ -238,8 +238,9 @@ enum LocalAPI {
                 "rgb": [mr, mg, mb],
                 "effect": AW558Profile.Effect(rawValue: settings.effectRaw)?.title ?? "",
                 "effects": AW558Profile.Effect.allCases.map { $0.title },
-                // 节奏三档，0=慢 1=中 2=快（协议里是反的，这里统一成人话）
-                "tempo": min(2, max(0, settings.tempo)),
+                // 1=慢 2=中 3=快，和写入端 tempo:1…3 同一套序号，也同机身 tempos 的顺序。
+                // 以前报的是协议 0 起下标，写一个数、读回少一档，脚本会以为没生效。
+                "tempo": min(3, max(1, settings.tempo + 1)),
                 // 外设协议只有三档，但报真实毫秒值：HA 的 number 实体写 3000 之后
                 // 回读也应是 3000（而不是被抹成 2500），否则看起来像没生效
                 "tempo_ms": settings.tempoMsResolved,
