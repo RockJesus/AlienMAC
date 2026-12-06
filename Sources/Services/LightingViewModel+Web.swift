@@ -223,6 +223,41 @@ extension LightingViewModel {
         }
     }
 
+    /// 单个灯区下发（HA 里每个灯区一个实体走这里）。
+    ///
+    /// 关键约束：只刷这一区，绝不顺手 applyToAll。否则 HA 上调一个键盘段，
+    /// 顶盖头像、屏下灯条会跟着一起变色，用户会以为是遥控串了台机器。
+    func applyZoneFromRemote(
+        _ zone: LightZone, color: Color?, effect: LightEffect?, on: Bool?
+    ) {
+        if let effect { currentEffect = effect }
+        if let color { zoneColors[zone] = color }
+
+        if on == false {
+            let off = ZoneSnapshot(primary: .off, secondary: .off,
+                                   effectCode: LightEffect.color.code, tempo: UInt16(tempo))
+            apply(zones: zone, snapshot: off, persist: false)
+            return
+        }
+
+        // 开灯但没给颜色：优先用这一区上次的颜色；上次是关掉的（颜色已被写成黑）
+        // 就退回全局当前色，否则 HA 里点「开」会亮出个黑灯，看着像没反应。
+        let stored = zoneColors[zone]
+        let primary = color ?? (stored.flatMap { Self.isDark($0) ? nil : $0 } ?? currentColor)
+        let snapshot = ZoneSnapshot(primary: RGBColor(color: primary),
+                                    secondary: RGBColor(color: secondaryColor),
+                                    effectCode: (effect ?? currentEffect).code,
+                                    tempo: UInt16(tempo))
+        apply(zones: zone, snapshot: snapshot, persist: false)
+        isLightsOff = false
+    }
+
+    /// 和灯区灭灯判定同一套阈值：三通道和接近 0 就算黑
+    private static func isDark(_ color: Color) -> Bool {
+        guard let ns = NSColor(color).usingColorSpace(.sRGB) else { return true }
+        return ns.redComponent + ns.greenComponent + ns.blueComponent <= 0.08
+    }
+
     /// JSON 里的数字可能是 Double / Int / NSNumber，统一取值
     static func doubleValue(_ any: Any?) -> Double? {
         if let d = any as? Double { return d }

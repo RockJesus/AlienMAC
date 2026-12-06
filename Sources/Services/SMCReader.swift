@@ -260,6 +260,42 @@ final class SMCReader {
         return v
     }
 
+    /// 显卡温度：SMC 没有 GPU 温区时的兜底来源。
+    ///
+    /// 插独显的 Intel 机器（iMac20,1 + RTX 2070S 这类）SMC 里连一个 TG* 键都没有，
+    /// 但显卡驱动的 IOAccelerator 节点一直在 PerformanceStatistics 里填 "Temperature(C)"，
+    /// NVIDIA / AMD / 核显用的是同一个键名。没有这个兜底，climate 里就永远没有 gpu，
+    /// HA 那边也就没有 GPU 温度实体。
+    static func acceleratorTemperature() -> (value: Double, source: String)? {
+        var iterator: io_iterator_t = 0
+        guard IOServiceGetMatchingServices(
+            kIOMainPortDefault, IOServiceMatching("IOAccelerator"), &iterator
+        ) == KERN_SUCCESS else { return nil }
+        defer { IOObjectRelease(iterator) }
+
+        var best: (value: Double, source: String)?
+        var service = IOIteratorNext(iterator)
+        while service != 0 {
+            let stats = IORegistryEntryCreateCFProperty(
+                service, "PerformanceStatistics" as CFString, kCFAllocatorDefault, 0
+            )?.takeRetainedValue() as? [String: Any]
+            if let raw = stats?["Temperature(C)"] as? NSNumber {
+                let v = raw.doubleValue
+                // 同一台机器可能有核显 + 独显两个 accelerator，取温度高的那个：
+                // 核显读数常年在 40℃ 上下，取它会掩盖独显真实的 70℃。
+                if v >= 1, v <= 120, best == nil || v > best!.value {
+                    let ioClass = IORegistryEntryCreateCFProperty(
+                        service, "IOClass" as CFString, kCFAllocatorDefault, 0
+                    )?.takeRetainedValue() as? String ?? "IOAccelerator"
+                    best = (v, "\(ioClass)·Temperature")
+                }
+            }
+            IOObjectRelease(service)
+            service = IOIteratorNext(iterator)
+        }
+        return best
+    }
+
     /// 功耗：sp96/flt 两种在这台机器上都在用，统一折成瓦特。
     /// SMC 的功耗计数器偶尔会返回 0 一拍，这里保留最近一次有效读数做短时兜底，
     /// 避免面板上的「功耗」整块忽隐忽现。
@@ -546,6 +582,14 @@ final class SMCReader {
             guard s.gpuTemp == nil, let v = temperature(key), v >= 10 else { continue }
             s.gpuTemp = v
             s.gpuTempKey = key
+        }
+        // SMC 里整族没有 GPU 温区时改问显卡驱动。iMac20,1 这类插独显的机器
+        // TG* 键一个都没有（SMC 总共只暴露 CPU 那十几路），但 IOAccelerator 的
+        // PerformanceStatistics 里一直有 "Temperature(C)"，NVIDIA 与 AMD 驱动都会填。
+        // 读不到才算这台机真没有这个传感器，climate 里也就不放 gpu 键。
+        if s.gpuTemp == nil, let probe = Self.acceleratorTemperature() {
+            s.gpuTemp = probe.value
+            s.gpuTempKey = probe.source
         }
         // M 系没有 Tm0P，内存控制器温度挂在 TCMb/TCMz（CPU 内存簇）上
         for key in ["Tm0P", "Tm0D", "TM0P", "TCMb", "TCMz"] {

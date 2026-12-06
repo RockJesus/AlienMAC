@@ -1262,8 +1262,10 @@ final class LightingViewModel: ObservableObject {
         )
     }
 
-    /// 统一应用入口：普通灯区、屏幕 Logo（亮度补偿）、电源按钮（独立状态块）
-    private func apply(zones: LightZone, snapshot: ZoneSnapshot, persist: Bool) {
+    /// 统一应用入口：普通灯区、屏幕 Logo（亮度补偿）、电源按钮（独立状态块）。
+    /// 不设 private：LightingViewModel+Web 里的单区下发要用同一条通路，
+    /// 两套下发逻辑迟早会有一套漏掉亮度补偿。
+    func apply(zones: LightZone, snapshot: ZoneSnapshot, persist: Bool) {
         guard zones.rawValue != 0 else { return }
 
         var secondary = snapshot.effect.needsSecondaryColor ? snapshot.secondary : nil

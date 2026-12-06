@@ -104,6 +104,27 @@ enum LocalAPI {
 
     // MARK: - 状态快照
 
+    /// 13 个灯区的稳定 id / 类型。id 一旦发布就不能改——HA 是拿它当实体 unique_id 的。
+    /// kind 决定集成那边建什么颜色的灯：
+    ///   rgb        —— 真能下发颜色的 11 盏硬件灯
+    ///   brightness —— 宏键只吃亮度（官方 OnlyForBrightnessSupport）
+    ///   switch     —— 电源键在 17 R4 上没有可寻址的灯，映射的是 App 里「灯效跟随灯区」开关
+    private static let zoneLights: [(zone: LightZone, id: String, kind: String)] = [
+        (.alienHead,        "zone_alien_head",    "rgb"),
+        (.screenLogo,       "zone_screen_logo",   "rgb"),
+        (.powerButton,      "zone_power_button",  "switch"),
+        (.macroKeys,        "zone_macro_keys",    "brightness"),
+        (.keyboardLeft,     "zone_kb_left",       "rgb"),
+        (.keyboardMidLeft,  "zone_kb_mid_left",   "rgb"),
+        (.keyboardMidRight, "zone_kb_mid_right",  "rgb"),
+        (.keyboardRight,    "zone_kb_right",      "rgb"),
+        (.touchpad,         "zone_touchpad",      "rgb"),
+        (.tronLeft,         "zone_tron_left",     "rgb"),
+        (.tronRight,        "zone_tron_right",    "rgb"),
+        (.lcdPanelLeft,     "zone_lcd_left",      "rgb"),
+        (.lcdPanelRight,    "zone_lcd_right",     "rgb")
+    ]
+
     static func stateJSON() -> String {
         encode(state()) ?? "{\"error\":\"encode-failed\"}"
     }
@@ -119,26 +140,51 @@ enum LocalAPI {
         let effect = vm.currentEffect.rawValue
         let effects = LightEffect.allCases.map { $0.rawValue }
 
-        var lights: [[String: Any]] = [
-            [
-                "id": "keyboard",
-                "name": "键盘灯",
-                "on": keyboardOn,
+        // 先摊 13 个灯区，再放两个聚合灯。聚合灯是 v1 就有的 id，
+        // 老用户 HA 里的实体和自动化靠它们活着，扩灯区不能把它们改掉。
+        var lights: [[String: Any]] = zoneLights.map { item in
+            var entry: [String: Any] = [
+                "id": item.id,
+                "name": item.zone.displayName,
+                "zone": Int(item.zone.rawValue),
+                "kind": item.kind,
                 "brightness": brightness,
-                "rgb": [r, g, b],
-                "effect": effect,
-                "effects": effects
-            ],
-            [
-                "id": "chassis",
-                "name": "整机灯",
-                "on": allOn,
-                "brightness": brightness,
-                "rgb": [r, g, b],
-                "effect": effect,
-                "effects": effects
+                "rgb": rgbArray(of: vm.zoneDisplayColor(item.zone))
             ]
-        ]
+            switch item.kind {
+            case "switch":
+                entry["on"] = vm.powerButton.lightFollowsZone
+                entry["brightness"] = Int(vm.powerButton.lightBrightness.rounded())
+            case "brightness":
+                entry["on"] = allOn && brightness > 0
+            default:
+                entry["on"] = allOn && zoneLit(item.zone)
+                entry["effect"] = effect
+                entry["effects"] = effects
+            }
+            return entry
+        }
+
+        lights.append([
+            "id": "keyboard",
+            "name": "键盘灯",
+            "kind": "group",
+            "on": keyboardOn,
+            "brightness": brightness,
+            "rgb": [r, g, b],
+            "effect": effect,
+            "effects": effects
+        ])
+        lights.append([
+            "id": "chassis",
+            "name": "整机灯",
+            "kind": "group",
+            "on": allOn,
+            "brightness": brightness,
+            "rgb": [r, g, b],
+            "effect": effect,
+            "effects": effects
+        ])
 
         // AW558 只在真的插着时出现。集成按 id 建实体，拔掉就自动禁用，
         // 所以这里不需要预留一个 always-present 的占位灯。
@@ -149,6 +195,7 @@ enum LocalAPI {
             lights.append([
                 "id": "periph_aw558",
                 "name": sync.deviceName ?? "AW558 鼠标灯",
+                "kind": "group",
                 "on": settings.brightness > 0,
                 "brightness": settings.brightness,
                 "rgb": [mr, mg, mb],
@@ -213,11 +260,64 @@ enum LocalAPI {
         if id.hasPrefix("periph_") {
             return applyPeripheralLight(body)
         }
+        if let zone = zoneLights.first(where: { $0.id == id }) {
+            return applyZoneLight(zone.zone, kind: zone.kind, body: body)
+        }
         guard id == "keyboard" || id == "chassis" else {
             return (404, "{\"ok\":false,\"error\":\"unknown-light\"}")
         }
         applyChassisLight(id: id, body: body)
         return (200, "{\"ok\":true}")
+    }
+
+    /// 单个灯区的命令。颜色、效果只对这一区生效；
+    /// 亮度是硬件全局寄存器（AlienFX 没有分区亮度），所以谁调都是全体一起动。
+    private static func applyZoneLight(
+        _ zone: LightZone, kind: String, body: [String: Any]
+    ) -> (Int, String) {
+        let vm = LightingViewModel.shared
+        let desiredBrightness = (body["brightness"] as? NSNumber).map {
+            min(100, max(0, $0.doubleValue))
+        }
+        let desiredOn = (body["on"] as? NSNumber)?.boolValue
+
+        switch kind {
+        case "switch":
+            // 电源键：唯一可写的是 App 里的「灯效跟随灯区」开关，不下发硬件
+            if let on = desiredOn { vm.powerButton.lightFollowsZone = on }
+            return (200, "{\"ok\":true}")
+
+        case "brightness":
+            // 宏键：不枚举可寻址灯，只跟全局亮度；关灯即亮度归零
+            if let value = desiredBrightness {
+                vm.brightness = value
+                vm.onBrightnessChanged()
+            } else if let on = desiredOn {
+                vm.brightness = on ? (vm.brightness == 0 ? 100 : vm.brightness) : 0
+                vm.onBrightnessChanged()
+            }
+            return (200, "{\"ok\":true}")
+
+        default:
+            if let value = desiredBrightness {
+                vm.brightness = value
+                vm.onBrightnessChanged()
+            }
+            var desiredColor: Color?
+            if let rgb = body["rgb"] as? [NSNumber], rgb.count == 3 {
+                desiredColor = Color(
+                    red: min(1, max(0, rgb[0].doubleValue / 255)),
+                    green: min(1, max(0, rgb[1].doubleValue / 255)),
+                    blue: min(1, max(0, rgb[2].doubleValue / 255))
+                )
+            }
+            var desiredEffect: LightEffect?
+            if let name = body["effect"] as? String {
+                desiredEffect = LightEffect(rawValue: name)
+            }
+            vm.applyZoneFromRemote(zone, color: desiredColor, effect: desiredEffect, on: desiredOn)
+            return (200, "{\"ok\":true}")
+        }
     }
 
     private static func applyChassisLight(id: String, body: [String: Any]) {
@@ -320,6 +420,12 @@ enum LocalAPI {
             Int((ns.greenComponent * 255).rounded()),
             Int((ns.blueComponent * 255).rounded())
         )
+    }
+
+    /// JSON 只要 [r,g,b]，别把 NSColor 的 alpha 带出去
+    private static func rgbArray(of color: Color) -> [Int] {
+        let (r, g, b) = rgbComponents(of: color)
+        return [r, g, b]
     }
 
     private static func hexRGB(_ hex: String) -> (Int, Int, Int) {

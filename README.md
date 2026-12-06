@@ -144,7 +144,15 @@ app 在跑的时候会用系统 Bonjour 广播一个 `_alienmac._tcp` 服务，�
 | GET | `/api/v1/state` | 全部灯的当前状态、温区、风扇、已连外设 |
 | POST | `/api/v1/lights/{id}` | 只发改动字段：`on` / `brightness` / `rgb` / `effect` |
 
-灯 id 有 `keyboard`、`chassis`，接了 AW558 时多一个 `periph_aw558`。未知灯返回 404，鼠标没插却去控它返回 409，令牌不对返回 401。
+灯 id 分三层：
+
+- **13 个灯区**：`zone_alien_head`（顶盖头像）、`zone_screen_logo`（屏幕 Logo）、`zone_power_button`（电源按钮）、`zone_macro_keys`（宏键）、`zone_kb_left` / `zone_kb_mid_left` / `zone_kb_mid_right` / `zone_kb_right`（键盘四段）、`zone_touchpad`（触摸板）、`zone_tron_left` / `zone_tron_right`（左右灯带）、`zone_lcd_left` / `zone_lcd_right`（屏下两条灯条）。给某个灯区发颜色只刷这一区，不会连带改别处
+- **聚合灯**：`keyboard`（只刷键盘四段）、`chassis`（整机一起刷）
+- **外设**：接了 AW558 时多一个 `periph_aw558`
+
+每条灯带 `kind` 字段说明它能做什么：`rgb` 是 11 盏真能下发颜色的硬件灯，`brightness` 是宏键（官方只支持亮度），`switch` 是电源按钮（映射 App 里的「灯效跟随灯区」开关）。亮度是硬件全局寄存器，改任何一个灯区的亮度，整机一起变。
+
+未知灯返回 404，鼠标没插却去控它返回 409，令牌不对返回 401。
 
 这条通道和原来那套 MQTT Discovery 并存：MQTT 断线也不影响局域网直连，反之亦然。
 
