@@ -386,6 +386,27 @@ enum LocalAPI {
         return nil
     }
 
+    /// 颜色入参统一解析：脚本/curl 习惯写 "#RRGGBB"，App 和 HA 写 [r,g,b]，两种都收。
+    /// 非法 hex 返回 nil（当没写这个字段），而不是悄悄按黑色下发。
+    private static func color(from value: Any?) -> Color? {
+        if let rgb = value as? [NSNumber], rgb.count == 3 {
+            return Color(
+                red: min(1, max(0, rgb[0].doubleValue / 255)),
+                green: min(1, max(0, rgb[1].doubleValue / 255)),
+                blue: min(1, max(0, rgb[2].doubleValue / 255))
+            )
+        }
+        if let text = value as? String {
+            let clean = text.replacingOccurrences(of: "#", with: "")
+            guard clean.count == 6, let raw = UInt32(clean, radix: 16) else { return nil }
+            let r = Double(Int((raw >> 16) & 0xFF) / 255)
+            let g = Double(Int((raw >> 8) & 0xFF) / 255)
+            let b = Double(Int(raw & 0xFF) / 255)
+            return Color(red: r, green: g, blue: b)
+        }
+        return nil
+    }
+
     /// 外设设备键。集成拿它把同一条外设的灯和连接状态归到同一张设备卡。
     private static func peripheralKey(_ vidPid: String) -> String {
         "periph:" + vidPid.lowercased().replacingOccurrences(of: ":", with: "_")
@@ -423,8 +444,7 @@ enum LocalAPI {
         guard id == "keyboard" || id == "chassis" else {
             return (404, "{\"ok\":false,\"error\":\"unknown-light\"}")
         }
-        applyChassisLight(id: id, body: body)
-        return (200, "{\"ok\":true}")
+        return applyChassisLight(id: id, body: body)
     }
 
     /// 单个灯区的命令。颜色、效果只对这一区生效；
@@ -460,42 +480,37 @@ enum LocalAPI {
                 vm.brightness = value
                 vm.onBrightnessChanged()
             }
-            var desiredColor: Color?
-            if let rgb = body["rgb"] as? [NSNumber], rgb.count == 3 {
-                desiredColor = Color(
-                    red: min(1, max(0, rgb[0].doubleValue / 255)),
-                    green: min(1, max(0, rgb[1].doubleValue / 255)),
-                    blue: min(1, max(0, rgb[2].doubleValue / 255))
-                )
-            }
+            let desiredColor = color(from: body["rgb"])
             var desiredEffect: LightEffect?
             if let name = body["effect"] as? String {
-                desiredEffect = LightEffect(rawValue: name)
+                guard let hit = LightEffect(rawValue: name) else {
+                    // 静默忽略会让脚本以为写成功了，灯却不动；直接说不认识这个效果
+                    return (400, "{\"ok\":false,\"error\":\"unknown-effect\"}")
+                }
+                desiredEffect = hit
             }
+            // 单区以前只认 tempo，HA 的 number.*_节奏毫秒 写 tempo_ms 会被丢掉
+            let desiredTempo = tempoMs(from: body["tempo_ms"] ?? body["tempo"])
             vm.applyZoneFromRemote(zone, color: desiredColor, effect: desiredEffect,
-                                   on: desiredOn, tempo: tempoMs(from: body["tempo"]))
+                                   on: desiredOn, tempo: desiredTempo)
             return (200, "{\"ok\":true}")
         }
     }
 
-    private static func applyChassisLight(id: String, body: [String: Any]) {
+    private static func applyChassisLight(id: String, body: [String: Any]) -> (Int, String) {
         let vm = LightingViewModel.shared
 
         let desiredOn = (body["on"] as? NSNumber)?.boolValue
         let desiredBrightness = (body["brightness"] as? NSNumber).map {
             min(100, max(0, $0.doubleValue))
         }
-        var desiredColor: Color?
-        if let rgb = body["rgb"] as? [NSNumber], rgb.count == 3 {
-            desiredColor = Color(
-                red: min(1, max(0, rgb[0].doubleValue / 255)),
-                green: min(1, max(0, rgb[1].doubleValue / 255)),
-                blue: min(1, max(0, rgb[2].doubleValue / 255))
-            )
-        }
+        let desiredColor = color(from: body["rgb"])
         var desiredEffect: LightEffect?
         if let name = body["effect"] as? String {
-            desiredEffect = LightEffect(rawValue: name)
+            guard let hit = LightEffect(rawValue: name) else {
+                return (400, "{\"ok\":false,\"error\":\"unknown-effect\"}")
+            }
+            desiredEffect = hit
         }
         // HA 的 number.*_节奏毫秒 写的是连续毫秒，优先认它；老接口的
         // tempo（字符串档位或数字毫秒）继续兼容
@@ -519,6 +534,7 @@ enum LocalAPI {
             // 只调色/只调节奏不开关：按当前状态推下去，别把灯顺手点开
             if id == "keyboard" { vm.applyCurrentToKeyboard() } else { vm.applyToAll() }
         }
+        return (200, "{\"ok\":true}")
     }
 
     private static func applyPeripheralLight(_ body: [String: Any]) -> (Int, String) {
@@ -539,16 +555,15 @@ enum LocalAPI {
         if let brightness = (body["brightness"] as? NSNumber)?.intValue {
             settings.brightness = min(100, max(0, brightness))
         }
-        if let rgb = body["rgb"] as? [NSNumber], rgb.count == 3 {
-            settings.color1 = String(
-                format: "%02X%02X%02X",
-                min(255, max(0, rgb[0].intValue)),
-                min(255, max(0, rgb[1].intValue)),
-                min(255, max(0, rgb[2].intValue))
-            )
+        if let picked = color(from: body["rgb"]) {
+            let (r, g, b) = rgbComponents(of: picked)
+            settings.color1 = String(format: "%02X%02X%02X", r, g, b)
         }
-        if let name = body["effect"] as? String,
-           let hit = AW558Profile.Effect.allCases.first(where: { $0.title == name }) {
+        if let name = body["effect"] as? String {
+            guard let hit = AW558Profile.Effect.allCases.first(where: { $0.title == name }) else {
+                // 外设灯效名不认识时同样报错，别让调用方以为写成功了
+                return (400, "{\"ok\":false,\"error\":\"unknown-effect\"}")
+            }
             settings.effectRaw = hit.rawValue
         }
         // 节奏：官方 BacklitTempo 三档（协议里 0=快 2=慢）。
