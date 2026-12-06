@@ -131,6 +131,12 @@ enum LocalAPI {
 
     static func state() -> [String: Any] {
         let vm = LightingViewModel.shared
+        let fx = AlienFXController.shared
+        let lightingInfo: [String: Any] = [
+            "available": fx.isConnected,
+            "model": fx.deviceInfo?.productName ?? LocalAPI.modelName,
+            "firmware": fx.firmwareVersion ?? ""
+        ]
         let allOn = !vm.isLightsOff
         let keyboardOn = allOn && zoneLit(.keyboardMidLeft)
         let (r, g, b) = rgbComponents(of: vm.currentColor)
@@ -140,53 +146,64 @@ enum LocalAPI {
         let effect = vm.currentEffect.rawValue
         let effects = LightEffect.allCases.map { $0.rawValue }
 
-        // 先摊 13 个灯区，再放两个聚合灯。聚合灯是 v1 就有的 id，
-        // 老用户 HA 里的实体和自动化靠它们活着，扩灯区不能把它们改掉。
-        var lights: [[String: Any]] = zoneLights.map { item in
-            var entry: [String: Any] = [
-                "id": item.id,
-                "name": item.zone.displayName,
-                "zone": Int(item.zone.rawValue),
-                "kind": item.kind,
-                "brightness": brightness,
-                "rgb": rgbArray(of: vm.zoneDisplayColor(item.zone))
-            ]
-            switch item.kind {
-            case "switch":
-                entry["on"] = vm.powerButton.lightFollowsZone
-                entry["brightness"] = Int(vm.powerButton.lightBrightness.rounded())
-            case "brightness":
-                entry["on"] = allOn && brightness > 0
-            default:
-                entry["on"] = allOn && zoneLit(item.zone)
-                // 这一区有自己的动作就用它的效果，没有才回退到全局效果。
-                // HA 里每个区都有独立的效果下拉，报错效果会让下拉跳回全局值。
-                entry["effect"] = (vm.zoneActions[item.zone]?.effect ?? vm.currentEffect).rawValue
-                entry["effects"] = effects
+        // 没有真机身灯控时，这 13 个区只活在 App 的 3D 模型里，推上去就是一排
+        // 点了没反应的实体，所以干脆不发。接上 Alienware 本体后 available 翻真，
+        // 集成下一轮轮询自己会把实体建出来，不需要重装。
+        let chassisAvailable = AlienFXController.shared.isConnected
+        var lights: [[String: Any]] = []
+        if chassisAvailable {
+            // 先摊 13 个灯区，再放两个聚合灯。聚合灯是 v1 就有的 id，
+            // 老用户 HA 里的实体和自动化靠它们活着，扩灯区不能把它们改掉。
+            lights = zoneLights.map { item in
+                var entry: [String: Any] = [
+                    "id": item.id,
+                    "name": item.zone.displayName,
+                    "zone": Int(item.zone.rawValue),
+                    "kind": item.kind,
+                    "brightness": brightness,
+                    "rgb": rgbArray(of: vm.zoneDisplayColor(item.zone)),
+                    // 集成按 device 把实体分到不同设备卡片：这 13 区属于机身
+                    "device": "chassis"
+                ]
+                switch item.kind {
+                case "switch":
+                    entry["on"] = vm.powerButton.lightFollowsZone
+                    entry["brightness"] = Int(vm.powerButton.lightBrightness.rounded())
+                case "brightness":
+                    entry["on"] = allOn && brightness > 0
+                default:
+                    entry["on"] = allOn && zoneLit(item.zone)
+                    // 这一区有自己的动作就用它的效果，没有才回退到全局效果。
+                    // HA 里每个区都有独立的效果下拉，报错效果会让下拉跳回全局值。
+                    entry["effect"] = (vm.zoneActions[item.zone]?.effect ?? vm.currentEffect).rawValue
+                    entry["effects"] = effects
+                }
+                return entry
             }
-            return entry
-        }
 
-        lights.append([
-            "id": "keyboard",
-            "name": "键盘灯",
-            "kind": "group",
-            "on": keyboardOn,
-            "brightness": brightness,
-            "rgb": [r, g, b],
-            "effect": effect,
-            "effects": effects
-        ])
-        lights.append([
-            "id": "chassis",
-            "name": "整机灯",
-            "kind": "group",
-            "on": allOn,
-            "brightness": brightness,
-            "rgb": [r, g, b],
-            "effect": effect,
-            "effects": effects
-        ])
+            lights.append([
+                "id": "keyboard",
+                "name": "键盘灯",
+                "kind": "group",
+                "on": keyboardOn,
+                "brightness": brightness,
+                "rgb": [r, g, b],
+                "effect": effect,
+                "effects": effects,
+                "device": "chassis"
+            ])
+            lights.append([
+                "id": "chassis",
+                "name": "整机灯",
+                "kind": "group",
+                "on": allOn,
+                "brightness": brightness,
+                "rgb": [r, g, b],
+                "effect": effect,
+                "effects": effects,
+                "device": "chassis"
+            ])
+        }
 
         // AW558 只在真的插着时出现。集成按 id 建实体，拔掉就自动禁用，
         // 所以这里不需要预留一个 always-present 的占位灯。
@@ -196,13 +213,17 @@ enum LocalAPI {
             let (mr, mg, mb) = hexRGB(settings.color1)
             lights.append([
                 "id": "periph_aw558",
-                "name": sync.deviceName ?? "AW558 鼠标灯",
+                // 设备卡已经叫 AW558，实体名再带全称会被 HA 截成
+                // 「Alienware Advanced Gaming Mouse A…」，所以这里发短名
+                "name": shortProductName(sync.deviceName ?? "AW558") + " 灯",
                 "kind": "group",
                 "on": settings.brightness > 0,
                 "brightness": settings.brightness,
                 "rgb": [mr, mg, mb],
                 "effect": AW558Profile.Effect(rawValue: settings.effectRaw)?.title ?? "",
-                "effects": AW558Profile.Effect.allCases.map { $0.title }
+                "effects": AW558Profile.Effect.allCases.map { $0.title },
+                // 灯的 device 键必须跟 peripherals 里那条一致，否则 HA 里多一张同名设备卡
+                "device": peripheralKey(aw558VidPid() ?? "04CA:00A5")
             ])
         }
 
@@ -253,9 +274,12 @@ enum LocalAPI {
                 [
                     "id": device.vidPid,
                     "name": device.product,
+                    // label 是给 HA 设备卡片用的短名（AW558 而不是整串产品名）
+                    "label": shortProductName(device.product),
                     "connected": true,
                     "category": device.category,
-                    "vid_pid": device.vidPid
+                    "vid_pid": device.vidPid,
+                    "device": peripheralKey(device.vidPid)
                 ]
             }
 
@@ -271,8 +295,58 @@ enum LocalAPI {
             "climate_source": climateSource,
             "climate_missing": climateMissing,
             "fans": fans,
-            "peripherals": peripherals
+            "peripherals": peripherals,
+            // 宿主电脑与机身灯控分开报：集成按这两个字段决定挂几张设备卡
+            "host": hostInfo,
+            "lighting": lightingInfo
         ]
+    }
+
+    // MARK: - 设备归属
+
+    /// 宿主电脑信息。集成拿它建「宿主」那张设备卡，别再跟 Alienware 机身混成一台。
+    private static var hostInfo: [String: Any] {
+        let raw = ProcessInfo.processInfo.hostName   // iMac.local
+        let name = raw.hasSuffix(".local") ? String(raw.dropLast(6)) : raw
+        return [
+            "name": name,
+            "model": hardwareModel(),
+            "vendor": "Apple",
+            "os": ProcessInfo.processInfo.operatingSystemVersionString
+        ]
+    }
+
+    /// hw.model，例如 iMac20,1。机型是宿主设备的身份，不是 Alienware 机身的。
+    private static func hardwareModel() -> String {
+        var size = 0
+        guard sysctlbyname("hw.model", nil, &size, nil, 0) == 0, size > 0 else { return "Mac" }
+        var buf = [CChar](repeating: 0, count: size)
+        guard sysctlbyname("hw.model", &buf, &size, nil, 0) == 0 else { return "Mac" }
+        return String(cString: buf)
+    }
+
+    /// 外设设备键。集成拿它把同一条外设的灯和连接状态归到同一张设备卡。
+    private static func peripheralKey(_ vidPid: String) -> String {
+        "periph:" + vidPid.lowercased().replacingOccurrences(of: ":", with: "_")
+    }
+
+    /// 产品名短写：「Alienware Advanced Gaming Mouse AW558」→「AW558」。
+    private static func shortProductName(_ product: String) -> String {
+        let noise: Set<String> = [
+            "alienware", "advanced", "gaming", "mouse", "keyboard", "headset",
+            "dell", "wired", "wireless", "usb", "mouse,"
+        ]
+        let kept = product.split(separator: " ")
+            .map(String.init)
+            .filter { !noise.contains($0.lowercased()) }
+        let short = kept.joined(separator: " ")
+        return short.isEmpty ? product : short
+    }
+
+    /// 当前插着的 AW558 的 VID:PID（大写冒号形式）。没插就返回 nil。
+    private static func aw558VidPid() -> String? {
+        PeripheralMonitor.shared.devices
+            .first { $0.product.uppercased().contains("AW558") }?.vidPid
     }
 
     // MARK: - 灯光命令
