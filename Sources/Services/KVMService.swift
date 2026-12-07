@@ -130,6 +130,7 @@ final class KVMService: ObservableObject {
     private let flagLock = NSLock()
     private var prevTapLoc = CGPoint.zero
     private var suppressUntil: TimeInterval = 0
+    private(set) var lastHopMs = 0        // 边沿命中 → 接管真正开始，中间排了多久队
     private var captureHost: String?
     private var edgeArmed = true
     private var enteredAt: TimeInterval = 0
@@ -138,7 +139,7 @@ final class KVMService: ObservableObject {
     private var outboundReady = false
     private var sendQueue: [Data] = []
     private var awaitingAck = false
-    private var enterWatchdog: Timer?
+    private var enterWatchdogSrc: DispatchSourceTimer?
     private var sid: Int = Int.random(in: 100_000...999_999)
     private var captureSid = 0   // 本机这次「推出去」用的会话号，对端回 leave 时要认它   // 会话号随机起，避免两端都从 1 开始撞号
     private var inSid: Int = 0        // 正在接收的对端会话号
@@ -680,9 +681,10 @@ final class KVMService: ObservableObject {
                     // 事件会原样放行、硬件照样推着本机光标跑 —— 用户看到的就是「两边一起动」。
                     // 解耦是全局纯 C 调用，在 tap 里只要微秒级，光标当场停住。
                     preFreezeFromTap()
-                    // 接管动作回主线程（内部有 NSEvent / CGAssociate / 定时器装配），
-                    // tap 线程只负责判边，绝不让采集被接管流程拖住
-                    DispatchQueue.main.async { self.beginCapture(host) }
+                    // 接管直接进 KVM 串行队列，不再绕主线程：
+                    // SwiftUI / 3D 渲染一占住主线程，这一步就要等几十毫秒，
+                    // 那段时间事件没人收、enter 也没发出去 —— 就是「进到另一台会卡一下」。
+                    self.queue.async { self.beginCapture(host) }
                     // 吞掉这一条：光标不会被推到屏幕外再拽回来（边缘闪一下的来源）
                     return nil
                 }
@@ -707,9 +709,13 @@ final class KVMService: ObservableObject {
     private func flushMoves() {
         accLock.lock()
         let dx = accDX, dy = accDY
-        accDX = 0; accDY = 0
+        // 关键：不足阈值时**不能清零**，要留着下一拍继续累。
+        // 旧写法每 4ms 无条件清零再判 0.3px，慢速移动时每拍的 0.05px 全被丢掉，
+        // 指针就一段一段地跳（用户说的「不够流畅」就是这个）。
+        let hit = abs(dx) >= 0.02 || abs(dy) >= 0.02
+        if hit { accDX = 0; accDY = 0 }
         accLock.unlock()
-        guard abs(dx) >= 0.3 || abs(dy) >= 0.3 else { return }
+        guard hit else { return }
         forwardMove(dx: dx, dy: dy)
     }
 
@@ -729,7 +735,7 @@ final class KVMService: ObservableObject {
     }
 
     private func forwardMove(dx: Double, dy: Double) {
-        guard abs(dx) >= 0.4 || abs(dy) >= 0.4 else { return }
+        guard abs(dx) >= 0.01 || abs(dy) >= 0.01 else { return }
         accLock.lock(); let hb = heldBtn; accLock.unlock()
         // ts 是发送时刻的墙钟毫秒。绝不能用 CACurrentMediaTime：它是「开机以来」的单调时钟，
         // 两台机器零点不同，相减只会得到负数或天文数字，延迟永远统计不出来（2.30.0 实测踩到）。
@@ -810,11 +816,14 @@ final class KVMService: ObservableObject {
     }
 
     func simulateCapture() {
-        guard enabled, let host = peerHost, !_cap else { return }
-        // 脚本连跑时上一场可能还停在「接收」态，先收尾再开始，否则 capture 被 guard 吃掉
-        if _rcv { finishReceiving() }
-        edgeArmed = true
-        beginCapture(host)
+        guard enabled, !_cap else { return }
+        queue.async {
+            guard let host = self.peerHost else { return }
+            // 脚本连跑时上一场可能还停在「接收」态，先收尾再开始，否则 capture 被 guard 吃掉
+            if self._rcv { self.finishReceiving() }
+            self.edgeArmed = true
+            self.beginCapture(host)
+        }
     }
 
     func armEdge() { edgeArmed = true }
@@ -1068,10 +1077,11 @@ final class KVMService: ObservableObject {
     private func beginCapture(_ host: String) {
         guard !_cap else { return }                    // tap 线程可能连续触发，主线程只接管一次
         guard edgeArmed else { dbg("begin denied: not armed"); return }
-        dbg("begin capture host=\(host) side=\(side.rawValue)")
+        lastHopMs = preFreezeAt > 0 ? Int((Date().timeIntervalSince1970 - preFreezeAt) * 1000) : 0
+        dbg("begin capture host=\(host) side=\(side.rawValue) hop=\(lastHopMs)ms")
         setCap(true)
         setRcv(false)
-        status = "正在连接对端…"
+        pub { self.status = "正在连接对端…" }
         captureHost = host
         captureRetry = 0
         sid += 1
@@ -1117,20 +1127,24 @@ final class KVMService: ObservableObject {
     }
 
     // 对端在 1.2 秒内没有回 ack，说明这条边其实没接通：立刻退回本机，不留一个假抓取状态
+    // 看门狗改用 GCD 定时源：接管整段现在跑在 KVM 串行队列上，
+    // Timer 得挂 RunLoop，主线程一忙就不响（表现为「正在连接对端…」卡住）。
     private func startEnterWatchdog() {
         stopEnterWatchdog()
-        let t = Timer.scheduledTimer(withTimeInterval: 1.2, repeats: false) { [weak self] _ in
+        let t = DispatchSource.makeTimerSource(queue: queue)
+        t.schedule(deadline: .now() + 1.2)
+        t.setEventHandler { [weak self] in
             guard let self, self._cap, self.awaitingAck else { return }
             self.dbg("enter watchdog fired")
             self.abortCapture("对端未响应，已退回本机")
         }
-        enterWatchdog = t
-        RunLoop.main.add(t, forMode: .common)
+        t.resume()
+        enterWatchdogSrc = t
     }
 
     private func stopEnterWatchdog() {
-        enterWatchdog?.invalidate()
-        enterWatchdog = nil
+        enterWatchdogSrc?.cancel()
+        enterWatchdogSrc = nil
         awaitingAck = false
     }
 
@@ -1222,13 +1236,15 @@ final class KVMService: ObservableObject {
 
     // 抓取期间盯住「对端还在不在」：对端掉线就立刻交还控制权并把指针收回屏幕内，
     // 否则指针会被一直钉在边缘动不了（用户说的「冻住」）
-    private var captureWatchdog: Timer?
+    private var captureWatchdogSrc: DispatchSourceTimer?
     private var captureLostCount = 0
 
     private func startCaptureWatchdog() {
         stopCaptureWatchdog()
         captureLostCount = 0
-        let t = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
+        let t = DispatchSource.makeTimerSource(queue: queue)
+        t.schedule(deadline: .now() + 1.5, repeating: 1.5, leeway: .milliseconds(100))
+        t.setEventHandler { [weak self] in
             PerfProbe.shared.hit("kvm.1.5s")
             guard let self else { return }
             guard self._cap else { self.stopCaptureWatchdog(); return }
@@ -1247,13 +1263,13 @@ final class KVMService: ObservableObject {
                 self.captureLostCount = 0
             }
         }
-        captureWatchdog = t
-        RunLoop.main.add(t, forMode: .common)
+        t.resume()
+        captureWatchdogSrc = t
     }
 
     private func stopCaptureWatchdog() {
-        captureWatchdog?.invalidate()
-        captureWatchdog = nil
+        captureWatchdogSrc?.cancel()
+        captureWatchdogSrc = nil
     }
 
     // MARK: 接收对端事件

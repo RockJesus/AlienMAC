@@ -459,6 +459,7 @@ final class WebBridge: ObservableObject {
                 "curVis": KVMService.shared.cursorVisibleNow,
                 "curLeak": KVMService.shared.cursorLeakFixes,
                 "leaks": KVMService.shared.driftLeaks,
+                "hop": KVMService.shared.lastHopMs,
                 "hard": KVMService.shared.hardPin,
                 "mlat": (KVMService.shared.moveLatencyEma * 10).rounded() / 10,
                 "mlatMax": (KVMService.shared.moveLatencyMax * 10).rounded() / 10,
