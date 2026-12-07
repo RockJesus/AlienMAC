@@ -24,7 +24,7 @@ struct FXLightState: Equatable {
 
 /// Mock 只覆盖已经能组包的两代协议，不引用 App 的机型枚举，便于单测独立编译
 enum FXMockFamily: String {
-    case v4, v8
+    case v3, v4, v8
 
     var title: String { rawValue }
 }
@@ -39,6 +39,10 @@ final class FXMockDevice {
     private(set) var violations: [String] = []
     private(set) var acceptedFrames: Int = 0
     private(set) var lastSequence: UInt8 = 0
+    /// v3 写会话是否打开（`08 01` 开 / 同一帧关）
+    private(set) var inSession = false
+    /// v3 已下发但还没锁存的颜色帧数
+    private(set) var unlatched = 0
 
     init(family: FXMockFamily) {
         self.family = family
@@ -46,8 +50,24 @@ final class FXMockDevice {
 
     var hasViolation: Bool { !violations.isEmpty }
 
+    /// 原始载荷入口：USBPcap 抓回来的回读帧、或手写的边界帧可以直接喂，
+    /// 不足一包时补 0 到该族载荷长度，超过则截断到一包。
+    func consume(raw bytes: [UInt8]) {
+        let size: Int
+        switch family {
+        case .v3: size = FXv3Codec.payloadLength
+        case .v4: size = FXv4Codec.payloadLength
+        case .v8: size = FXv8Codec.payloadLength
+        default: size = bytes.count
+        }
+        var payload = Array(bytes.prefix(size))
+        if payload.count < size { payload += Array(repeating: UInt8(0), count: size - payload.count) }
+        consume(FXPacket(transport: .setReport, payload: payload, note: "raw"))
+    }
+
     func consume(_ packet: FXPacket) {
         switch family {
+        case .v3: decodeV3(packet.payload)
         case .v4: decodeV4(packet.payload)
         case .v8: decodeV8(packet.payload)
         default: violations.append("\(family.title) 没有接入 mock 解码")
@@ -56,6 +76,87 @@ final class FXMockDevice {
 
     private func fail(_ reason: String, packet: [UInt8]) {
         violations.append(reason + "｜" + packet.map { String(format: "%02X", $0) }.joined(separator: " "))
+    }
+
+    // MARK: v3
+
+    /// v3 用「组号 + 24 位掩码」寻址，一帧只点亮一个组里的若干位。
+    /// 17 R4 的 11 个灯区各占一个组（02…0C），所以 Mock 把**组号**当回读标识，
+    /// 这样「回读灯数 = 灯区数」「逐盏颜色一致」两条比对都能落到具体灯区上。
+    private func decodeV3(_ bytes: [UInt8]) {
+        guard bytes.count == FXv3Codec.payloadLength else {
+            return fail("v3 包长应为 \(FXv3Codec.payloadLength)（报告总长 12 含 Report ID 02），实际 \(bytes.count)", packet: bytes)
+        }
+        let op = bytes[0]
+
+        switch op {
+        case 0x01, 0x02, 0x03:
+            guard inSession else {
+                return fail("v3 颜色帧不在写会话里（缺 08 01）", packet: bytes)
+            }
+            let group = bytes[1]
+            guard FXv3Codec.groupRange.contains(group) else {
+                return fail("v3 组号 \(group) 超出 \(FXv3Codec.groupRange.lowerBound)…\(FXv3Codec.groupRange.upperBound)", packet: bytes)
+            }
+            let mask = UInt32(bytes[2]) << 16 | UInt32(bytes[3]) << 8 | UInt32(bytes[4])
+            guard mask != 0 else {
+                return fail("v3 组 \(group) 掩码为 0，点不亮任何灯", packet: bytes)
+            }
+            guard mask & ~FXv3Codec.maskLimit == 0 else {
+                return fail(String(format: "v3 组 %02X 掩码 %06X 超出 17 R4 的灯位范围", group, mask), packet: bytes)
+            }
+            let color = FXRGBA(r: bytes[5], g: bytes[6], b: bytes[7])
+            let color2 = FXRGBA(r: bytes[8], g: bytes[9], b: bytes[10])
+            // 操作码：1 渐变/呼吸（看副色）、2 脉冲、3 常亮
+            let effect: FXEffectKind = op == 0x02 ? .pulse
+                : (op == 0x01 ? (color2 == .off ? .breathing : .morph) : .steady)
+            lights[group] = FXLightState(id: group, effect: effect, color: color,
+                                         color2: color2, dimming: lights[group]?.dimming ?? 0)
+            if !selectedLights.contains(group) { selectedLights.append(group) }
+            unlatched += 1
+            acceptedFrames += 1
+
+        case 0x04:      // 锁存：每帧颜色后跟一条；收尾关会话后还会补一条空锁存（AWCC 原样）
+            unlatched = 0
+            acceptedFrames += 1
+
+        case 0x05, 0x06, 0x09, 0x1D:
+            acceptedFrames += 1
+
+        case 0x07:      // 复位
+            guard bytes[1] == 0x04 else {
+                return fail("v3 复位第三字节应为 04，实际 \(String(format: "%02X", bytes[1]))", packet: bytes)
+            }
+            inSession = false
+            unlatched = 0
+            lights.removeAll()
+            selectedLights.removeAll()
+            acceptedFrames += 1
+
+        case 0x08:      // 写会话开关：开与关是同一帧 08 01
+            guard bytes[1] == 0x00 || bytes[1] == 0x01 else {
+                return fail("v3 写会话 DataID 应为 00/01，实际 \(String(format: "%02X", bytes[1]))", packet: bytes)
+            }
+            inSession.toggle()
+            acceptedFrames += 1
+
+        case 0x0E:      // 亮度/速度前置帧
+            guard bytes[2] == 0x64 else {
+                return fail("v3 亮度前置帧的亮度应为 64（100%），实际 \(String(format: "%02X", bytes[2]))", packet: bytes)
+            }
+            brightness = 100
+            acceptedFrames += 1
+
+        case 0x1C:      // 亮度
+            guard bytes[1] <= 100 else {
+                return fail("v3 亮度 \(bytes[1]) 超出 0…100", packet: bytes)
+            }
+            brightness = Int(bytes[1])
+            acceptedFrames += 1
+
+        default:
+            fail("v3 未知命令 \(String(format: "%02X", op))", packet: bytes)
+        }
     }
 
     // MARK: v4
@@ -215,6 +316,23 @@ extension FXMockRunResult: Identifiable {
 }
 
 enum FXMockScenario {
+    /// v3：按真机灯表（17 R4 的 11 个组）逐组上色，组号/掩码必须是抓包真值
+    static func runV3(zones: [(group: UInt8, mask: UInt32, color: FXRGBA)]) -> FXMockRunResult {
+        let device = FXMockDevice(family: .v3)
+        let packets = FXSceneBuilder.v3(zones: zones)
+        packets.forEach { device.consume($0) }
+
+        let notes = ["12 字节含 Report ID 02，载荷 11 字节",
+                     "一帧一个组：<op> <组> <掩码 3 字节> <R G B> <R2 G2 B2>",
+                     "颜色帧必须在 08 01 写会话内，且每帧后跟 04 00 锁存",
+                     "首字节 03 常亮 / 02 脉冲 / 01 渐变呼吸"]
+
+        return FXMockRunResult(family: .v3, packets: packets,
+                               lights: device.lights.values.sorted { $0.id < $1.id },
+                               brightness: device.brightness,
+                               violations: device.violations, notes: notes)
+    }
+
     /// v4：四段灯区各上一色，组包完全走 FXSceneBuilder（与真机下发同一份逻辑）
     static func runV4() -> FXMockRunResult {
         let device = FXMockDevice(family: .v4)
@@ -262,8 +380,9 @@ enum FXMockScenario {
                                violations: device.violations, notes: notes)
     }
 
-    static func run(family: FXMockFamily) -> FXMockRunResult? {
+    static func run(family: FXMockFamily, v3Zones: [(group: UInt8, mask: UInt32, color: FXRGBA)] = []) -> FXMockRunResult? {
         switch family {
+        case .v3: return v3Zones.isEmpty ? nil : runV3(zones: v3Zones)
         case .v4: return runV4()
         case .v8: return runV8()
         default: return nil

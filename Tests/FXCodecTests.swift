@@ -323,4 +323,63 @@ final class FXCodecTests: XCTestCase {
         XCTAssertEqual(FXProtocol.v6.alienFXProtocol, .unknown, "v6/v7 还没有下发通道")
         XCTAssertEqual(FXProtocol.acpi.alienFXProtocol, .unknown)
     }
+
+    // MARK: - v3（12 字节，17 R4 形状）
+
+    func testV3PayloadIs11BytesWithReportID02() {
+        XCTAssertEqual(FXv3Codec.reportID, 0x02)
+        XCTAssertEqual(FXv3Codec.payloadLength, 11, "总长 12 = 1 字节 Report ID + 11 字节载荷")
+        let color = FXv3Codec.color(op: 0x03, group: 0x09, mask: 0x000400, color: .white)
+        XCTAssertNotNil(color)
+        XCTAssertEqual(color?.count, FXv3Codec.payloadLength)
+        XCTAssertEqual(color?[0], 0x03)
+        XCTAssertEqual(color?[1], 0x09)
+        XCTAssertEqual(FXv3Codec.reset, [0x07, 0x04])
+        XCTAssertEqual(FXv3Codec.writeSession(), [0x08, 0x01])
+        XCTAssertEqual(FXv3Codec.commit, [0x05, 0x00])
+    }
+
+    func testV3MaskOverflowAndGroupOutOfRangeRejected() {
+        XCTAssertNil(FXv3Codec.color(op: 0x03, group: 0x09, mask: 0x004000, color: .white),
+                     "超过 0x3FFF 的掩码必须报错")
+        XCTAssertNil(FXv3Codec.color(op: 0x03, group: 0x0E, mask: 0x000001, color: .white),
+                     "组号必须在 01…0D")
+        XCTAssertEqual(FXv3Codec.brightness(120), [0x1C, 100, 0x01], "超 100% 按 100 下发")
+    }
+
+    func testV3ScenarioRoundTripByGroup() {
+        // 17 R4 的 11 盏：组号 02…0C，掩码各自独立
+        let zones: [(group: UInt8, mask: UInt32, color: FXRGBA)] = [
+            (0x02, 0x000008, FXRGBA(r: 255, g: 0, b: 0)),
+            (0x03, 0x000004, FXRGBA(r: 0, g: 255, b: 0)),
+            (0x04, 0x000002, FXRGBA(r: 0, g: 0, b: 255)),
+            (0x06, 0x000020, FXRGBA(r: 255, g: 255, b: 0)),
+            (0x0C, 0x002000, FXRGBA(r: 0, g: 255, b: 255)),
+        ]
+        let packets = FXSceneBuilder.v3(zones: zones)
+        XCTAssertFalse(packets.isEmpty)
+        let device = FXMockDevice(family: .v3)
+        packets.forEach { device.consume($0) }
+        XCTAssertTrue(device.violations.isEmpty, "v3 场景不应有违规：\(device.violations)")
+        XCTAssertEqual(device.lights.count, zones.count, "一盏一组，回读组数应等于下发组数")
+        for zone in zones {
+            let got = device.lights[zone.group]?.color
+            XCTAssertEqual(got?.r, zone.color.r)
+            XCTAssertEqual(got?.g, zone.color.g)
+            XCTAssertEqual(got?.b, zone.color.b)
+        }
+    }
+
+    func testV3ColorOutsideSessionIsViolation() {
+        let device = FXMockDevice(family: .v3)
+        let color = FXv3Codec.color(op: 0x03, group: 0x09, mask: 0x000400, color: .white)!
+        device.consume(raw: color)                  // 没开写会话
+        XCTAssertFalse(device.violations.isEmpty, "颜色帧必须在 08 01 会话内")
+    }
+
+    func testV3UnknownCommandIsViolation() {
+        let device = FXMockDevice(family: .v3)
+        device.consume(raw: [0x33, 0x00])
+        XCTAssertTrue(device.violations.contains { $0.contains("未知命令") })
+    }
 }

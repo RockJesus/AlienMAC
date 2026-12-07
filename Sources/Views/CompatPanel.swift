@@ -154,18 +154,18 @@ struct CompatPanel: View {
             // 定宽列 + 说明吃剩余宽度。协议族并进「结果」列，省下来的宽度全给说明，
             // 否则「187C:0550 · 0D62:0A1C」和说明都会截断。
             // 嵌在调试页里可用宽度只有一半，列宽要跟着收，不然名称会被切掉。
-            let nameW: CGFloat = compact ? 110 : 132
-            let idW: CGFloat = compact ? 104 : 146
+            let nameW: CGFloat = compact ? 148 : 140
+            let idW: CGFloat = compact ? 92 : 146
             let numW: CGFloat = compact ? 46 : 56
-            let stW: CGFloat = compact ? 56 : 74
-            let reasonW = max(compact ? 84 : 120,
+            let stW: CGFloat = compact ? 48 : 74
+            let reasonW = max(compact ? 56 : 120,
                               geo.size.width - 24 - (nameW + idW + numW + stW))
 
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
                     Text("名称").frame(width: nameW, alignment: .leading)
                     Text("标识").frame(width: idW, alignment: .leading)
-                    Text("灯/帧").frame(width: numW, alignment: .leading)
+                    Text(compact ? "灯" : "灯/帧").frame(width: numW, alignment: .leading)
                     Text(compact ? "结果" : "协议 / 结果").frame(width: stW, alignment: .leading)
                     Text("说明").frame(width: reasonW, alignment: .leading)
                 }
@@ -179,7 +179,8 @@ struct CompatPanel: View {
                         ForEach(shownRows) { row in
                             HStack(spacing: 0) {
                                 text(row.name, nameW)
-                                text(row.detail, idW, mono: true)
+                                text(compact ? (row.detail.components(separatedBy: " · ").first ?? row.detail) : row.detail,
+                                     idW, mono: true)
                                 text("\(row.lights)/\(row.frames)", numW, mono: true)
                                 HStack(spacing: compact ? 3 : 5) {
                                     if !compact {

@@ -171,6 +171,66 @@ enum FXv4Codec {
     }
 }
 
+// MARK: - v3（12 字节，17 R4 实抓）
+
+/// v3 的报文形状全部来自本机 17 R4（`187C:0530` / AW1517）实抓：
+///
+///     02 07 04                                    复位
+///     02 06 00                                    查状态
+///     02 08 01                                    写会话开始（DataID 01 = 实时颜色）
+///     02 0E 00 64 0B B8                           亮度 100 · 速度 2000
+///     02 03 <组> <掩码 3 字节> <R G B> <R2 G2 B2>    颜色帧（组号 02…0C，掩码 24 位）
+///     02 04 00                                    每帧颜色后立刻锁存
+///     02 08 01 → 02 04 00 → 02 09 00 → 02 05 00    关会话 → 锁存 → 存档 → 提交
+///
+/// 与 v4 的差别：v3 用「组号 + 24 位掩码」寻址，不是逐颗 LightID；颜色帧自带副色，
+/// 效果看首字节操作码（1 渐变/呼吸、2 脉冲、3 常亮）。
+enum FXv3Codec {
+    /// 载荷长度：SET_REPORT 报告总长 12 字节，首字节是 Report ID 0x02
+    static let payloadLength = 11
+    static let reportID: UInt8 = 0x02
+    /// 颜色帧组号范围（17 R4 是 02…0C；13 灯区机型留到 0D）
+    static let groupRange: ClosedRange<UInt8> = 0x01...0x0D
+    /// 组内掩码 24 位，17 R4 实际用到 bit0…bit13
+    static let maskLimit: UInt32 = 0x003FFF
+
+    static let reset: [UInt8] = [0x07, 0x04]
+    static let statusQuery: [UInt8] = [0x06, 0x00]
+    static let latch: [UInt8] = [0x04, 0x00]
+    static let saveSlot: [UInt8] = [0x09, 0x00]
+    static let commit: [UInt8] = [0x05, 0x00]
+    static let transition: [UInt8] = [0x1D, 0x03]
+
+    /// 写会话开关，开与关发的是同一帧 `08 01`
+    static func writeSession(_ dataID: UInt8 = 0x01) -> [UInt8] { [0x08, dataID] }
+
+    /// `0E 00 64 <tempo lo> <tempo hi>`：亮度 100 + 动画速度
+    static func tempo(_ value: UInt16) -> [UInt8] {
+        [0x0E, 0x00, 0x64, UInt8(value & 0xFF), UInt8((value >> 8) & 0xFF)]
+    }
+
+    /// `1C <0–100> <mode>`：mode 01 = 全局亮度
+    static func brightness(_ percent: UInt8, mode: UInt8 = 0x01) -> [UInt8] {
+        [0x1C, min(percent, 100), mode]
+    }
+
+    /// 颜色帧：`<op> <组> <掩码高> <掩码中> <掩码低> <R G B> <R2 G2 B2>`
+    /// 组号必须落在 `groupRange`、掩码必须是 1…0x3FFF 的真值，越界直接返回 nil（不静默截断）。
+    static func color(op: UInt8, group: UInt8, mask: UInt32,
+                      color: FXRGBA, color2: FXRGBA = .off) -> [UInt8]? {
+        guard groupRange.contains(group) else { return nil }
+        guard mask != 0, mask & ~maskLimit == 0 else { return nil }
+        return [op, group,
+                UInt8((mask >> 16) & 0xFF), UInt8((mask >> 8) & 0xFF), UInt8(mask & 0xFF),
+                color.r, color.g, color.b, color2.r, color2.g, color2.b]
+    }
+
+    static func pad(_ bytes: [UInt8]) -> [UInt8]? {
+        guard bytes.count <= payloadLength else { return nil }
+        return bytes + Array(repeating: UInt8(0), count: payloadLength - bytes.count)
+    }
+}
+
 // MARK: - v8
 
 enum FXv8Codec {
@@ -311,6 +371,37 @@ enum FXSceneBuilder {
             }
         }
         emit(FXv8Codec.brightness(brightness), .setFeature, "亮度 \(String(format: "%02X", min(brightness, 0x0A)))")
+        return packets
+    }
+
+    /// v3：复位 → 查状态 → 开写会话 → 亮度/速度 → 逐组（颜色 + 锁存）→ 关会话 → 锁存 → 存档 → 提交
+    ///
+    /// 组号与掩码必须由调用方给真值（17 R4 走 `LightZone.orderedHardware.hardwareAddress`）：
+    /// v3 的掩码在组间会重复，不能按「灯序号 → 位」硬算。
+    static func v3(zones: [(group: UInt8, mask: UInt32, color: FXRGBA)],
+                   tempo: UInt16 = 2000) -> [FXPacket] {
+        guard !zones.isEmpty else { return [] }
+        var packets: [FXPacket] = []
+
+        func emit(_ bytes: [UInt8], _ note: String) {
+            guard let padded = FXv3Codec.pad(bytes) else { return }
+            packets.append(FXPacket(transport: .setReport, payload: padded, note: note))
+        }
+
+        emit(FXv3Codec.reset, "复位 07 04")
+        emit(FXv3Codec.statusQuery, "查状态 06 00")
+        emit(FXv3Codec.writeSession(), "开写会话 08 01")
+        emit(FXv3Codec.tempo(tempo), "亮度 100 · 速度 \(tempo)")
+        for zone in zones {
+            if let frame = FXv3Codec.color(op: 0x03, group: zone.group, mask: zone.mask, color: zone.color) {
+                emit(frame, String(format: "组 %02X 掩码 %06X → %@", zone.group, zone.mask, zone.color.hex))
+            }
+            emit(FXv3Codec.latch, "锁存")
+        }
+        emit(FXv3Codec.writeSession(), "关写会话 08 01")
+        emit(FXv3Codec.latch, "锁存")
+        emit(FXv3Codec.saveSlot, "存档 09 00")
+        emit(FXv3Codec.commit, "提交 05 00")
         return packets
     }
 }

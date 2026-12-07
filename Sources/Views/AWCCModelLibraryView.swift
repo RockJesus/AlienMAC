@@ -779,9 +779,19 @@ struct FXProtocolReferenceView: View {
     /// 只有已经能组包的协议才给试跑入口
     private func mockFamily(_ proto: FXProtocol) -> FXMockFamily? {
         switch proto {
+        case .v3: return .v3
         case .v4: return .v4
         case .v8: return .v8
         default:  return nil
+        }
+    }
+
+    /// v3 试跑用 17 R4 的组号/掩码真值（与真机下发同一份表）
+    private var v3Zones: [(group: UInt8, mask: UInt32, color: FXRGBA)] {
+        let palette = [FXRGBA(r: 0x00, g: 0xC8, b: 0x50), FXRGBA(r: 0x00, g: 0x82, b: 0xFF),
+                       FXRGBA(r: 0xC8, g: 0x32, b: 0xFF), FXRGBA(r: 0xFF, g: 0x64, b: 0x00)]
+        return CompatMatrix.v3ReferenceZones.enumerated().map { offset, zone in
+            (zone.group, zone.mask, palette[offset % palette.count])
         }
     }
 
@@ -806,7 +816,7 @@ struct FXProtocolReferenceView: View {
                 }
                 if let family = mockFamily(proto) {
                     Button {
-                        mockRun = FXMockScenario.run(family: family)
+                        mockRun = FXMockScenario.run(family: family, v3Zones: v3Zones)
                     } label: {
                         Label("Mock 试跑", systemImage: "play.circle")
                             .font(.system(size: 11 * AppTheme.fontScale, weight: .medium))

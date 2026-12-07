@@ -88,8 +88,9 @@ enum CompatMatrix {
             "机型 \(ModelCatalog.shared.modelCount) 款 / 外设 \(PeripheralCatalog.shared.devices.count) 条 / 整机与内置键盘 \(PeripheralCatalog.shared.chassisCount) 条",
             "「待验证」= 库里有灯区但没有协议行，协议族按机型类别推断；帧结构与回读都对得上，但没在真机上确认过",
             "「未覆盖」= 库里没有灯区数据，或该外设族还没有内置编码器（不猜帧）",
-            "「App 内置」= AlienwareCatalog 自带机型表（老 v1–v3 机器，AWCC 6.x 库里没有）；v3 只有 12 字节下发实现，Mock 不解码，所以只能标待验证",
+            "「App 内置」= AlienwareCatalog 自带机型表（老 v1–v3 机器，AWCC 6.x 库里没有）；v3 的 12 字节通路按 17 R4 实抓帧建了 Mock 解码，灯区表实机核对过的机型才算通过",
             "本测试只验证组包与解码的一致性，不验证 USB 通道、固件差异与逐 LED 寻址",
+            priorityNote(),
         ]
 
         return CompatReport(generatedAt: ISO8601DateFormatter().string(from: Date()),
@@ -111,15 +112,22 @@ enum CompatMatrix {
                 return r
             }
 
-            // 协议族：有协议行就照抄；没有就按机型类别推断（并标成待验证）
+            // 协议族：AWCC 机型行 → VID:PID 协议行 → 按机型类别推断（最后这条标待验证）
             let tron = m.protocolRule?.tron ?? ""
+            let rowKey = protocolRowKey(for: m)
+            let protocolRow = rowKey.flatMap { FXProtocolRows.row(key: $0) }
             let isV4: Bool
             switch tron {
             case "APIv4": isV4 = true
             case "APIv8": isV4 = false
-            default:      isV4 = m.typeCode != 1 && m.typeCode != 8   // 台式机/组件多见于 v4 家族，笔记本走 v8
+            default:
+                if let row = protocolRow {
+                    isV4 = row.family == .v4
+                } else {
+                    isV4 = m.typeCode != 1 && m.typeCode != 8   // 台式机/组件多见于 v4 家族，笔记本走 v8
+                }
             }
-            let inferred = m.protocolRule == nil || tron == "Unknown"
+            let inferred = (m.protocolRule == nil || tron == "Unknown") && protocolRow == nil
 
             var r = base
             r.family = isV4 ? "v4" : "v8"
@@ -190,9 +198,13 @@ enum CompatMatrix {
                 return r
             }
             r.status = inferred ? .infer : .pass
-            r.reason = inferred
-                ? "协议族按 \(m.kind ?? "机型类别") 推断为 \(r.family)，未在真机确认"
-                : (multiLed > 0 ? "含 \(multiLed) 个多灯灯区，按灯区整组下发" : "协议行 \(tron)，帧结构与回读一致")
+            if !inferred, tron.isEmpty, let row = protocolRow, let key = rowKey {
+                r.reason = "协议行 \(key) · \(row.family.title)（\(row.evidence)）；Mock 回读一致"
+            } else {
+                r.reason = inferred
+                    ? "协议族按 \(m.kind ?? "机型类别") 推断为 \(r.family)，未在真机确认"
+                    : (multiLed > 0 ? "含 \(multiLed) 个多灯灯区，按灯区整组下发" : "协议行 \(tron)，帧结构与回读一致")
+            }
             return r
         }
     }
@@ -224,17 +236,125 @@ enum CompatMatrix {
                 return r
 
             case .apiV3:
-                r.status = .infer
-                r.reason = m.zonesVerified
-                    ? "v3 12 字节族（\(m.zones ?? 0) 灯区已实测）；Mock 不解码 v3，回读未验证"
-                    : "v3 12 字节族；灯区数未知，Mock 不解码 v3"
-                return r
+                return v3Row(m, base: r)
 
             default:
                 r.reason = "\(m.protocol.rawValue) 老协议族，App 未接下发通道"
                 return r
             }
         }
+    }
+
+
+    // MARK: - v3（12 字节）逐灯核对
+
+    /// 17 R4 的 11 盏可下色灯区：v3 组号 + 组内 24 位掩码真值
+    /// （AWCC 官方 SystemLedsZones.xml，并在真机上逐盏点亮复核过）
+    static var v3ReferenceZones: [(group: UInt8, mask: UInt32)] {
+        LightZone.orderedHardware.compactMap { zone in
+            zone.hardwareAddress.map { ($0.group, $0.mask) }
+        }
+    }
+
+    /// v3 走「组号 + 24 位掩码」寻址，组号/掩码没法从灯区数推出来，
+    /// 所以只对灯区表在真机逐盏核对过的机型做逐灯比对（目前是 17 R4）。
+    private static func v3Row(_ m: AlienwareModel, base: CompatRow) -> CompatRow {
+        var r = base
+        guard m.zonesVerified, let zoneCount = m.zones, zoneCount > 0 else {
+            r.status = .infer
+            r.reason = m.zones.map { "\($0) 灯区已登记但未上机核对；v3 解码已就绪，缺组号/掩码真值" }
+                ?? "v3 12 字节族；灯区数未知，组号与掩码无从构造"
+            return r
+        }
+
+        // 17 R4 的 11 个可下色灯区：组号与掩码取自 AWCC 官方 SystemLedsZones.xml，
+        // 并在真机上逐盏点亮复核过（LightZone.hardwareAddress）
+        let zones: [(group: UInt8, mask: UInt32, color: FXRGBA)] =
+            v3ReferenceZones.enumerated().map { offset, zone in
+                (zone.group, zone.mask, palette[offset % palette.count])
+            }
+        guard !zones.isEmpty else {
+            r.status = .fail
+            r.reason = "v3 灯区没有硬件地址，组包为空"
+            return r
+        }
+
+        let packets = FXSceneBuilder.v3(zones: zones)
+        r.frames = packets.count
+        guard !packets.isEmpty else {
+            r.status = .fail
+            r.reason = "v3 场景组包为空"
+            return r
+        }
+
+        let device = FXMockDevice(family: .v3)
+        packets.forEach { device.consume($0) }
+        guard device.violations.isEmpty else {
+            r.status = .fail
+            r.reason = device.violations[0]
+            return r
+        }
+
+        let expected = Dictionary(zones.map { ($0.group, $0.color) }, uniquingKeysWith: { a, _ in a })
+        let decoded = device.lights
+        guard decoded.count == expected.count else {
+            r.status = .fail
+            r.reason = "v3 回读组数 \(decoded.count) ≠ 灯区数 \(expected.count)"
+            return r
+        }
+        for (group, color) in expected {
+            guard let got = decoded[group]?.color else {
+                r.status = .fail
+                r.reason = String(format: "v3 组 %02X 没有被回读出来", group)
+                return r
+            }
+            if abs(Int(got.r) - Int(color.r)) > 2
+                || abs(Int(got.g) - Int(color.g)) > 2
+                || abs(Int(got.b) - Int(color.b)) > 2 {
+                r.status = .fail
+                r.reason = String(format: "v3 组 %02X 回读色 %@ ≠ 下发色 %@", group, got.hex, color.hex)
+                return r
+            }
+        }
+
+        r.status = .pass
+        if let live = liveV3Proof(m) {
+            r.reason = "v3 12 字节：\(zones.count) 盏灯逐帧下发，Mock 逐盏回读一致；\(live)"
+        } else {
+            r.reason = "v3 12 字节：\(zones.count) 盏灯按官方组号/掩码逐帧下发，Mock 逐盏回读一致（灯区表取自 17 R4 实机抓帧，本机未接该机型）"
+        }
+        return r
+    }
+
+    /// 如果当前连着的真机就是这一行，用实机读到的 VID:PID / 协议族 / 输出报长当证据，
+    /// 否则退回「灯区表来自实机抓帧」的说法，避免在别的机器上冒充真机核对过。
+    private static func liveV3Proof(_ m: AlienwareModel) -> String? {
+        guard let info = AlienFXController.shared.deviceInfo else { return nil }
+        let product = info.productName.lowercased()
+        let modelName = info.model.name.lowercased()
+        let hit = m.productTokens.contains { token in
+            !token.isEmpty && (product.contains(token.lowercased()) || modelName.contains(token.lowercased()))
+        } || modelName == m.name.lowercased()
+        guard hit else { return nil }
+        let fw = AlienFXController.shared.firmwareVersion ?? "未读到"
+        return String(format: "本机实机在线核对（%04X:%04X · %@ · %d 字节输出 · 固件 %@）",
+                      info.vendorID, info.productID, info.proto.rawValue, info.outputReportSize, fw)
+    }
+
+    /// 机型对应的 VID:PID 协议行 key（优先取 187C 主灯控制器）
+    private static func protocolRowKey(for m: ModelEntry) -> String? {
+        guard let controller = m.controllers.first(where: { $0.vid.uppercased() == "187C" })
+                ?? m.controllers.first else { return nil }
+        return FXProtocolRows.key(vid: controller.vid, pid: controller.pid)
+    }
+
+    /// 优先补谁的协议行：先看用户提交的机型分布，没有上报就按库内同段机型最多的段
+    private static func priorityNote() -> String {
+        let lead = DeviceReportService.modelLeaderboard()
+        if let top = lead.first {
+            return "设备上报最多：\(top.name) × \(top.count)，优先补它的协议行"
+        }
+        return "还没有设备上报；协议行这轮先补 187C:0550（AWCC 库同段机型最多，共 \(ModelCatalog.shared.models.filter { ($0.controllers.first?.pid.uppercased() ?? "").hasSuffix("550") }.count) 款）"
     }
 
     // MARK: - 外设

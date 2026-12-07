@@ -274,3 +274,37 @@ extension FXProtocol {
         }
     }
 }
+
+// MARK: - 机型 → 协议行（VID:PID 级别，替代「按机型类别猜」）
+
+/// 一行协议行的含义：这个 VID:PID 段走哪一代 AlienFX，凭据是什么。
+///
+/// 只收「有出处」的段：AWCC 6.x 机型库里同段机型已有 tron 标注，或 alienfx-linux
+/// 的探测表能对上（187C + 34 字节 = v4）。没有出处的段继续留在「待验证」，
+/// 等用户提交设备信息后按上报最多的那款补。
+struct FXProtocolRow {
+    let family: FXProtocol
+    let packetLength: Int
+    let evidence: String
+}
+
+enum FXProtocolRows {
+    /// key 统一写成 `VID:PID`（四/五位十六进制原样，如 `187C:0550`）
+    static let rows: [String: FXProtocolRow] = [
+        "187C:0550": FXProtocolRow(
+            family: .v4, packetLength: 34,
+            evidence: "AWCC 6.x 库里 m15R1/R3/R6 等同段机型标 APIv4；alienfx-linux 探测表 187C + 34 字节即 v4"),
+    ]
+
+    static func row(key: String) -> FXProtocolRow? {
+        rows[key.uppercased()]
+    }
+
+    /// 归一化 VID/PID 写法（"0550" / "550" / "0x550" 都能对上）
+    static func key(vid: String, pid: String) -> String {
+        let v = Int(vid.replacingOccurrences(of: "0x", with: ""), radix: 16) ?? -1
+        let p = Int(pid.replacingOccurrences(of: "0x", with: ""), radix: 16) ?? -1
+        guard v >= 0, p >= 0 else { return "\(vid):\(pid)".uppercased() }
+        return String(format: "%04X:%04X", v, p)
+    }
+}

@@ -65,6 +65,12 @@ targets:
       - path: Sources/Services/PeripheralProtocolMap.swift
       - path: Sources/Services/FXMouseCodec.swift
       - path: Sources/Services/PeripheralLightSender.swift
+      - path: Sources/Models/AW558MouseButtons.swift
+      - path: Sources/Models/AlienChassisPIDs.swift
+      - path: Sources/Models/AlienFXTypes.swift
+      - path: Sources/Services/ChannelMemory.swift
+      - path: Sources/Models/PeripheralKnownGood.swift
+      - path: Sources/Models/AWCC6Zones.swift
       - path: Sources/Models/PeripheralOverrideTypes.swift
       - path: Sources/Models/PeripheralFrameExport.swift
       - path: Sources/Models/PeripheralDiagnosticReport.swift

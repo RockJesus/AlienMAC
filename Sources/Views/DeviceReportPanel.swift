@@ -148,27 +148,28 @@ struct DeviceReportPanel: View {
     }
 }
 
-/// 右下角小胶囊按钮：常驻在主界面所有页面之上
+/// 底栏胶囊按钮：GitHub 之后、版本号之前，点开「提交本机设备信息」浮层
 struct DeviceReportBadge: View {
     var action: () -> Void
     @State private var hover = false
 
+    private let tint = Color(red: 0.36, green: 0.95, blue: 0.58)
+
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 5) {
+            HStack(spacing: 4) {
                 Image(systemName: "paperplane")
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.system(size: 11, weight: .semibold))
                 Text("提交设备")
-                    .font(.system(size: 10.5 * AppTheme.fontScale, weight: .medium))
+                    .font(.system(size: 11.5 * AppTheme.fontScale, weight: .medium))
             }
-            .padding(.horizontal, 11)
-            .padding(.vertical, 7)
-            .background(
-                Capsule()
-                    .fill(hover ? Color.white.opacity(0.16) : Color.white.opacity(0.08))
-                    .overlay(Capsule().stroke(Color.white.opacity(0.14)))
-            )
-            .foregroundStyle(Color.primary.opacity(0.85))
+            .foregroundColor(tint.opacity(hover ? 1 : 0.95))
+            .padding(.horizontal, 9)
+            .frame(height: 24)
+            .background(Capsule().fill(tint.opacity(hover ? 0.34 : 0.20)))
+            .overlay(Capsule().strokeBorder(tint.opacity(hover ? 0.85 : 0.55), lineWidth: 1))
+            .shadow(color: tint.opacity(hover ? 0.45 : 0.28), radius: hover ? 8 : 5)
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }

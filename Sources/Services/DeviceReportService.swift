@@ -213,6 +213,16 @@ enum DeviceReportService {
         var summary: String
     }
 
+    /// 上报里出现最多的机型（「优先补谁的协议行」用）；没有上报就返回空
+    static func modelLeaderboard() -> [(name: String, count: Int)] {
+        var counts: [String: Int] = [:]
+        for item in loadSubmissions() {
+            guard let name = item.payload?.modelMatch["name"], !name.isEmpty, name != "未入库" else { continue }
+            counts[name, default: 0] += 1
+        }
+        return counts.sorted { $0.value > $1.value }.map { (name: $0.key, count: $0.value) }
+    }
+
     static func loadSubmissions() -> [Submission] {
         let folder = submissionsFolder
         guard let files = try? FileManager.default.contentsOfDirectory(at: folder,

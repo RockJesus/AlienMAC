@@ -294,17 +294,12 @@ struct ContentView: View {
             power.start()
         }
         .overlay(alignment: .bottomTrailing) {
-            VStack(alignment: .trailing, spacing: 8) {
-                if showDeviceReport {
-                    DeviceReportPanel(isOpen: $showDeviceReport)
-                        .transition(.opacity.combined(with: .move(edge: .bottom)))
-                }
-                DeviceReportBadge {
-                    withAnimation(.easeOut(duration: 0.16)) { showDeviceReport.toggle() }
-                }
+            if showDeviceReport {
+                DeviceReportPanel(isOpen: $showDeviceReport)
+                    .padding(.trailing, 16)
+                    .padding(.bottom, 54)   // 让出底部状态条 + 版本号胶囊
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
-            .padding(.trailing, 16)
-            .padding(.bottom, 54)      // 让出底部状态条 + 版本号胶囊
         }
         .onAppear {
             if ProcessInfo.processInfo.environment["ALIENMAC_COPYFLASH"] == "1" { copyFlash = true }
@@ -773,6 +768,9 @@ struct ContentView: View {
                 Spacer(minLength: 10)
                 statusLink("globe", "博客", "作者博客 · rockjesus.cn", "https://rockjesus.cn", Color(red: 0.30, green: 0.85, blue: 1.0))
                 statusLink("chevron.left.forwardslash.chevron.right", "GitHub", "源码仓库 · github.com/RockJesus", "https://github.com/RockJesus", Color(red: 0.72, green: 0.55, blue: 1.0))
+                DeviceReportBadge {
+                    withAnimation(.easeOut(duration: 0.16)) { showDeviceReport.toggle() }
+                }
                 Rectangle().fill(Color.white.opacity(0.12)).frame(width: 1, height: 12)
                 Button {
                     openUpdateCenter()
