@@ -78,6 +78,19 @@ enum DeviceReportService {
                 match["protocolRow"] = hit.protocolRule?.tron ?? "无"
                 match["chassisCode"] = hit.chassisCode ?? "无"
                 match["kind"] = hit.kind ?? "未分类"
+            } else if let hit = AlienwareCatalog.models.first(where: { model in
+                model.productTokens.contains { token in
+                    info.productName.lowercased().contains(token)
+                        || info.model.name.lowercased().contains(token)
+                }
+            }) {
+                // AWCC 机型库只收 6.x 时代的机器，17 R4 这类老 v3 机在 App 自带机型表里
+                match["name"] = hit.name
+                match["zones"] = hit.zones.map { "\($0)" } ?? "未知"
+                match["protocolRow"] = hit.protocol.rawValue
+                match["chassisCode"] = hit.generation ?? "无"
+                match["kind"] = hit.category
+                match["source"] = "App 自带机型表"
             } else {
                 match["name"] = "未入库"
             }

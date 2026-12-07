@@ -80,6 +80,7 @@ enum CompatMatrix {
     static func run() -> CompatReport {
         var rows: [CompatRow] = []
         rows.append(contentsOf: modelRows())
+        rows.append(contentsOf: builtinRows())
         rows.append(contentsOf: peripheralRows(group: "外设", devices: PeripheralCatalog.shared.devices))
         rows.append(contentsOf: peripheralRows(group: "整机内置", devices: PeripheralCatalog.shared.chassisDevices))
 
@@ -87,6 +88,7 @@ enum CompatMatrix {
             "机型 \(ModelCatalog.shared.modelCount) 款 / 外设 \(PeripheralCatalog.shared.devices.count) 条 / 整机与内置键盘 \(PeripheralCatalog.shared.chassisCount) 条",
             "「待验证」= 库里有灯区但没有协议行，协议族按机型类别推断；帧结构与回读都对得上，但没在真机上确认过",
             "「未覆盖」= 库里没有灯区数据，或该外设族还没有内置编码器（不猜帧）",
+            "「App 内置」= AlienwareCatalog 自带机型表（老 v1–v3 机器，AWCC 6.x 库里没有）；v3 只有 12 字节下发实现，Mock 不解码，所以只能标待验证",
             "本测试只验证组包与解码的一致性，不验证 USB 通道、固件差异与逐 LED 寻址",
         ]
 
@@ -192,6 +194,46 @@ enum CompatMatrix {
                 ? "协议族按 \(m.kind ?? "机型类别") 推断为 \(r.family)，未在真机确认"
                 : (multiLed > 0 ? "含 \(multiLed) 个多灯灯区，按灯区整组下发" : "协议行 \(tron)，帧结构与回读一致")
             return r
+        }
+    }
+
+    // MARK: - App 自带机型表（老协议族）
+
+    /// AWCC 6.x 机型库只收 v4/v8 那一代；17 R4 这类 v1–v3 机器在 AlienwareCatalog 里，
+    /// 既不能漏报成「未覆盖」，也不能假装 Mock 验证过——Mock 只实现 v4/v8 解码。
+    private static func builtinRows() -> [CompatRow] {
+        AlienwareCatalog.models.map { m in
+            var r = CompatRow(id: "builtin:\(m.id)", group: "App 内置", name: m.name,
+                              detail: [m.generation ?? "", m.category].filter { !$0.isEmpty }.joined(separator: " · "),
+                              family: m.protocol.rawValue, lights: m.zones ?? 0, frames: 0,
+                              status: .skip, reason: "")
+
+            switch m.protocol {
+            case .apiV4, .apiV8:
+                guard let count = m.zones, count > 0 else {
+                    r.reason = "只登记了整机，没有灯区表，帧结构无法构造"
+                    return r
+                }
+                let lights = (0..<count).map { FXSceneLight(id: UInt8($0), color: palette[$0 % palette.count]) }
+                let packets = m.protocol == .apiV4
+                    ? FXSceneBuilder.v4(lights: lights)
+                    : FXSceneBuilder.v8(lights: lights)
+                r.frames = packets.count
+                r.status = .infer
+                r.reason = "组包 \(packets.count) 帧；机型表未标实测，等真机确认"
+                return r
+
+            case .apiV3:
+                r.status = .infer
+                r.reason = m.zonesVerified
+                    ? "v3 12 字节族（\(m.zones ?? 0) 灯区已实测）；Mock 不解码 v3，回读未验证"
+                    : "v3 12 字节族；灯区数未知，Mock 不解码 v3"
+                return r
+
+            default:
+                r.reason = "\(m.protocol.rawValue) 老协议族，App 未接下发通道"
+                return r
+            }
         }
     }
 
