@@ -16,7 +16,7 @@ extension Notification.Name {
 
 /// 右侧竖排一级入口（原顶栏那一排按钮）
 enum SidebarPage: String, CaseIterable, Identifiable {
-    case light, touchpad, keys, presets, models, compat, triggers, peripherals, thermal, vision, lan, settings, debug
+    case light, touchpad, keys, presets, models, triggers, peripherals, thermal, vision, lan, settings, debug
 
     var id: String { rawValue }
 
@@ -30,7 +30,6 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .keys: return "按键"
         case .presets: return "预设"
         case .models: return "机型"
-        case .compat: return "兼容"
         case .triggers: return "触发"
         case .peripherals: return "外设"
         case .thermal: return "散热"
@@ -48,7 +47,6 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .keys: return "keyboard"
         case .presets: return "square.grid.2x2"
         case .models: return "laptopcomputer.and.arrow.down"
-        case .compat: return SFSymbolPick.first(["checkmark.shield", "shield"])
         // bolt.badge.clock 在 SwiftUI 里画出来是空白的（SF Symbols 的 badge 变体在此处不渲染），
         // 直接用手绘一致的闪电，稳。
         case .triggers: return "bolt.fill"
@@ -99,14 +97,18 @@ struct ContentView: View {
             if raw == "models" { return .debug }
             // 触摸板 / 按键已并入灯效页，旧入口落到灯效页
             if raw == "touchpad" || raw == "keys" { return .light }
+            if raw == "compat" { return .debug }
             if let p = SidebarPage(rawValue: raw) { return p }
         }
         return .light
     }()
     @State private var debugSection: Int = {
-        if let raw = ProcessInfo.processInfo.environment["ALIENMAC_PAGE"], raw == "models" { return 0 }
+        if let raw = ProcessInfo.processInfo.environment["ALIENMAC_PAGE"] {
+            if raw == "compat" { return 0 }
+            if raw == "models" { return 1 }
+        }
         if let raw = ProcessInfo.processInfo.environment["ALIENMAC_DEBUG_SECTION"],
-           let n = Int(raw), (0...3).contains(n) { return n }
+           let n = Int(raw), (0...4).contains(n) { return n }
         return 1
     }()
     @State private var showPresets = false
@@ -302,7 +304,7 @@ struct ContentView: View {
                 }
             }
             .padding(.trailing, 16)
-            .padding(.bottom, 44)      // 让出底部状态条，避免压住版本号胶囊
+            .padding(.bottom, 54)      // 让出底部状态条 + 版本号胶囊
         }
         .onAppear {
             if ProcessInfo.processInfo.environment["ALIENMAC_COPYFLASH"] == "1" { copyFlash = true }
@@ -1027,8 +1029,6 @@ struct ContentView: View {
                     presetsPane(inline: false)
                 case .models:
                     AWCCModelLibraryView()
-                case .compat:
-                    CompatPanel()
                 case .triggers:
                     TriggerSettingsView().environmentObject(viewModel)
                 case .peripherals:
@@ -1044,9 +1044,9 @@ struct ContentView: View {
                 case .debug:
                     VStack(spacing: 0) {
                         HStack {
-                            PillSegmented(options: [(0, "机型"), (1, "外设库"), (2, "外设调试"), (3, "主机日志")],
+                            PillSegmented(options: [(0, "兼容"), (1, "机型"), (2, "外设库"), (3, "外设调试"), (4, "主机日志")],
                                           selection: $debugSection)
-                            .frame(width: 390)
+                            .frame(width: 470)
                             Spacer()
                         }
                         .padding(.horizontal, 18)
@@ -1055,10 +1055,12 @@ struct ContentView: View {
                         Divider().opacity(0.35)
                         switch debugSection {
                         case 0:
-                            AWCCModelLibraryView(inline: true)
+                            CompatPanel()
                         case 1:
-                            PeripheralCatalogPanel(inline: true)
+                            AWCCModelLibraryView(inline: true)
                         case 2:
+                            PeripheralCatalogPanel(inline: true)
+                        case 3:
                             PeripheralPanel(startPage: .debug)
                         default:
                             debugSheet
