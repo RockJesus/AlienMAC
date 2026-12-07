@@ -319,6 +319,7 @@ final class KVMService: ObservableObject {
         conn.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, done, err in
             guard let self else { return }
             if let data, !data.isEmpty {
+                self.lastDataAt = CACurrentMediaTime()
                 self.dbg("raw \(data.count)b in=\(isInbound)")
                 for line in String(decoding: data, as: UTF8.self).split(separator: "\n") {
                     guard let d = line.data(using: .utf8),
@@ -775,7 +776,12 @@ final class KVMService: ObservableObject {
     private var mailGen = 0
     private var postRunning = false
     private var postGen = 0                 // 每轮接收会话自增：投递专线据此丢弃上一轮残留的位置
+    private var lastDataAt: Double = 0       // 本批数据到达的时刻（CACurrentMediaTime 单调时钟）
     private var recvPostMaxMs = 0.0         // 单次投递最长耗时（ms），用来判断投递是不是瓶颈
+    private var rxEma = 0.0                  // 收包→入邮箱 的耗时（ms）：解析 + 抢锁 + 叫醒专线
+    private var rxMax = 0.0
+    private var latRing = [Double](repeating: -1, count: 256)  // 最近 256 条额外延迟，算 p95
+    private var latRingIdx = 0
 
     private func noteMoveReceived(rawMs: Double?) {
         moveStatLock.lock()
@@ -787,6 +793,8 @@ final class KVMService: ObservableObject {
             let lat = raw - mLatBase
             mLatEma = mLatEma == 0 ? lat : mLatEma * 0.85 + lat * 0.15
             if lat > mLatMax { mLatMax = lat }
+            latRing[latRingIdx % latRing.count] = lat
+            latRingIdx += 1
         }
         let now = CACurrentMediaTime()
         let dt = now - mMoveWindowStart
@@ -796,6 +804,24 @@ final class KVMService: ObservableObject {
             mMoveWindowStart = now
         }
         moveStatLock.unlock()
+    }
+
+    private func noteRxMs(_ ms: Double) {
+        moveStatLock.lock()
+        rxEma = rxEma == 0 ? ms : rxEma * 0.8 + ms * 0.2
+        if ms > rxMax { rxMax = ms }
+        moveStatLock.unlock()
+    }
+
+    /// rxMs/rxMax：数据到达 → 塞进邮箱 的耗时；postMs：邮箱 → CGEvent 落地 的耗时。
+    /// 两段加起来才是接收端处理耗时，跟网络无关，出问题能直接指到是哪一段。
+    var recvRxEma: Double { moveStatLock.lock(); defer { moveStatLock.unlock() }; return rxEma }
+    var recvRxMax: Double { moveStatLock.lock(); defer { moveStatLock.unlock() }; return rxMax }
+    var moveLatencyP95: Double {
+        moveStatLock.lock(); defer { moveStatLock.unlock() }
+        let v = Array(latRing.prefix(min(latRingIdx, latRing.count))).filter { $0 >= 0 }.sorted()
+        guard !v.isEmpty else { return 0 }
+        return v[min(v.count - 1, Int(Double(v.count) * 0.95))]
     }
 
     /// mrate: 对端每秒推来多少条移动；mlat/mlatMax: 相对本轮的额外延迟（ms）
@@ -871,6 +897,7 @@ final class KVMService: ObservableObject {
         mMoveCount = 0; mMoveWindowStart = CACurrentMediaTime()
         mMoveRate = 0; mLatEma = 0; mLatMax = 0; mLatBase = Double.nan
         recvPostMaxMs = 0
+        rxEma = 0; rxMax = 0; latRingIdx = 0; latRing = [Double](repeating: -1, count: 256)
         moveStatLock.unlock()
     }
 
@@ -1284,7 +1311,7 @@ final class KVMService: ObservableObject {
         sendFlagsToPeer()
         recoupleCursor(at: innerPoint(defaultsTo: NSEvent.mouseLocation))
         frozenPoint = .zero
-        suppressUntil = Date().timeIntervalSince1970 + 0.5
+        suppressUntil = Date().timeIntervalSince1970 + 0.12
         // 结束时若还按着键，补一条抬起，避免对端停在拖拽态
         accLock.lock(); let hb = heldBtn; heldBtn = -1; accLock.unlock()
         if hb >= 0 { queueSend(["t": "b", "btn": hb, "down": false]) }
@@ -1328,7 +1355,7 @@ final class KVMService: ObservableObject {
         sendFlagsToPeer()
         recoupleCursor(at: innerPoint(defaultsTo: NSEvent.mouseLocation))
         frozenPoint = .zero
-        suppressUntil = Date().timeIntervalSince1970 + 0.5
+        suppressUntil = Date().timeIntervalSince1970 + 0.12
         status = axTrusted ? "已就绪" : "未授权"
     }
 
@@ -1420,11 +1447,11 @@ final class KVMService: ObservableObject {
             edgeArmed = false
             enteredAt = Date().timeIntervalSince1970
             let screen = cachedScreen
-            let peerW = obj["w"] as? Double ?? Double(screen.width)
-            let peerH = obj["h"] as? Double ?? Double(screen.height)
-            // 纵横用同一个系数：两台机屏幕比例不同时，分开算会让斜向移动被拉歪（手感像漂）
-            let k = screen.width / max(1, peerW)
-            recvScale = CGSize(width: k, height: k)
+            // 增量必须 1:1：真实双屏就是像素对像素。之前按屏幕宽度比缩放
+            // （3440 → 1920 系数 0.56，反过来 1.79），等于对侧指针只走到一半速度、
+            // 回来又冲得飞快 —— 手感上就是「进去以后推不动 / 有点顿」。
+            // 跨屏位置只由入屏那一帧的归一化坐标 nx 决定，之后全是相对位移。
+            recvScale = CGSize(width: 1, height: 1)
             let norm = obj["nx"] as? Double ?? 0.5
             // 入屏位置必须贴着这条边：原来内缩 90px，指针会在越界那一帧凭空往前跳一大格，
             // 手感上就是「先顿一下再出现在里面」，而且用户越界那一下的位移被整段丢掉。
@@ -1479,7 +1506,7 @@ final class KVMService: ObservableObject {
                 edgeArmed = false
                 recoupleCursor(at: innerPoint(defaultsTo: NSEvent.mouseLocation))
                 frozenPoint = .zero
-                suppressUntil = Date().timeIntervalSince1970 + 0.5
+                suppressUntil = Date().timeIntervalSince1970 + 0.12
             }
             flushRecvPost()
             stopRecvPost()
@@ -1505,6 +1532,9 @@ final class KVMService: ObservableObject {
             case 0, 1, 2: dragPosts += 1; drag = obj["bd"] as? Int ?? -1
             default: drag = -1
             }
+            if lastDataAt > 0 {
+                noteRxMs((CACurrentMediaTime() - lastDataAt) * 1000)
+            }
             // 塞进邮箱就叫醒投递专线，不再等下一拍定时器（那半拍就是停顿的来源）
             enqueuePost(remotePos, drag: drag)
             // 交还要「真往外推出去」才算：把越界量累加到 30px 才退出，
@@ -1520,7 +1550,7 @@ final class KVMService: ObservableObject {
             // 双判据：连续 8 个事件都真的越到边外（约 0.1 秒持续外推），或累计越界 >=30px。
             // 单靠像素累计时高 DPI 对端一次只送 1~2px，永远够不到阈值，用户怎么推都回不去
             if over > 6 { overCount += 1 } else { overCount = 0 }
-            if (overCount >= 8 || inOvershoot >= 30), Date().timeIntervalSince1970 > enteredAt + 0.25 {
+            if (overCount >= 8 || inOvershoot >= 30), Date().timeIntervalSince1970 > enteredAt + 0.08 {
                 dbg("handback over=\(Int(over)) cnt=\(overCount) acc=\(Int(inOvershoot))")
                 finishReceiving()
             }
@@ -1605,7 +1635,7 @@ final class KVMService: ObservableObject {
         }
         pub { self.status = self.axTrusted ? "已就绪" : "未授权" }
         sendOnInbound(["t": "leave", "sid": inSid], on: lastReplyConn)
-        suppressUntil = Date().timeIntervalSince1970 + 0.5
+        suppressUntil = Date().timeIntervalSince1970 + 0.12
     }
 
     private func postMouse(_ type: CGEventType, _ p: CGPoint, button: CGMouseButton = .left, click: Int = 0) {
