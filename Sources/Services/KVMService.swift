@@ -100,9 +100,14 @@ final class KVMService: ObservableObject {
     private(set) var tapDisabledCount = 0
     private(set) var dragPosts = 0      // 接收端还原出的 dragged 事件数
     private(set) var dblClicks = 0      // 接收端识别出的连击（>=2）次数
+    private(set) var cursorRehides = 0  // 抓取期间光标被重新显示后又压回去的次数
+    private(set) var tapLayer = "none"  // 事件 tap 实际装在哪一层：hid（能吞）/ session（吞不掉光标）
+    private var pinStreak = 0           // 连续出现漂移的 tick 数，用于升级为硬钉
+    private(set) var hardPin = false    // 解耦没生效时的兜底：每 tick 强制把指针钉回去
     // 拖拽/单击语义（2.29.7）：采集端记按住哪个键，接收端还原 dragged 与连击数
     private var heldBtn = -1            // -1 无，0 左，1 右，2 中（accLock 保护）
     private var remoteHeld = -1
+    private var lastDownBtn = -1   // 上一次按下的是哪个键（判连击必须用它，不能用 remoteHeld——抬起后它已被清零）
     private var lastDownAt: TimeInterval = 0
     private var lastDownPos = CGPoint.zero
     private var clickCount = 1
@@ -484,23 +489,31 @@ final class KVMService: ObservableObject {
         }
         // 必须装在 HID 层（cghidEventTap）：只有这一层吞掉事件，WindowServer 才不会先挪动硬件光标。
         // 之前装在 session 层，光标其实一直在跟着鼠标跑，只能靠 120Hz 把它拽回来 → 肉眼看到抖动/飘移。
-        let t = CGEvent.tapCreate(tap: .cghidEventTap,
+        // 两层行为差别极大，所以把「实际拿到哪一层」记下来暴露给 /api/kvm/status，
+        // 排查「两边指针同时动」时第一眼就能看出是不是退到了 session 层。
+        var layer = "hid"
+        var t = CGEvent.tapCreate(tap: .cghidEventTap,
                                   place: .headInsertEventTap,
                                   options: .defaultTap,
                                   eventsOfInterest: CGEventMask(mask),
                                   callback: tapCallback,
                                   userInfo: Unmanaged.passUnretained(self).toOpaque())
-            ?? CGEvent.tapCreate(tap: .cgSessionEventTap,
-                                 place: .headInsertEventTap,
-                                 options: .defaultTap,
-                                 eventsOfInterest: CGEventMask(mask),
-                                 callback: tapCallback,
-                                 userInfo: Unmanaged.passUnretained(self).toOpaque())
+        if t == nil {
+            layer = "session"
+            t = CGEvent.tapCreate(tap: .cgSessionEventTap,
+                                  place: .headInsertEventTap,
+                                  options: .defaultTap,
+                                  eventsOfInterest: CGEventMask(mask),
+                                  callback: tapCallback,
+                                  userInfo: Unmanaged.passUnretained(self).toOpaque())
+        }
         guard let t else {
             axTrusted = false
             status = "未获辅助功能权限，键鼠共享暂不可用"
             return
         }
+        tapLayer = layer
+        dbg("tap layer=\(layer)")
         tap = t
         runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, t, 0)
         // tap 放独立高优先级线程的 RunLoop，不再挂在主线程：
@@ -780,16 +793,18 @@ final class KVMService: ObservableObject {
         return CGPoint(x: p.x, y: h - p.y)
     }
 
-    /// 用带 magic 标记的合成移动事件把指针「按」回冻结点。
-    /// 关键在于打标记：这条事件回到 tap 时会被识别成自己人直接放行，不会再被当成用户移动转发出去，
-    /// 所以既能把光标钉住，又不会像旧版那样一推一回闪成鬼影。
+    /// 把指针「按」回冻结点。
+    /// 绝不能在这里投合成 mouseMoved：任何带坐标的鼠标事件都会把
+    /// CGAssociateMouseAndMouseCursorPosition 重置回 1，硬件立刻重新接管光标；
+    /// 于是每钉一针就把解耦打掉一次，物理鼠标一动本机指针就跟着动，
+    /// 用户看到的就是「B 的鼠标到 A 后，A 和 B 的指针同时动」。
+    /// 改用 CGWarpMouseCursorPosition：只改位置、不进事件流；warp 自身也会短暂恢复关联，
+    /// 所以紧接着必须再解耦一次。
     private func pinToFrozen() {
         guard _cap, frozenPoint != .zero else { return }
         let cg = cgPoint(fromNS: frozenPoint)
-        guard let e = CGEvent(mouseEventSource: nil, mouseType: .mouseMoved,
-                              mouseCursorPosition: cg, mouseButton: .left) else { return }
-        e.setIntegerValueField(.eventSourceUserData, value: magic)
-        e.post(tap: .cghidEventTap)
+        CGWarpMouseCursorPosition(cg)
+        CGAssociateMouseAndMouseCursorPosition(0)
         pinnedWarpCount += 1
     }
 
@@ -797,22 +812,36 @@ final class KVMService: ObservableObject {
         stopPinTimer()
         // Timer 会被系统合并成 ~7Hz，钉不住；用 GCD 定时源才能真的跑到 120Hz。
         let t = DispatchSource.makeTimerSource(queue: queue)
-        t.schedule(deadline: .now(), repeating: .milliseconds(8), leeway: .milliseconds(1))
+        t.schedule(deadline: .now(), repeating: .milliseconds(4), leeway: .microseconds(500))
         t.setEventHandler { [weak self] in
             guard let self, self._cap else { return }
             self.flushMoves()
             self.flushOut()
+            // 每个 tick 都重申一次解耦：warp 与外部 app 都会把 association 改回 1，
+            // 一旦回到关联状态，物理鼠标就直接驱动本机光标（「两边同时动」）
+            CGAssociateMouseAndMouseCursorPosition(0)
             let cur = NSEvent.mouseLocation
             let d = hypot(cur.x - self.frozenPoint.x, cur.y - self.frozenPoint.y)
             if d > self.maxDrift { self.maxDrift = d }
-            // HID 层已把事件吞掉，正常情况光标根本不动；只有真的被系统挪开了才补一针，
-            // 不用每 8ms 都投一条合成事件（那样会白白增加 tap 负载）
-            if d > 0.5 { self.pinToFrozen() }
-            // 每隔约 0.1 秒重新宣示一次「硬件与本机光标解耦」：
-            // 任何外部因素（别的 app、系统设置切换）把它恢复成关联，本机指针就会跟着鼠标跑
+            // 正常情况（HID 层已吞掉事件 + 已解耦）光标一步都不动。
+            // 只有真的被系统挪开才 warp 纠正，阈值放到 8px：频繁 warp 反而会让指针跳。
+            if d > 8.0 {
+                self.pinToFrozen()
+                self.pinStreak += 1
+                if self.pinStreak == 5 {
+                    self.dbg("⚠️ 指针持续漂移 drift=\(Int(d))px layer=\(self.tapLayer)，已 warp+重新解耦")
+                }
+            } else {
+                self.pinStreak = 0
+            }
+            if self.pinStreak >= 5 { self.hardPin = true }
+            // 抓取期间本机光标必须不可见：有东西（别的 app、NSCursor.unhide）把它重新显示出来，
+            // 用户就会看见两个指针。CGCursorIsVisible 在新 SDK 已移除，这里改成每 2 秒重压一次；
+            // 隐藏是计数式的，退出时多喊几次 show 一定能把计数清回去，不会留下「光标永远不见」。
             self.reassertDecoupleTick += 1
-            if self.cursorDecoupled {
-                CGAssociateMouseAndMouseCursorPosition(0)
+            if self.cursorHidden, self.reassertDecoupleTick % 250 == 0 {
+                CGDisplayHideCursor(CGMainDisplayID())
+                self.cursorRehides += 1
             }
         }
         t.resume()
@@ -835,6 +864,9 @@ final class KVMService: ObservableObject {
 
     private func showCursor() {
         guard cursorHidden else { return }
+        // 抓取期间会周期性重压隐藏（计数累加），退出时多喊两次把计数清干净
+        CGDisplayShowCursor(CGMainDisplayID())
+        CGDisplayShowCursor(CGMainDisplayID())
         CGDisplayShowCursor(CGMainDisplayID())
         cursorHidden = false
         dbg("cursor shown")
@@ -842,6 +874,21 @@ final class KVMService: ObservableObject {
 
     /// 解耦状态：为 true 时硬件鼠标不再推动本机光标，这是「本机指针钉住」的硬保证。
     var cursorDecoupledNow: Bool { cursorDecoupled }
+
+    /// 端到端双击自检：绝不走 HTTP 往返（每条模拟请求 0.3~1s，量不出 450ms 的双击时序）。
+    /// 在服务内部按 70ms 间隔连发两套 down/up，接收端的 dbl 计数就是硬证据。
+    func simulateDoubleClick() {
+        guard _cap else { return }
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self else { return }
+            for _ in 0..<2 {
+                self.simulateButton(btn: 0, down: true)
+                usleep(70_000)
+                self.simulateButton(btn: 0, down: false)
+                usleep(70_000)
+            }
+        }
+    }
 
     private func recoupleCursor(at p: CGPoint?) {
         showCursor()
@@ -925,6 +972,8 @@ final class KVMService: ObservableObject {
         accLock.lock(); accDX = 0; accDY = 0; accLock.unlock()
         maxDrift = 0
         pinnedWarpCount = 0
+        pinStreak = 0
+        hardPin = false
         pinToFrozen()
         startPinTimer()
         pendingEnterAt = Date().timeIntervalSince1970
@@ -1203,7 +1252,10 @@ final class KVMService: ObservableObject {
             // 系统永远认不出双击（双击打开文件、双击选词全失效）
             if down {
                 let near = abs(remotePos.x - lastDownPos.x) <= 6 && abs(remotePos.y - lastDownPos.y) <= 6
-                if btn == remoteHeld, now - lastDownAt < 0.45, near {
+                // 2.29.9 的关键修正：这里原来比的是 remoteHeld，而抬起时它已被置 -1，
+                // 于是第二次按下永远判不到「同一个键」，clickCount 恒为 1 —— 双击彻底失效的根因。
+                // 连击必须跟「上一次按下的键」比，它是跨按下/抬起保持不变的状态。
+                if btn == lastDownBtn, now - lastDownAt < 0.45, near {
                     clickCount += 1
                 } else {
                     clickCount = 1
@@ -1213,6 +1265,7 @@ final class KVMService: ObservableObject {
                 if cc > clickCount { clickCount = min(cc, 3) }
                 lastDownAt = now
                 lastDownPos = remotePos
+                lastDownBtn = btn
                 remoteHeld = btn
                 if clickCount >= 2 { dblClicks += 1 }
             } else {

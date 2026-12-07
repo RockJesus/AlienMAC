@@ -392,6 +392,11 @@ final class WebBridge: ObservableObject {
             DispatchQueue.main.async { KVMService.shared.requestAccessibility(); KVMService.shared.openAccessibilitySettings() }
             respond(conn, status: 200, type: "application/json; charset=utf-8", body: Data("{\"ok\":true}".utf8))
 
+        case ("POST", "/api/kvm/dbltest"):
+            // 双击自检：一条请求在服务内部按 70ms 连发两套 down/up，不受 HTTP 往返延迟影响
+            KVMService.shared.simulateDoubleClick()
+            respond(conn, status: 200, type: "application/json; charset=utf-8", body: Data("{\"ok\":true}".utf8))
+
         case ("POST", "/api/kvm/sim"):
             let o = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:]
             let action = o["action"] as? String ?? ""
@@ -428,6 +433,9 @@ final class WebBridge: ObservableObject {
                 "pins": KVMService.shared.pinnedWarpCount,
                 "drags": KVMService.shared.dragPosts,
                 "dbl": KVMService.shared.dblClicks,
+                "layer": KVMService.shared.tapLayer,
+                "rehides": KVMService.shared.cursorRehides,
+                "hard": KVMService.shared.hardPin,
                 "hidden": KVMService.shared.cursorHidden,
                 "decoupled": KVMService.shared.cursorDecoupledNow,
                 "tapDisabled": KVMService.shared.tapDisabledCount,
