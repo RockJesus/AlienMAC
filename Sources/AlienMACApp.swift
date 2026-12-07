@@ -207,6 +207,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidBecomeActive(_ notification: Notification) {
         LightingViewModel.shared.refreshLoginState()
     }
+
+    // 不参与「恢复上次窗口」。
+    // 崩过的那次就发生在恢复窗口时（SceneKit 渲染线程 EXC_BAD_ACCESS），之后 macOS 每次启动都弹
+    // 「上次打开 AlienMAC 时它在重新打开窗口时意外退出，要再试一次吗」——那是模态弹窗，
+    // 主窗口永远创建不出来、8899 也不监听，用户看到的就是「一直弹错、App 像打不开」。
+    // 直接把状态恢复关掉，启动永远走干净的首次路径。
+    func applicationShouldSaveApplicationState(_ sender: NSApplication) -> Bool { false }
+    func applicationShouldRestoreApplicationState(_ sender: NSApplication) -> Bool { false }
 }
 
 // MARK: - 菜单栏快捷控制

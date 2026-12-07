@@ -464,6 +464,7 @@ final class WebBridge: ObservableObject {
                 "mlat": (KVMService.shared.moveLatencyEma * 10).rounded() / 10,
                 "mlatMax": (KVMService.shared.moveLatencyMax * 10).rounded() / 10,
                 "mrate": (KVMService.shared.moveRate * 10).rounded() / 10,
+                "postMs": (KVMService.shared.recvPostMax * 10).rounded() / 10,
                 "cliErr": KVMService.shared.lastClipError,
                 "clipIn": KVMService.shared.clipsIn,
                 "clipOutOK": KVMService.shared.clipsOutOK,

@@ -330,6 +330,8 @@ final class KVMService: ObservableObject {
                 conn.cancel()
                 if isInbound {
                     self.inbound = nil
+                    self.flushRecvPost()
+                    self.stopRecvPost()
                     self.setRcv(false)
                     self.pub { if !self._cap { self.status = self.axTrusted ? "已就绪" : "未授权" } }
                 }
@@ -757,6 +759,22 @@ final class KVMService: ObservableObject {
     private var mLatMax = 0.0             // 最大延迟（ms）
     private var mLatBase = Double.nan       // 一轮会话内 (接收端墙钟 - 发送端时间戳) 的最小值 = 钟差 + 最小传输耗时
 
+    // MARK: 接收端投递（把「投合成事件」从收包路径上摘出去，并且不留一拍量化）
+    //
+    // 2.30.4 把投递从收包路径上摘到 4ms 定时源上，收包不再被顶住；可定时源本身带来
+    // 0~4ms 的量化等待，再和发送端 4ms 的汇总拍叠在一起，真机上剩下的就是那「一点点停顿」。
+    // 现在改成「脏了就立刻投」：收包只把最新坐标塞进邮箱，投递专线已经在跑就只置脏，
+    // 跑完再看一眼邮箱、有更新的接着投。投递次数天然等于收包次数，也不再落后半拍。
+    private let postQ = DispatchQueue(label: "alienmac.kvm.post")
+    private let postLock = NSLock()
+    private var mailPos = CGPoint.zero
+    private var mailDrag = -1
+    private var mailDirty = false
+    private var mailGen = 0
+    private var postRunning = false
+    private var postGen = 0                 // 每轮接收会话自增：投递专线据此丢弃上一轮残留的位置
+    private var recvPostMaxMs = 0.0         // 单次投递最长耗时（ms），用来判断投递是不是瓶颈
+
     private func noteMoveReceived(rawMs: Double?) {
         moveStatLock.lock()
         mMoveCount += 1
@@ -782,11 +800,75 @@ final class KVMService: ObservableObject {
     var moveLatencyEma: Double { moveStatLock.lock(); defer { moveStatLock.unlock() }; return mLatEma }
     var moveLatencyMax: Double { moveStatLock.lock(); defer { moveStatLock.unlock() }; return mLatMax }
     var moveRate: Double { moveStatLock.lock(); defer { moveStatLock.unlock() }; return mMoveRate }
+    var recvPostMax: Double { moveStatLock.lock(); defer { moveStatLock.unlock() }; return recvPostMaxMs }
+
+    private func startRecvPost() {
+        // 投递专线常驻，不需要另起定时源；这里只清掉上一轮可能残留的脏标记
+        postLock.lock(); mailDirty = false; mailGen = postGen; postLock.unlock()
+    }
+
+    private func stopRecvPost() {
+        // 轮次号 +1：专线上若还有一拍没走完，它会看到轮次变了直接丢掉，
+        // 免得会话结束后又把指针往边线上拽一下（交还后指针被拽回边缘的老毛病）
+        postLock.lock(); mailDirty = false; postGen += 1; postLock.unlock()
+    }
+
+    /// 收包路径只做这一件事：把最新位置塞进邮箱，必要时叫醒投递专线。
+    /// 绝不能在这里直接投递——投递一旦变慢（合成事件管线阻塞），收包就被顶住，
+    /// TCP 里排队的后续消息一起变晚，真机上就是指针「顿一下」。
+    private func enqueuePost(_ p: CGPoint, drag: Int) {
+        postLock.lock()
+        mailPos = p
+        mailDrag = drag
+        mailGen = postGen
+        mailDirty = true
+        let need = !postRunning
+        if need { postRunning = true }
+        postLock.unlock()
+        if need { postQ.async { [weak self] in self?.drainPost() } }
+    }
+
+    /// 投递专线：邮箱里有更新的位置就一直投；只投最新值，中间过期的位置直接丢——
+    /// 指针要的是「现在在哪」，不是把每一条消息都重放一遍。
+    private func drainPost() {
+        while true {
+            postLock.lock()
+            if !mailDirty { postRunning = false; postLock.unlock(); return }
+            mailDirty = false
+            let p = mailPos
+            let drag = mailDrag
+            let gen = mailGen
+            let stale = (gen != postGen)
+            postLock.unlock()
+            if stale { continue }
+            let t0 = CACurrentMediaTime()
+            switch drag {
+            case 0: postMouse(.leftMouseDragged, p, button: .left)
+            case 1: postMouse(.rightMouseDragged, p, button: .right)
+            case 2: postMouse(.otherMouseDragged, p, button: .center)
+            default: postMouse(.mouseMoved, p)
+            }
+            let ms = (CACurrentMediaTime() - t0) * 1000
+            moveStatLock.lock()
+            if ms > recvPostMaxMs { recvPostMaxMs = ms }
+            moveStatLock.unlock()
+        }
+    }
+
+    /// 有序屏障：投按下/抬起、收尾之前，先把积压的位置投完，保证「移动 → 按下」的先后不乱
+    private func flushRecvPost() {
+        postLock.lock()
+        let dirty = mailDirty
+        postLock.unlock()
+        guard dirty else { return }
+        postQ.sync { [weak self] in self?.drainPost() }
+    }
 
     func resetMoveStats() {
         moveStatLock.lock()
         mMoveCount = 0; mMoveWindowStart = CACurrentMediaTime()
         mMoveRate = 0; mLatEma = 0; mLatMax = 0; mLatBase = Double.nan
+        recvPostMaxMs = 0
         moveStatLock.unlock()
     }
 
@@ -1077,10 +1159,17 @@ final class KVMService: ObservableObject {
     private func beginCapture(_ host: String) {
         guard !_cap else { return }                    // tap 线程可能连续触发，主线程只接管一次
         guard edgeArmed else { dbg("begin denied: not armed"); return }
+        // hop 只统计「边沿命中 → 真正接管」这一小段。preFreezeAt 用完立刻清掉：
+        // 上一版不清，一次异常（比如 sim 抢了抓取、begin 被 guard 吃掉）之后
+        // preFreezeAt 就永远停在很久以前，hop 报出十几万毫秒的假数字，把真正的瓶颈盖掉。
         lastHopMs = preFreezeAt > 0 ? Int((Date().timeIntervalSince1970 - preFreezeAt) * 1000) : 0
+        preFreezeAt = 0
+        if lastHopMs < 0 || lastHopMs > 2000 { lastHopMs = 0 }
         dbg("begin capture host=\(host) side=\(side.rawValue) hop=\(lastHopMs)ms")
         setCap(true)
         setRcv(false)
+        flushRecvPost()
+        stopRecvPost()
         pub { self.status = "正在连接对端…" }
         captureHost = host
         captureRetry = 0
@@ -1168,7 +1257,7 @@ final class KVMService: ObservableObject {
         sendFlagsToPeer()
         recoupleCursor(at: innerPoint(defaultsTo: NSEvent.mouseLocation))
         frozenPoint = .zero
-        suppressUntil = Date().timeIntervalSince1970 + 1.2
+        suppressUntil = Date().timeIntervalSince1970 + 0.5
         // 结束时若还按着键，补一条抬起，避免对端停在拖拽态
         accLock.lock(); let hb = heldBtn; heldBtn = -1; accLock.unlock()
         if hb >= 0 { queueSend(["t": "b", "btn": hb, "down": false]) }
@@ -1212,7 +1301,7 @@ final class KVMService: ObservableObject {
         sendFlagsToPeer()
         recoupleCursor(at: innerPoint(defaultsTo: NSEvent.mouseLocation))
         frozenPoint = .zero
-        suppressUntil = Date().timeIntervalSince1970 + 1.2
+        suppressUntil = Date().timeIntervalSince1970 + 0.5
         status = axTrusted ? "已就绪" : "未授权"
     }
 
@@ -1310,19 +1399,24 @@ final class KVMService: ObservableObject {
             let k = screen.width / max(1, peerW)
             recvScale = CGSize(width: k, height: k)
             let norm = obj["nx"] as? Double ?? 0.5
+            // 入屏位置必须贴着这条边：原来内缩 90px，指针会在越界那一帧凭空往前跳一大格，
+            // 手感上就是「先顿一下再出现在里面」，而且用户越界那一下的位移被整段丢掉。
+            // 现在从边线内 2px 开始，后续增量 1:1 接上，看起来是连续穿过去的。
+            let inline = 2.0
             switch side {
             case .right:   // 对端在我右边：指针从我的右边缘进来
-                remotePos = CGPoint(x: screen.maxX - 90, y: screen.minY + screen.height * norm)
+                remotePos = CGPoint(x: screen.maxX - inline, y: screen.minY + screen.height * norm)
             case .left:    // 对端在我左边：指针从我的左边缘进来
-                remotePos = CGPoint(x: screen.minX + 90, y: screen.minY + screen.height * norm)
+                remotePos = CGPoint(x: screen.minX + inline, y: screen.minY + screen.height * norm)
             case .up:
-                remotePos = CGPoint(x: screen.minX + screen.width * norm, y: screen.maxY - 90)
+                remotePos = CGPoint(x: screen.minX + screen.width * norm, y: screen.maxY - inline)
             case .down:
-                remotePos = CGPoint(x: screen.minX + screen.width * norm, y: screen.minY + 90)
+                remotePos = CGPoint(x: screen.minX + screen.width * norm, y: screen.minY + inline)
             }
             pub { self.status = "对端正在控制本机" }
             bumpRecvWatchdog()
             postMouse(.mouseMoved, remotePos)
+            startRecvPost()
             let opp: ShareSide = { switch side { case .right: return .left; case .left: return .right; case .up: return .down; case .down: return .up } }()
             sendOnInbound(["t": "ack", "side": opp.rawValue, "sid": incomingSid,
                            "w": Double(screen.width), "h": Double(screen.height)], on: reply)
@@ -1358,8 +1452,10 @@ final class KVMService: ObservableObject {
                 edgeArmed = false
                 recoupleCursor(at: innerPoint(defaultsTo: NSEvent.mouseLocation))
                 frozenPoint = .zero
-                suppressUntil = Date().timeIntervalSince1970 + 1.2
+                suppressUntil = Date().timeIntervalSince1970 + 0.5
             }
+            flushRecvPost()
+            stopRecvPost()
             setRcv(false)
             pub { self.status = self.axTrusted ? "已就绪" : "未授权" }
         case "m":
@@ -1377,12 +1473,13 @@ final class KVMService: ObservableObject {
             remotePos.y = min(max(rawY, screen.minY + 2), screen.maxY - 2)
             bumpRecvWatchdog()
             // 按住键时的移动必须还原成 dragged，否则只有指针在动、窗口/选区不跟着走
+            let drag: Int
             switch obj["bd"] as? Int ?? -1 {
-            case 0: dragPosts += 1; postMouse(.leftMouseDragged, remotePos, button: .left)
-            case 1: dragPosts += 1; postMouse(.rightMouseDragged, remotePos, button: .right)
-            case 2: dragPosts += 1; postMouse(.otherMouseDragged, remotePos, button: .center)
-            default: postMouse(.mouseMoved, remotePos)
+            case 0, 1, 2: dragPosts += 1; drag = obj["bd"] as? Int ?? -1
+            default: drag = -1
             }
+            // 塞进邮箱就叫醒投递专线，不再等下一拍定时器（那半拍就是停顿的来源）
+            enqueuePost(remotePos, drag: drag)
             // 交还要「真往外推出去」才算：把越界量累加到 30px 才退出，
             // 旧写法 12px 阈值 + 起点就在边上 = 抖两下就弹回，用户看到的就是边缘闪烁
             var over = 0.0
@@ -1428,6 +1525,8 @@ final class KVMService: ObservableObject {
                 remoteHeld = -1
             }
             dbg("← b btn=\(btn) down=\(down) cc=\(clickCount)")
+            // 按键必须落在最新位置：先把这一拍的移动投出去，再投按下/抬起
+            flushRecvPost()
             postMouse(btn == 0 ? (down ? .leftMouseDown : .leftMouseUp) : (down ? .rightMouseDown : .rightMouseUp),
                       remotePos, button: btn == 0 ? .left : .right, click: clickCount)
         case "s":
@@ -1447,6 +1546,9 @@ final class KVMService: ObservableObject {
     }
 
     private func finishReceiving() {
+        // 把这一拍还没投出去的位置投掉，再停定时源，否则最后那一小段位移会被吞掉
+        flushRecvPost()
+        stopRecvPost()
         setRcv(false)
         idleStrikes = 0
         // 交还时若对端还按着键，先补一条抬起，避免本机留一个「一直按着」的假状态
@@ -1476,7 +1578,7 @@ final class KVMService: ObservableObject {
         }
         pub { self.status = self.axTrusted ? "已就绪" : "未授权" }
         sendOnInbound(["t": "leave", "sid": inSid], on: lastReplyConn)
-        suppressUntil = Date().timeIntervalSince1970 + 1.2
+        suppressUntil = Date().timeIntervalSince1970 + 0.5
     }
 
     private func postMouse(_ type: CGEventType, _ p: CGPoint, button: CGMouseButton = .left, click: Int = 0) {
