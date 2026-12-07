@@ -1,0 +1,68 @@
+name: 设备上报（新 Alienware 型号 / 外设）
+description: 手上是控制台没覆盖、或者识别到了但点不动灯的设备，把描述符交过来就能并进代码
+title: "设备上报 · "
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: |
+        最快的路子是让控制台自己生成这份工单：打开 https://rockjesus.cn/alienfx-deck/ ，
+        点「连接 Alienware 设备」授权一次，再点状态栏下方的「上报我的设备」，工单会自动开好、正文自动填好。
+
+        下面这些字段是给手动提交的人留的。**不要贴序列号、UUID 或任何个人数据**，只要 VID/PID 和报告长度。
+  - type: input
+    id: model
+    attributes:
+      label: 机器 / 外设型号
+      description: 例如 Alienware m15 R7、AW3423DW、AW720M
+      placeholder: Alienware ...
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: 系统
+      options:
+        - Windows 11
+        - Windows 10
+        - macOS
+        - Linux
+        - 其它
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: 描述符上报包（JSON）
+      description: 控制台「上报我的设备」生成的那段，整段粘进来即可；手填的话至少要有 vid / pid / 每个接口的 out·feat·in 长度
+      render: json
+      placeholder: |
+        {
+          "schema": "afx.device-report/1",
+          "devices": [
+            { "vid": "0x187C", "pid": "0x0A70", "name": "...", "kind": "legacy34", "writable": true,
+              "collections": [{ "u": "0xFF00/0x01", "out": ["0:34B"], "feat": ["0:34B"], "in": [] }] }
+          ]
+        }
+    validations:
+      required: true
+  - type: dropdown
+    id: symptom
+    attributes:
+      label: 连上之后什么表现
+      options:
+        - 识别出了协议族，灯也有反应（可用）
+        - 识别出了协议族，但灯不动
+        - 显示「该接口只读」
+        - 显示「协议未识别」
+        - 连接 / 打开就失败
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: 现象细节 / 日志
+      description: 灯区数量、哪些位置亮、控制台日志里的报错原文，或者 AWCC 里这个型号的灯区长什么样
+      placeholder: 例如「键盘 4 区 + 顶盖 Logo 会亮，两侧灯带不动」
+    validations:
+      required: false
