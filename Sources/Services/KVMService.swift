@@ -96,11 +96,26 @@ final class KVMService: ObservableObject {
     private var pinSource: DispatchSourceTimer?
     private(set) var captureMoves = 0     // 抓取期间真实收到的移动事件数（诊断用）
     private(set) var maxDrift: Double = 0 // 抓取期间指针离冻结点的最大偏离（诊断用）
+    private(set) var driftLeaks = 0      // 抓取期间发现光标真被推动的次数（>3px 才算）
+    private var preFreezeAt: TimeInterval = 0
+    private var hideApplied = 0          // 累计压了几次隐藏：CGDisplay 隐藏是计数式的，show 必须等量还
+
+    /// 系统光标此刻到底可不可见。
+    /// CGCursorIsVisible 在 15.x SDK 头文件里已移除，但符号还在，dlsym 拿得到；
+    /// 「藏没藏住」是「两边一起动」里唯一无法靠逻辑推断的一环，必须直接问系统。
+    private typealias CGCursorVisibleFn = @convention(c) () -> Bool
+    private static let cursorVisibleFn: CGCursorVisibleFn? = {
+        guard let h = dlopen("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", RTLD_NOW),
+              let s = dlsym(h, "CGCursorIsVisible") else { return nil }
+        return unsafeBitCast(s, to: CGCursorVisibleFn.self)
+    }()
+    var cursorVisibleNow: Bool { KVMService.cursorVisibleFn?() ?? false }
     private(set) var pinnedWarpCount = 0
     private(set) var tapDisabledCount = 0
     private(set) var dragPosts = 0      // 接收端还原出的 dragged 事件数
     private(set) var dblClicks = 0      // 接收端识别出的连击（>=2）次数
-    private(set) var cursorRehides = 0  // 抓取期间光标被重新显示后又压回去的次数
+    private(set) var cursorRehides = 0  // 抓取期间压回隐藏的次数
+    private(set) var cursorLeakFixes = 0 // 重压前抓到「光标其实还看得见」的次数（藏不住的硬证据）
     private(set) var tapLayer = "none"  // 事件 tap 实际装在哪一层：hid（能吞）/ session（吞不掉光标）
     private var pinStreak = 0           // 连续出现漂移的 tick 数，用于升级为硬钉
     private(set) var hardPin = false    // 解耦没生效时的兜底：每 tick 强制把指针钉回去
@@ -550,8 +565,10 @@ final class KVMService: ObservableObject {
 
     private func handleTap(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         if event.getIntegerValueField(.eventSourceUserData) == magic { return Unmanaged.passUnretained(event) }
-        // 兜底：没在抓取却还解耦着，说明上一场异常退出，立刻恢复，否则本机鼠标会「动不了」
-        if !_cap, cursorDecoupled { recoupleCursor(at: nil) }
+        // 兜底：没在抓取却还解耦着，说明上一场异常退出，立刻恢复，否则本机鼠标会「动不了」。
+        // 但预冻结后的 1 秒内不能撤：那 1 秒正是 beginCapture 在主线程排队的窗口。
+        if !_cap, cursorDecoupled,
+           Date().timeIntervalSince1970 - preFreezeAt > 1.0 { recoupleCursor(at: nil) }
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             tapDisabledCount += 1
             dbg("tap disabled by system (#\(tapDisabledCount))，已重新启用")
@@ -569,7 +586,11 @@ final class KVMService: ObservableObject {
             }
             return Unmanaged.passUnretained(event)
         }
-        let loc = NSEvent.mouseLocation
+        // NSEvent.mouseLocation 要经 IPC 问 WindowServer，一条鼠标事件就是一次往返。
+        // AW558 开到 1000Hz 时这里每秒问 1000 次，tap 回调必然超预算，
+        // 系统就发 tapDisabledByTimeout 把整个 tap 停掉——那段时间事件全漏给本机，
+        // 指针就跟着物理鼠标跑（「两边一起动」的元凶）。
+        // 抓取期间根本用不到它（位移只取事件自带的 delta），所以只在未抓取分支里算。
         let screen = cachedScreen
 
         if _cap {
@@ -577,7 +598,6 @@ final class KVMService: ObservableObject {
             case .mouseMoved, .leftMouseDragged, .rightMouseDragged:
                 let hdx = event.getDoubleValueField(.mouseEventDeltaX)
                 let hdy = event.getDoubleValueField(.mouseEventDeltaY)
-                lastLocalPos = loc
                 captureMoves += 1
                 // CG 事件增量的 y 已经是「屏幕坐标向下为正」，必须原样转发；
                 // 之前取反导致对端垂直方向颠倒（上推变下移）
@@ -623,6 +643,7 @@ final class KVMService: ObservableObject {
 
         // 没在捕获：先看指针是否已离开那条边足够远，再允许重新接管
         if type == .mouseMoved {
+            let loc = NSEvent.mouseLocation
             // 只认「正朝这条边推过去」的动作：停在边缘不动不该反复触发接管，
             // 这是之前「来回闪、指针冻住」的直接来源
             let dx = loc.x - prevTapLoc.x, dy = loc.y - prevTapLoc.y
@@ -645,15 +666,25 @@ final class KVMService: ObservableObject {
             if edgeArmed, movingIn, abs(dx) < 200, abs(dy) < 200,
                !_rcv, enabled, Date().timeIntervalSince1970 > suppressUntil,
                let host = peerHost, !host.isEmpty {
-                // 接管动作回主线程（内部有 NSEvent / CGAssociate / 定时器装配），
-                // tap 线程只负责判边，绝不让采集被接管流程拖住
-                let fire: () -> Void = { DispatchQueue.main.async { self.beginCapture(host) } }
+                var hit = false
                 switch side {
-                case .right where loc.x >= screen.maxX - 1.5: fire()
-                case .left where loc.x <= screen.minX + 1.5: fire()
-                case .up where loc.y >= screen.maxY - 1.5: fire()
-                case .down where loc.y <= screen.minY + 1.5: fire()
+                case .right where loc.x >= screen.maxX - 1.5: hit = true
+                case .left where loc.x <= screen.minX + 1.5: hit = true
+                case .up where loc.y >= screen.maxY - 1.5: hit = true
+                case .down where loc.y <= screen.minY + 1.5: hit = true
                 default: break
+                }
+                if hit {
+                    // 先在 tap 线程就地冻结光标，再把接管交给主线程。
+                    // 主线程可能正被 SwiftUI / 3D 渲染占住几十毫秒，那段空窗里 _cap 还是 false，
+                    // 事件会原样放行、硬件照样推着本机光标跑 —— 用户看到的就是「两边一起动」。
+                    // 解耦是全局纯 C 调用，在 tap 里只要微秒级，光标当场停住。
+                    preFreezeFromTap()
+                    // 接管动作回主线程（内部有 NSEvent / CGAssociate / 定时器装配），
+                    // tap 线程只负责判边，绝不让采集被接管流程拖住
+                    DispatchQueue.main.async { self.beginCapture(host) }
+                    // 吞掉这一条：光标不会被推到屏幕外再拽回来（边缘闪一下的来源）
+                    return nil
                 }
             }
         }
@@ -832,6 +863,26 @@ final class KVMService: ObservableObject {
         dbg("cursor decoupled")
     }
 
+    /// 边沿判定的同一帧里就地冻结（在 tap 线程执行，不等主线程）。
+    /// 目的只有一个：接管还排在主队列上时，本机光标已经彻底停住，
+    /// 不再跟着物理鼠标一起动。
+    private func preFreezeFromTap() {
+        preFreezeAt = Date().timeIntervalSince1970
+        // 先把冻结点定在这一帧的真实位置：等主线程跑 beginCapture 再取，
+        // 中间那几十毫秒的漂移会被算成 leaks。
+        frozenPoint = NSEvent.mouseLocation
+        if !cursorDecoupled {
+            CGAssociateMouseAndMouseCursorPosition(0)
+            cursorDecoupled = true
+        }
+        if !cursorHidden {
+            CGDisplayHideCursor(CGMainDisplayID())
+            hideApplied += 1
+            cursorHidden = true
+            DispatchQueue.main.async { KVMService.invisibleCursor.set() }
+        }
+    }
+
     /// NSEvent / NSScreen 用左下原点（y 向上），CGWarpMouseCursorPosition 用左上原点（y 向下）。
     /// 混用会让指针垂直方向镜像，交还时落到屏幕另一头。
     private func cgPoint(fromNS p: CGPoint) -> CGPoint {
@@ -870,18 +921,20 @@ final class KVMService: ObservableObject {
             self.reassertDecoupleTick += 1
             // 光标位置不再每拍都查：NSEvent.mouseLocation 要问 WindowServer，
             // 250Hz 地查会把串行队列（同时也是收包队列）拖出抖动，指针就一卡一卡。
-            // 改成每 8 拍（32ms）对一次真实位置，漂移照样能在 32ms 内发现。
-            if self.reassertDecoupleTick % 8 == 0 {
+            // 改成每 25 拍（100ms）对一次真实位置——tap 已经不漏事件，不需要 32ms 那么密。
+            if self.reassertDecoupleTick % 25 == 0 {
                 let cur = NSEvent.mouseLocation
                 let d = hypot(cur.x - self.frozenPoint.x, cur.y - self.frozenPoint.y)
                 if d > self.maxDrift { self.maxDrift = d }
-                // 正常情况（HID 层已吞掉事件 + 已解耦）光标一步都不动。
-                // 只有真的被系统挪开才 warp 纠正，阈值 8px：频繁 warp 反而会让指针跳。
-                if d > 8.0 {
+                // 正常情况下（HID 层已吞事件 + 已解耦）光标一步都不动，d 只会在 1px 噪声内。
+                // 一旦超过 3px 就说明真有事件漏过去了：立刻拽回并重新解耦，
+                // 并且这一下必须记账——leaks 只要不是 0，就说明 tap 还在被系统停用。
+                if d > 3.0 {
+                    self.driftLeaks += 1
                     self.pinToFrozen()
                     self.pinStreak += 1
                     if self.pinStreak == 5 {
-                        self.dbg("⚠️ 指针持续漂移 drift=\(Int(d))px layer=\(self.tapLayer)，已 warp+重新解耦")
+                        self.dbg("⚠️ 指针漂移 drift=\(Int(d))px leaks=\(self.driftLeaks) tapOff=\(self.tapDisabledCount) layer=\(self.tapLayer)")
                     }
                 } else {
                     self.pinStreak = 0
@@ -889,10 +942,15 @@ final class KVMService: ObservableObject {
                 if self.pinStreak >= 5 { self.hardPin = true }
             }
             // 抓取期间本机光标必须不可见：有东西（别的 app、NSCursor.unhide）把它重新显示出来，
-            // 用户就会看见两个指针。CGCursorIsVisible 在新 SDK 已移除，这里改成每 2 秒重压一次；
-            // 隐藏是计数式的，退出时多喊几次 show 一定能把计数清回去，不会留下「光标永远不见」。
-            if self.cursorHidden, self.reassertDecoupleTick % 500 == 0 {
+            // 用户就会看见两个指针。CGCursorIsVisible 已从 SDK 移除，这里靠 dlsym 自查（见 cursorVisibleNow），
+            // 并且每 100ms 重压一次隐藏——隐藏是计数式的，退出时多喊几次 show 一定能把计数清回去。
+            // 只在「确实又被显示出来」时才补压一次。无条件每 100ms 压一次会把隐藏计数堆到
+            // 几十上百，交还时 show 根本还不回去，结果指针永久消失（2.30.1 自测踩到过）。
+            if self.reassertDecoupleTick % 25 == 0,
+               self.cursorHidden, self.cursorVisibleNow {
+                self.cursorLeakFixes += 1
                 CGDisplayHideCursor(CGMainDisplayID())
+                self.hideApplied += 1
                 self.cursorRehides += 1
             }
         }
@@ -907,21 +965,37 @@ final class KVMService: ObservableObject {
 
     /// 抓取期间把本机指针藏起来：肉眼看不到它，就不可能「还在动」；
     /// 交还时再显形并挪到边线内。
+    /// 1x1 全透明光标。CGDisplayHideCursor 的隐藏会被 AppKit 的 NSCursor.set() 顶掉
+    /// （iMac 上实测每秒被重新显示 7 次），所以再套一层「把光标本身换成透明图」，
+    /// AppKit 怎么重画都还是看不见。
+    private static let invisibleCursor: NSCursor = {
+        let img = NSImage(size: NSSize(width: 16, height: 16))
+        img.lockFocus()
+        NSColor.clear.setFill()
+        NSRect(x: 0, y: 0, width: 16, height: 16).fill()
+        img.unlockFocus()
+        return NSCursor(image: img, hotSpot: .zero)
+    }()
+
     private func hideCursor() {
         guard !cursorHidden else { return }
         CGDisplayHideCursor(CGMainDisplayID())
+        hideApplied += 1
         cursorHidden = true
+        DispatchQueue.main.async { KVMService.invisibleCursor.set() }
         dbg("cursor hidden")
     }
 
     private func showCursor() {
         guard cursorHidden else { return }
-        // 抓取期间会周期性重压隐藏（计数累加），退出时多喊两次把计数清干净
-        CGDisplayShowCursor(CGMainDisplayID())
-        CGDisplayShowCursor(CGMainDisplayID())
-        CGDisplayShowCursor(CGMainDisplayID())
+        // 隐藏是计数式的：压过几次就得 show 几次。固定喊 3 次不够，抓取一长，
+        // 隐藏计数远大于 3，交还后指针就永久消失。按实际次数等量还，再补 3 次兜底。
+        let n = hideApplied + 3
+        for _ in 0..<n { CGDisplayShowCursor(CGMainDisplayID()) }
+        hideApplied = 0
         cursorHidden = false
-        dbg("cursor shown")
+        DispatchQueue.main.async { NSCursor.arrow.set() }
+        dbg("cursor shown (x\(n))")
     }
 
     /// 解耦状态：为 true 时硬件鼠标不再推动本机光标，这是「本机指针钉住」的硬保证。
@@ -1023,6 +1097,8 @@ final class KVMService: ObservableObject {
         captureMoves = 0
         accLock.lock(); accDX = 0; accDY = 0; accLock.unlock()
         maxDrift = 0
+        driftLeaks = 0
+        cursorLeakFixes = 0
         pinnedWarpCount = 0
         pinStreak = 0
         hardPin = false
