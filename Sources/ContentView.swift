@@ -16,7 +16,7 @@ extension Notification.Name {
 
 /// 右侧竖排一级入口（原顶栏那一排按钮）
 enum SidebarPage: String, CaseIterable, Identifiable {
-    case light, touchpad, keys, presets, models, triggers, peripherals, thermal, vision, lan, settings, debug
+    case light, touchpad, keys, presets, models, compat, triggers, peripherals, thermal, vision, lan, settings, debug
 
     var id: String { rawValue }
 
@@ -30,6 +30,7 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .keys: return "按键"
         case .presets: return "预设"
         case .models: return "机型"
+        case .compat: return "兼容"
         case .triggers: return "触发"
         case .peripherals: return "外设"
         case .thermal: return "散热"
@@ -47,6 +48,7 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .keys: return "keyboard"
         case .presets: return "square.grid.2x2"
         case .models: return "laptopcomputer.and.arrow.down"
+        case .compat: return SFSymbolPick.first(["checkmark.shield", "shield"])
         // bolt.badge.clock 在 SwiftUI 里画出来是空白的（SF Symbols 的 badge 变体在此处不渲染），
         // 直接用手绘一致的闪电，稳。
         case .triggers: return "bolt.fill"
@@ -121,6 +123,8 @@ struct ContentView: View {
         return .fx
     }()
     @State private var showDebug = false
+    /// 右下角「提交设备」浮层（内嵌，不弹独立窗口）
+    @State private var showDeviceReport = false
     /// 侧边栏悬停项（胶囊微亮反馈）
     @State private var hoveredPage: SidebarPage?
     @State private var showSavePresetSheet = false
@@ -269,6 +273,10 @@ struct ContentView: View {
                let target = SidebarPage(rawValue: raw) {
                 page = target
             }
+            // 截图/自检用：启动即展开右下角「提交设备」浮层
+            if ProcessInfo.processInfo.environment["ALIENMAC_DEVICE_PANEL"] == "1" {
+                showDeviceReport = true
+            }
             if ProcessInfo.processInfo.environment["ALIENMAC_SHEET"] == "peripherals" {
                 showPeripherals = true
             }
@@ -282,6 +290,19 @@ struct ContentView: View {
                 viewModel.applyPowerStateLight(state, animation: anim)
             }
             power.start()
+        }
+        .overlay(alignment: .bottomTrailing) {
+            VStack(alignment: .trailing, spacing: 8) {
+                if showDeviceReport {
+                    DeviceReportPanel(isOpen: $showDeviceReport)
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+                }
+                DeviceReportBadge {
+                    withAnimation(.easeOut(duration: 0.16)) { showDeviceReport.toggle() }
+                }
+            }
+            .padding(.trailing, 16)
+            .padding(.bottom, 44)      // 让出底部状态条，避免压住版本号胶囊
         }
         .onAppear {
             if ProcessInfo.processInfo.environment["ALIENMAC_COPYFLASH"] == "1" { copyFlash = true }
@@ -1006,6 +1027,8 @@ struct ContentView: View {
                     presetsPane(inline: false)
                 case .models:
                     AWCCModelLibraryView()
+                case .compat:
+                    CompatPanel()
                 case .triggers:
                     TriggerSettingsView().environmentObject(viewModel)
                 case .peripherals:

@@ -10,6 +10,7 @@
 		00612FAD456EF316A10897E7 /* FXMouseCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFCBC1AD4B01756E298B0B31 /* FXMouseCodec.swift */; };
 		009F134AAEE26A5319DB5CDA /* PeripheralMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8D89D581DE9FE3AA2CBEF89 /* PeripheralMonitor.swift */; };
 		0204386A3D32042800F5D24E /* screen_wallpaper.png in Resources */ = {isa = PBXBuildFile; fileRef = 85458071B349BF9C6B62C8B2 /* screen_wallpaper.png */; };
+		025FD6B865852001B1F9190C /* CompatPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FA6DABF4D7FF1966A331AB7 /* CompatPanel.swift */; };
 		026B2D9C22BEF19A758564DA /* ThermalPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 115349D5D24C54C4FBA72FD9 /* ThermalPanel.swift */; };
 		033726313E720600D61770A1 /* PeripheralFrameExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CAADC391B36B92D93B9AD82 /* PeripheralFrameExport.swift */; };
 		054491115F37B299EECC943E /* FXMockDevice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 259DD21A2A01635AAC9739F4 /* FXMockDevice.swift */; };
@@ -54,6 +55,7 @@
 		4343C6E10D3C34572A7540A3 /* VisionPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7440BAC08CDBC9C860D14CA /* VisionPanel.swift */; };
 		4362074237DAC46A71C7586F /* PowerSensorReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCBD86CB4E723A733213BF3C /* PowerSensorReader.swift */; };
 		43926DE9DDB04815EB342F52 /* AlienFXHIDManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 984C696F08ADE18428D0C2DA /* AlienFXHIDManager.swift */; };
+		44D7BEBC543A7BDB37DE14AE /* CompatMatrix.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC07BFCA15FD92140FD2B0F3 /* CompatMatrix.swift */; };
 		45B728FD001ADEFDCE76E343 /* FXProtocolCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34105BC4BE46C5EDDD22E91C /* FXProtocolCatalog.swift */; };
 		46189E2CE14D1F487AC16E91 /* FXCodecTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16A075843D6E1C09D9C5D818 /* FXCodecTests.swift */; };
 		4BE232A224E77996D597BCEC /* ModelCatalogTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90526C80FE5039F57DA50AC6 /* ModelCatalogTests.swift */; };
@@ -106,6 +108,7 @@
 		9618C7C50438496C35D941DA /* app_logo_web.png in Resources */ = {isa = PBXBuildFile; fileRef = 8BE1E9A28BEA8634333F4AE6 /* app_logo_web.png */; };
 		982002E55602371F18C1C0F7 /* LampArrayProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF388C8F64D3A2302E386920 /* LampArrayProbe.swift */; };
 		98361DDB45A0F5A4100AAFB2 /* PeripheralOverridesStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32BB7BCC133240D747415CA3 /* PeripheralOverridesStore.swift */; };
+		9B7FBAE05122CAD5B23AA2AA /* DeviceReportService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F2C422BF6203068C209D9BE /* DeviceReportService.swift */; };
 		9B9759023013E0039402BD4C /* AWCCExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0D5E2F1C00308A85D942D3A /* AWCCExtension.swift */; };
 		9EB26D11E8381B511264D856 /* lid_logo.png in Resources */ = {isa = PBXBuildFile; fileRef = 95ACAB5C9EEAA119336F7C5E /* lid_logo.png */; };
 		A382B4B2D0B26067BC0497BB /* PanelChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8E3761DC22BDD800FAB6508 /* PanelChrome.swift */; };
@@ -147,6 +150,7 @@
 		D1B7357FED0FCD9414C67EBF /* WebBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = D856BE726628F9D7FF47FF0D /* WebBridge.swift */; };
 		D3CDFDB0B27E68871504F0C1 /* ModelCatalogExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48E73C71BE87960ECF2FFA1E /* ModelCatalogExport.swift */; };
 		D749A14AB500DB0FCFFD5556 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C002B1FE5827B47D7A2D2CC /* KeychainStore.swift */; };
+		D76E5ACA3772200DF6A1814D /* DeviceReportPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73A37229D51A28E24644736C /* DeviceReportPanel.swift */; };
 		D7F39E82DCCC5D521EFB031B /* awcc-wire-mapping.json in Resources */ = {isa = PBXBuildFile; fileRef = 9CF216919CA5AD8D446E5850 /* awcc-wire-mapping.json */; };
 		DA4B13FEC026B3C5908C6B29 /* AW558.scn in Resources */ = {isa = PBXBuildFile; fileRef = 893D26E431ECEC4C9F137B01 /* AW558.scn */; };
 		DAC1EF844DD8A3BE28F61220 /* AW558OfficialProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 448754A5B181E08C6F4FA4E1 /* AW558OfficialProfile.swift */; };
@@ -197,6 +201,7 @@
 		259DD21A2A01635AAC9739F4 /* FXMockDevice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FXMockDevice.swift; sourceTree = "<group>"; };
 		26969434DBA50FD36EB93B14 /* PeripheralCatalog.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = PeripheralCatalog.json; sourceTree = "<group>"; };
 		2836198BBBB3028A7048C3F6 /* LaptopSceneView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaptopSceneView.swift; sourceTree = "<group>"; };
+		2F2C422BF6203068C209D9BE /* DeviceReportService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceReportService.swift; sourceTree = "<group>"; };
 		2FFAA31385532D531A9BB7A8 /* VoiceControlController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceControlController.swift; sourceTree = "<group>"; };
 		30051717743FB467AEBEF9E1 /* MacroRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacroRunner.swift; sourceTree = "<group>"; };
 		309A6724C130F7C47A665872 /* AWCCGenerationLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AWCCGenerationLibrary.swift; sourceTree = "<group>"; };
@@ -243,6 +248,7 @@
 		72F570229E1304E538684EDD /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		7319EB5A853CC7216F1F2126 /* FXAuditLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FXAuditLog.swift; sourceTree = "<group>"; };
 		73A35A92215128317D6BFFAC /* TriggerRule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TriggerRule.swift; sourceTree = "<group>"; };
+		73A37229D51A28E24644736C /* DeviceReportPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceReportPanel.swift; sourceTree = "<group>"; };
 		74F50E07AFB371C2A21B63C5 /* awcc-device-init.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "awcc-device-init.json"; sourceTree = "<group>"; };
 		75FDC1531E69CEAACD76A5A6 /* sticker_glyph_alien.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = sticker_glyph_alien.png; sourceTree = "<group>"; };
 		77032B8F548BBCA8EFF36633 /* PowerStateWatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PowerStateWatcher.swift; sourceTree = "<group>"; };
@@ -263,6 +269,7 @@
 		8C0ACED5C2C28B8551070610 /* awcc-generation-models.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "awcc-generation-models.json"; sourceTree = "<group>"; };
 		8C89DB67B9FC8924E384AE42 /* MacroBinding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacroBinding.swift; sourceTree = "<group>"; };
 		8DE9ECC1A72EF0A36F9587A8 /* AlienMACTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AlienMACTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		8FA6DABF4D7FF1966A331AB7 /* CompatPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompatPanel.swift; sourceTree = "<group>"; };
 		90526C80FE5039F57DA50AC6 /* ModelCatalogTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelCatalogTests.swift; sourceTree = "<group>"; };
 		911CC55597362F307AE02FF5 /* CameraService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraService.swift; sourceTree = "<group>"; };
 		95425121DC9234DA7FA6EE32 /* AWCCWireProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AWCCWireProtocol.swift; sourceTree = "<group>"; };
@@ -301,6 +308,7 @@
 		D6C7DF2EB2A45E7CA4842885 /* MouseCyclePlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MouseCyclePlan.swift; sourceTree = "<group>"; };
 		D856BE726628F9D7FF47FF0D /* WebBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebBridge.swift; sourceTree = "<group>"; };
 		D8D89D581DE9FE3AA2CBEF89 /* PeripheralMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeripheralMonitor.swift; sourceTree = "<group>"; };
+		DC07BFCA15FD92140FD2B0F3 /* CompatMatrix.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompatMatrix.swift; sourceTree = "<group>"; };
 		DC84E4ED05767F25E2CE9CEE /* PeripheralDebugPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeripheralDebugPanel.swift; sourceTree = "<group>"; };
 		DCB527AC46D39F92A60F154F /* MacroRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacroRouter.swift; sourceTree = "<group>"; };
 		DCBD86CB4E723A733213BF3C /* PowerSensorReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PowerSensorReader.swift; sourceTree = "<group>"; };
@@ -355,7 +363,9 @@
 				95425121DC9234DA7FA6EE32 /* AWCCWireProtocol.swift */,
 				911CC55597362F307AE02FF5 /* CameraService.swift */,
 				E60F4B6FAE72C7224FB4A43A /* ChannelMemory.swift */,
+				DC07BFCA15FD92140FD2B0F3 /* CompatMatrix.swift */,
 				8B113045342BD5403D5F12A0 /* DesktopWebPage.swift */,
+				2F2C422BF6203068C209D9BE /* DeviceReportService.swift */,
 				CE597E9C1DF390A550555CF9 /* DiskTempReader.swift */,
 				7319EB5A853CC7216F1F2126 /* FXAuditLog.swift */,
 				E63F92B59F0A2245A1F3A3F9 /* FXDeviceStatus.swift */,
@@ -536,6 +546,8 @@
 				4D65A51C0A5704095D0B1E49 /* AW558GLBModel.swift */,
 				42F27B831199364AA160E925 /* AW558MouseModel.swift */,
 				C6D3B7D7BABDC08B2D985C81 /* AWCCModelLibraryView.swift */,
+				8FA6DABF4D7FF1966A331AB7 /* CompatPanel.swift */,
+				73A37229D51A28E24644736C /* DeviceReportPanel.swift */,
 				482495FAC44A8FFBE702A48E /* FXMockRunView.swift */,
 				AF1419E5986F224204BFD59C /* LanPanel.swift */,
 				2836198BBBB3028A7048C3F6 /* LaptopSceneView.swift */,
@@ -725,9 +737,13 @@
 				88BF3C3781D4020B9F05FB6E /* AppVersion.swift in Sources */,
 				ADE8AB6D7C6620BACB1C714B /* CameraService.swift in Sources */,
 				5B372396B0DBC8B25BFED82D /* ChannelMemory.swift in Sources */,
+				44D7BEBC543A7BDB37DE14AE /* CompatMatrix.swift in Sources */,
+				025FD6B865852001B1F9190C /* CompatPanel.swift in Sources */,
 				A566B64E5DF01631415CDC0D /* ContentView.swift in Sources */,
 				E3BDD1B408688CCE14AE9822 /* CustomPreset.swift in Sources */,
 				78CE8A70C204EF71BFEADDFB /* DesktopWebPage.swift in Sources */,
+				D76E5ACA3772200DF6A1814D /* DeviceReportPanel.swift in Sources */,
+				9B7FBAE05122CAD5B23AA2AA /* DeviceReportService.swift in Sources */,
 				8BF086AC13785A5728CDB7B6 /* DiskTempReader.swift in Sources */,
 				EB4F7BE8212B4DCBFA9F8418 /* FXAuditLog.swift in Sources */,
 				F9F89C522840175DEFB14499 /* FXDeviceStatus.swift in Sources */,

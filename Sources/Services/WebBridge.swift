@@ -347,6 +347,32 @@ final class WebBridge: ObservableObject {
         case ("GET", "/api/state"):
             respond(conn, status: 200, type: "application/json; charset=utf-8", body: Data(currentJSON().utf8))
 
+        case ("GET", "/api/compat/matrix"):
+            // 全机型 / 全外设 Mock 覆盖矩阵（纯本地计算）
+            let report = CompatMatrix.run()
+            respond(conn, status: 200, type: "application/json; charset=utf-8",
+                    body: Data(CompatMatrix.json(report).utf8))
+
+        case ("GET", "/api/compat/matrix.html"):
+            let report = CompatMatrix.run()
+            respond(conn, status: 200, type: "text/html; charset=utf-8",
+                    body: Data(CompatMatrix.html(report).utf8))
+
+        case ("GET", "/api/device/report"):
+            let payload = DeviceReportService.collect()
+            respond(conn, status: 200, type: "application/json; charset=utf-8",
+                    body: Data(DeviceReportService.json(payload).utf8))
+
+        case ("POST", "/api/device/report"):
+            // 收到别人的报告就落进 submissions，作者侧批量看
+            let payload = DeviceReportService.collect()
+            let saved = DeviceReportService.storeSubmission(payload)
+            let js: [String: Any] = ["ok": saved != nil,
+                                     "path": saved?.path ?? "",
+                                     "count": DeviceReportService.loadSubmissions().count]
+            let data = (try? JSONSerialization.data(withJSONObject: js)) ?? Data()
+            respond(conn, status: 200, type: "application/json; charset=utf-8", body: data)
+
         case ("GET", "/api/peers"):
             respond(conn, status: 200, type: "application/json; charset=utf-8", body: Data(LanPeerService.shared.debugJSON().utf8))
 
