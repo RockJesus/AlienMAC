@@ -786,9 +786,6 @@ final class KVMService: ObservableObject {
     private var postRunning = false
     private var postGen = 0                 // 每轮接收会话自增：投递专线据此丢弃上一轮残留的位置
     private var fwdSeq = 0                  // 本轮会话已转发的位移条数（诊断用）
-    private var parkPoint = CGPoint.zero   // 抓取期间把本机指针「停」到这块屏最远的角落，用户眼睛看不到
-    private(set) var cursorMoveSamples = 0   // 抓取期间「本机指针真的挪了」的采样次数（>0.5px 就算）
-    private(set) var cursorMoveMax: CGFloat = 0
     private var lastDataAt: Double = 0       // 本批数据到达的时刻（CACurrentMediaTime 单调时钟）
     private var recvPostMaxMs = 0.0         // 单次投递最长耗时（ms），用来判断投递是不是瓶颈
     private var rxEma = 0.0                  // 收包→入邮箱 的耗时（ms）：解析 + 抢锁 + 叫醒专线
@@ -1004,12 +1001,12 @@ final class KVMService: ObservableObject {
         // 先把冻结点定在这一帧的真实位置：等主线程跑 beginCapture 再取，
         // 中间那几十毫秒的漂移会被算成 leaks。
         frozenPoint = NSEvent.mouseLocation
-        parkPoint = parkCorner()
-        CGWarpMouseCursorPosition(cgPoint(fromNS: parkPoint))
-        CGAssociateMouseAndMouseCursorPosition(0)
-        cursorDecoupled = true
-        // warp 本身会派生一条 .mouseMoved（delta 等于整段跳距）。留着他，
-        // 第一拍 flush 就会把几百像素推给对端。这里直接清空累加器。
+        if !cursorDecoupled {
+            CGAssociateMouseAndMouseCursorPosition(0)
+            cursorDecoupled = true
+        }
+        // 接管这一帧起累加器从 0 开始：边缘判定之前攒下的位移不能算到对端头上，
+        // 否则第一拍就一次性推几十上百像素，对端会判「往反方向猛推」并立刻交还。
         accLock.lock(); accDX = 0; accDY = 0; accLock.unlock()
         if !cursorHidden {
             CGDisplayHideCursor(CGMainDisplayID())
@@ -1037,22 +1034,9 @@ final class KVMService: ObservableObject {
     /// 用户看到的就是「B 的鼠标到 A 后，A 和 B 的指针同时动」。
     /// 改用 CGWarpMouseCursorPosition：只改位置、不进事件流；warp 自身也会短暂恢复关联，
     /// 所以紧接着必须再解耦一次。
-    /// 出口在左边就把指针停到屏幕最右边，反之亦然：隐藏不可靠时（CGDisplayHideCursor 在
-    /// 14/15 上经常压不住、透明光标只在本 App 窗口内生效），至少让它停在用户视线之外，
-    /// 而不是停在正在看的那条边线上抖。
-    private func parkCorner() -> CGPoint {
-        let s = cachedScreen
-        switch side {
-        case .left:  return CGPoint(x: s.maxX - 2, y: s.maxY - 2)
-        case .right: return CGPoint(x: s.minX + 2, y: s.maxY - 2)
-        case .up:    return CGPoint(x: s.maxX - 2, y: s.maxY - 2)
-        case .down:  return CGPoint(x: s.maxX - 2, y: s.minY + 2)
-        }
-    }
-
     private func pinToFrozen() {
         guard _cap, frozenPoint != .zero else { return }
-        let cg = cgPoint(fromNS: parkPoint == .zero ? frozenPoint : parkPoint)
+        let cg = cgPoint(fromNS: frozenPoint)
         CGWarpMouseCursorPosition(cg)
         CGAssociateMouseAndMouseCursorPosition(0)
         pinnedWarpCount += 1
@@ -1075,24 +1059,14 @@ final class KVMService: ObservableObject {
             // 光标位置不再每拍都查：NSEvent.mouseLocation 要问 WindowServer，
             // 250Hz 地查会把串行队列（同时也是收包队列）拖出抖动，指针就一卡一卡。
             // 改成每 25 拍（100ms）对一次真实位置——tap 已经不漏事件，不需要 32ms 那么密。
-            // 采样从 100ms 收紧到 16ms：漏出去的事件最多让本机指针跑一帧（16ms）就被拽回，
-            // 100ms 的窗口足够让指针窜出几十像素——那正是「本机指针也在动」的观感。
-            // 位置查询是 WindowServer 往返，60Hz 完全在预算内（曾经 250Hz 采才把 tap 拖到超时）。
-            if self.reassertDecoupleTick % 4 == 0 {
+            if self.reassertDecoupleTick % 25 == 0 {
                 let cur = NSEvent.mouseLocation
-                let base = self.parkPoint == .zero ? self.frozenPoint : self.parkPoint
-                let d = hypot(cur.x - base.x, cur.y - base.y)
-                // moveCnt/moveMax 在「拽回之前」记账：哪怕一帧就被拉回来，也算这次真的动过。
-                // 这是判定「本机指针到底动没动」的唯一可靠指标（CGCursorIsVisible 恒真，不可信）
-                if d > 0.5 {
-                    self.cursorMoveSamples += 1
-                    if d > self.cursorMoveMax { self.cursorMoveMax = d }
-                }
+                let d = hypot(cur.x - self.frozenPoint.x, cur.y - self.frozenPoint.y)
                 if d > self.maxDrift { self.maxDrift = d }
                 // 正常情况下（HID 层已吞事件 + 已解耦）光标一步都不动，d 只会在 1px 噪声内。
                 // 一旦超过 3px 就说明真有事件漏过去了：立刻拽回并重新解耦，
                 // 并且这一下必须记账——leaks 只要不是 0，就说明 tap 还在被系统停用。
-                if d > 1.5 {
+                if d > 3.0 {
                     self.driftLeaks += 1
                     self.pinToFrozen()
                     self.pinStreak += 1
@@ -1251,9 +1225,6 @@ final class KVMService: ObservableObject {
 
     private func beginCapture(_ host: String) {
         guard !_cap else { return }                    // tap 线程可能连续触发，主线程只接管一次
-        // 接收态绝不允许同时抓取：两边都抓取时，一边投递的 warp 会被自己当成本机位移再发回去，
-        // 用户看到的就是两台机器的指针一起动。撞上就丢掉这次抓取，让对端先收尾。
-        guard !_rcv else { dbg("begin denied: 正在接收对端事件"); return }
         guard edgeArmed else { dbg("begin denied: not armed"); return }
         // hop 只统计「边沿命中 → 真正接管」这一小段。preFreezeAt 用完立刻清掉：
         // 上一版不清，一次异常（比如 sim 抢了抓取、begin 被 guard 吃掉）之后
@@ -1274,10 +1245,6 @@ final class KVMService: ObservableObject {
         awaitingAck = true
         lastLocalPos = NSEvent.mouseLocation
         frozenPoint = lastLocalPos
-        parkPoint = parkCorner()
-        // 立刻把指针挪到最远角（不等漂移检查）：用户视线在出口那条边上，
-        // 指针留在那儿哪怕不动，看起来也是「两个指针」。
-        CGWarpMouseCursorPosition(cgPoint(fromNS: parkPoint))
         accLock.lock(); accDX = 0; accDY = 0; accLock.unlock()
         if !cursorDecoupled { CGAssociateMouseAndMouseCursorPosition(0); cursorDecoupled = true }
         prevTapLoc = lastLocalPos
@@ -1301,7 +1268,6 @@ final class KVMService: ObservableObject {
         maxDrift = 0
         driftLeaks = 0
         cursorLeakFixes = 0
-        cursorMoveSamples = 0; cursorMoveMax = 0
         pinnedWarpCount = 0
         pinStreak = 0
         hardPin = false
@@ -1359,7 +1325,7 @@ final class KVMService: ObservableObject {
         captureHost = nil
         pendingEnterAt = 0
         sendFlagsToPeer()
-        recoupleCursor(at: innerPoint(defaultsTo: frozenPoint == .zero ? NSEvent.mouseLocation : frozenPoint))
+        recoupleCursor(at: innerPoint(defaultsTo: NSEvent.mouseLocation))
         frozenPoint = .zero
         suppressUntil = Date().timeIntervalSince1970 + 0.12
         // 结束时若还按着键，补一条抬起，避免对端停在拖拽态
@@ -1403,7 +1369,7 @@ final class KVMService: ObservableObject {
         }
         captureHost = nil
         sendFlagsToPeer()
-        recoupleCursor(at: innerPoint(defaultsTo: frozenPoint == .zero ? NSEvent.mouseLocation : frozenPoint))
+        recoupleCursor(at: innerPoint(defaultsTo: NSEvent.mouseLocation))
         frozenPoint = .zero
         suppressUntil = Date().timeIntervalSince1970 + 0.12
         status = axTrusted ? "已就绪" : "未授权"
@@ -1554,7 +1520,7 @@ final class KVMService: ObservableObject {
                 captureHost = nil
                 pendingEnterAt = 0
                 edgeArmed = false
-                recoupleCursor(at: innerPoint(defaultsTo: frozenPoint == .zero ? NSEvent.mouseLocation : frozenPoint))
+                recoupleCursor(at: innerPoint(defaultsTo: NSEvent.mouseLocation))
                 frozenPoint = .zero
                 suppressUntil = Date().timeIntervalSince1970 + 0.12
             }
