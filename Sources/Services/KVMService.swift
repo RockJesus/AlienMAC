@@ -739,8 +739,17 @@ final class KVMService: ObservableObject {
         for item in items { send(item) }
     }
 
-    private func forwardMove(dx: Double, dy: Double) {
+    private func forwardMove(dx rawDX: Double, dy rawDY: Double) {
+        // 单条位移夹在 ±200：一次 warp / 一次事件合并异常就能攒出几百像素，
+        // 对端会把指针直接甩出屏幕、当场判定「用户往反方向推了」而交还控制权 ——
+        // 这就是「进去一眨眼就弹回、两边指针看起来都在动」的机械原因。
+        let dx = max(-200, min(200, rawDX))
+        let dy = max(-200, min(200, rawDY))
         guard abs(dx) >= 0.01 || abs(dy) >= 0.01 else { return }
+        fwdSeq += 1
+        if fwdSeq <= 10 || abs(rawDX) > 60 || abs(rawDY) > 60 {
+            dbg("fwd#\(fwdSeq) dx=\(Int(rawDX)) dy=\(Int(rawDY))")
+        }
         accLock.lock(); let hb = heldBtn; accLock.unlock()
         // ts 是发送时刻的墙钟毫秒。绝不能用 CACurrentMediaTime：它是「开机以来」的单调时钟，
         // 两台机器零点不同，相减只会得到负数或天文数字，延迟永远统计不出来（2.30.0 实测踩到）。
@@ -776,6 +785,7 @@ final class KVMService: ObservableObject {
     private var mailGen = 0
     private var postRunning = false
     private var postGen = 0                 // 每轮接收会话自增：投递专线据此丢弃上一轮残留的位置
+    private var fwdSeq = 0                  // 本轮会话已转发的位移条数（诊断用）
     private var parkPoint = CGPoint.zero   // 抓取期间把本机指针「停」到这块屏最远的角落，用户眼睛看不到
     private(set) var cursorMoveSamples = 0   // 抓取期间「本机指针真的挪了」的采样次数（>0.5px 就算）
     private(set) var cursorMoveMax: CGFloat = 0
@@ -998,6 +1008,9 @@ final class KVMService: ObservableObject {
         CGWarpMouseCursorPosition(cgPoint(fromNS: parkPoint))
         CGAssociateMouseAndMouseCursorPosition(0)
         cursorDecoupled = true
+        // warp 本身会派生一条 .mouseMoved（delta 等于整段跳距）。留着他，
+        // 第一拍 flush 就会把几百像素推给对端。这里直接清空累加器。
+        accLock.lock(); accDX = 0; accDY = 0; accLock.unlock()
         if !cursorHidden {
             CGDisplayHideCursor(CGMainDisplayID())
             hideApplied = 1
@@ -1265,6 +1278,7 @@ final class KVMService: ObservableObject {
         // 立刻把指针挪到最远角（不等漂移检查）：用户视线在出口那条边上，
         // 指针留在那儿哪怕不动，看起来也是「两个指针」。
         CGWarpMouseCursorPosition(cgPoint(fromNS: parkPoint))
+        accLock.lock(); accDX = 0; accDY = 0; accLock.unlock()
         if !cursorDecoupled { CGAssociateMouseAndMouseCursorPosition(0); cursorDecoupled = true }
         prevTapLoc = lastLocalPos
         connectOutbound(to: host)
@@ -1282,6 +1296,7 @@ final class KVMService: ObservableObject {
         decoupleCursor()
         hideCursor()
         captureMoves = 0
+        fwdSeq = 0
         accLock.lock(); accDX = 0; accDY = 0; accLock.unlock()
         maxDrift = 0
         driftLeaks = 0
