@@ -700,11 +700,57 @@ final class KVMService: ObservableObject {
     private func forwardMove(dx: Double, dy: Double) {
         guard abs(dx) >= 0.4 || abs(dy) >= 0.4 else { return }
         accLock.lock(); let hb = heldBtn; accLock.unlock()
-        var p: [String: Any] = ["t": "m", "dx": dx, "dy": dy]
+        // ts 是发送时刻的墙钟毫秒。绝不能用 CACurrentMediaTime：它是「开机以来」的单调时钟，
+        // 两台机器零点不同，相减只会得到负数或天文数字，延迟永远统计不出来（2.30.0 实测踩到）。
+        // 两台都走 NTP，墙钟差在 1ms 内，用来判断手感足够。
+        var p: [String: Any] = ["t": "m", "dx": dx, "dy": dy, "ts": Date().timeIntervalSince1970 * 1000]
         // 按住键时的移动必须让对端还原成 *MouseDragged，否则窗口根本不会跟着走
         if hb >= 0 { p["bd"] = hb }
         send(p)
         bumpEventsSent()
+    }
+
+    // MARK: 移动链路遥测（接收端统计，供 /api/kvm/status 与真机手感对照）
+
+    private let moveStatLock = NSLock()
+    private var mMoveCount = 0            // 本统计窗口内收到的 m 消息数
+    private var mMoveWindowStart = CACurrentMediaTime()
+    private var mMoveRate = 0.0           // 每秒消息数
+    private var mLatEma = 0.0             // 延迟指数平均（ms）
+    private var mLatMax = 0.0             // 最大延迟（ms）
+    private var mLatBase = Double.nan       // 一轮会话内 (接收端墙钟 - 发送端时间戳) 的最小值 = 钟差 + 最小传输耗时
+
+    private func noteMoveReceived(rawMs: Double?) {
+        moveStatLock.lock()
+        mMoveCount += 1
+        if let raw = rawMs, raw > -2000, raw < 2000 {
+            // 两台机的墙钟不可能完全一致（实测差 40ms 上下），所以绝对值没有意义。
+            // 取「本轮最小值」当基准：它吃掉钟差 + 最小单程耗时，剩下的就是额外延迟（排队/抖动）。
+            if mLatBase.isNaN || raw < mLatBase { mLatBase = raw }
+            let lat = raw - mLatBase
+            mLatEma = mLatEma == 0 ? lat : mLatEma * 0.85 + lat * 0.15
+            if lat > mLatMax { mLatMax = lat }
+        }
+        let now = CACurrentMediaTime()
+        let dt = now - mMoveWindowStart
+        if dt >= 1.0 {
+            mMoveRate = Double(mMoveCount) / dt
+            mMoveCount = 0
+            mMoveWindowStart = now
+        }
+        moveStatLock.unlock()
+    }
+
+    /// mrate: 对端每秒推来多少条移动；mlat/mlatMax: 相对本轮的额外延迟（ms）
+    var moveLatencyEma: Double { moveStatLock.lock(); defer { moveStatLock.unlock() }; return mLatEma }
+    var moveLatencyMax: Double { moveStatLock.lock(); defer { moveStatLock.unlock() }; return mLatMax }
+    var moveRate: Double { moveStatLock.lock(); defer { moveStatLock.unlock() }; return mMoveRate }
+
+    func resetMoveStats() {
+        moveStatLock.lock()
+        mMoveCount = 0; mMoveWindowStart = CACurrentMediaTime()
+        mMoveRate = 0; mLatEma = 0; mLatMax = 0; mLatBase = Double.nan
+        moveStatLock.unlock()
     }
 
     /// 120Hz 的 pin 队列不能直接改 @Published：Combine 会在该队列上同步求值
@@ -818,28 +864,34 @@ final class KVMService: ObservableObject {
             self.flushMoves()
             self.flushOut()
             // 每个 tick 都重申一次解耦：warp 与外部 app 都会把 association 改回 1，
-            // 一旦回到关联状态，物理鼠标就直接驱动本机光标（「两边同时动」）
+            // 一旦回到关联状态，物理鼠标就直接驱动本机光标（「两边同时动」）。
+            // 这一句是纯 C 调用，成本可以忽略，必须每拍都喊。
             CGAssociateMouseAndMouseCursorPosition(0)
-            let cur = NSEvent.mouseLocation
-            let d = hypot(cur.x - self.frozenPoint.x, cur.y - self.frozenPoint.y)
-            if d > self.maxDrift { self.maxDrift = d }
-            // 正常情况（HID 层已吞掉事件 + 已解耦）光标一步都不动。
-            // 只有真的被系统挪开才 warp 纠正，阈值放到 8px：频繁 warp 反而会让指针跳。
-            if d > 8.0 {
-                self.pinToFrozen()
-                self.pinStreak += 1
-                if self.pinStreak == 5 {
-                    self.dbg("⚠️ 指针持续漂移 drift=\(Int(d))px layer=\(self.tapLayer)，已 warp+重新解耦")
+            self.reassertDecoupleTick += 1
+            // 光标位置不再每拍都查：NSEvent.mouseLocation 要问 WindowServer，
+            // 250Hz 地查会把串行队列（同时也是收包队列）拖出抖动，指针就一卡一卡。
+            // 改成每 8 拍（32ms）对一次真实位置，漂移照样能在 32ms 内发现。
+            if self.reassertDecoupleTick % 8 == 0 {
+                let cur = NSEvent.mouseLocation
+                let d = hypot(cur.x - self.frozenPoint.x, cur.y - self.frozenPoint.y)
+                if d > self.maxDrift { self.maxDrift = d }
+                // 正常情况（HID 层已吞掉事件 + 已解耦）光标一步都不动。
+                // 只有真的被系统挪开才 warp 纠正，阈值 8px：频繁 warp 反而会让指针跳。
+                if d > 8.0 {
+                    self.pinToFrozen()
+                    self.pinStreak += 1
+                    if self.pinStreak == 5 {
+                        self.dbg("⚠️ 指针持续漂移 drift=\(Int(d))px layer=\(self.tapLayer)，已 warp+重新解耦")
+                    }
+                } else {
+                    self.pinStreak = 0
                 }
-            } else {
-                self.pinStreak = 0
+                if self.pinStreak >= 5 { self.hardPin = true }
             }
-            if self.pinStreak >= 5 { self.hardPin = true }
             // 抓取期间本机光标必须不可见：有东西（别的 app、NSCursor.unhide）把它重新显示出来，
             // 用户就会看见两个指针。CGCursorIsVisible 在新 SDK 已移除，这里改成每 2 秒重压一次；
             // 隐藏是计数式的，退出时多喊几次 show 一定能把计数清回去，不会留下「光标永远不见」。
-            self.reassertDecoupleTick += 1
-            if self.cursorHidden, self.reassertDecoupleTick % 250 == 0 {
+            if self.cursorHidden, self.reassertDecoupleTick % 500 == 0 {
                 CGDisplayHideCursor(CGMainDisplayID())
                 self.cursorRehides += 1
             }
@@ -974,11 +1026,18 @@ final class KVMService: ObservableObject {
         pinnedWarpCount = 0
         pinStreak = 0
         hardPin = false
+        reassertDecoupleTick = 0
+        resetMoveStats()
+        pinnedWarpCount = 0
+        pinStreak = 0
+        hardPin = false
         pinToFrozen()
         startPinTimer()
         pendingEnterAt = Date().timeIntervalSince1970
+        // ts 用墙钟毫秒：对端拿它和本机时钟比一次，就算出两台机的钟差（两台各自 NTP，差几十毫秒很正常）
         send(["t": "enter", "side": side.rawValue, "sid": sid, "nx": Double(norm),
-              "w": Double(screen.width), "h": Double(screen.height)])
+              "w": Double(screen.width), "h": Double(screen.height),
+              "ts": Date().timeIntervalSince1970 * 1000])
     }
 
     // 对端在 1.2 秒内没有回 ack，说明这条边其实没接通：立刻退回本机，不留一个假抓取状态
@@ -1144,6 +1203,9 @@ final class KVMService: ObservableObject {
             }
             inOvershoot = 0
             overCount = 0
+            resetMoveStats()
+            // 每轮会话重新取基准：两台机墙钟差几十毫秒很正常，绝对值没意义，
+            // 只统计相对本轮最小值的额外延迟（排队/抖动）
             inSid = incomingSid
             setRcv(true)
             idleStrikes = 0
@@ -1211,6 +1273,8 @@ final class KVMService: ObservableObject {
         case "m":
             guard _rcv else { return }
             idleStrikes = 0
+            // 单程延迟：发送端写 ts（单调时钟），这里减出「采集→落地」的真实耗时
+            noteMoveReceived(rawMs: (obj["ts"] as? Double).map { Date().timeIntervalSince1970 * 1000 - $0 })
             let dx = (obj["dx"] as? Double ?? 0) * recvScale.width
             let dy = (obj["dy"] as? Double ?? 0) * recvScale.height
             let screen = cachedScreen
@@ -1446,9 +1510,28 @@ final class KVMService: ObservableObject {
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             req.httpBody = data
             req.timeoutInterval = 8
-            URLSession.shared.dataTask(with: req).resume()
+            // 回执要读回来：对端若判「缺 kind」会回 200 + 错误串，旧写法连结果都不看，
+            // 复制后粘不出来时完全无从判断是没发到还是被拒
+            URLSession.shared.dataTask(with: req) { [weak self] resp, _, err in
+                guard let self else { return }
+                if let err {
+                    self.clipsOutFailed += 1
+                    self.lastClipError = "发往 \(host) 失败：\(err.localizedDescription)"
+                    self.dbg("clip→\(host) err=\(err.localizedDescription)")
+                    return
+                }
+                if let d = resp as? Data, let s = String(data: d, encoding: .utf8), !s.isEmpty, s != "ok" {
+                    self.lastClipError = "对端拒收：\(s.prefix(80))"
+                    self.dbg("clip→\(host) rejected=\(s.prefix(80))")
+                } else {
+                    self.clipsOutOK += 1
+                }
+            }.resume()
         }
     }
+
+    private(set) var clipsOutOK = 0
+    private(set) var clipsOutFailed = 0
 
     private func sendFiles(_ urls: [URL]) {
         var items: [[String: Any]] = []
@@ -1472,20 +1555,33 @@ final class KVMService: ObservableObject {
         return hosts.isEmpty ? nil : hosts
     }
 
-    /// WebBridge 收到对端发来的剪贴板
-    func applyClip(_ body: [String: Any]) {
-        guard enabled, clipboardEnabled, let kind = body["kind"] as? String else { return }
+    /// WebBridge 收到对端发来的剪贴板。
+    /// 返回一句结果描述：ok 的空串表示已落地，非空表示被拒（WebBridge 会把它回给调用方，
+    /// 排查时不用再猜「为什么粘不出来」——旧版缺 kind 就静默 return，谁也看不出发生了什么）。
+    @discardableResult
+    func applyClip(_ body: [String: Any]) -> String {
+        guard enabled else { return "本机 KVM 未开启" }
+        guard clipboardEnabled else { return "剪贴板同步已关闭" }
+        // 兼容旧客户端/手工调试：只给 text 不给 kind 时按文本处理
+        var kind = body["kind"] as? String
+        if kind == nil, body["text"] is String { kind = "text" }
+        guard let kind else {
+            lastClipError = "缺少 kind，且不含 text 字段，已丢弃"
+            dbg("clip 拒收：keys=\(Array(body.keys))")
+            return lastClipError
+        }
         let pb = NSPasteboard.general
         pb.clearContents()
+        var applied = false
         switch kind {
         case "text":
-            if let s = body["text"] as? String { pb.setString(s, forType: .string) }
-            lastClipSummary = "收到文本"
+            if let s = body["text"] as? String { applied = pb.setString(s, forType: .string) }
+            lastClipSummary = applied ? "收到文本" : "文本为空"
         case "image":
             if let b64 = body["png"] as? String, let d = Data(base64Encoded: b64), let img = NSImage(data: d) {
-                pb.writeObjects([img])
+                applied = pb.writeObjects([img])
             }
-            lastClipSummary = "收到图片"
+            lastClipSummary = applied ? "收到图片" : "图片数据无法解析"
         case "files":
             let list = body["items"] as? [[String: Any]] ?? []
             let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first!
@@ -1499,11 +1595,20 @@ final class KVMService: ObservableObject {
                 try? d.write(to: dst)
                 urls.append(dst)
             }
-            if !urls.isEmpty { pb.writeObjects(urls as [NSURL]) }
-            lastClipSummary = "收到文件 \(urls.count) 个"
+            if !urls.isEmpty { applied = pb.writeObjects(urls as [NSURL]) }
+            lastClipSummary = applied ? "收到文件 \(urls.count) 个" : "文件写入失败"
         default:
-            break
+            lastClipError = "未知 kind=\(kind)，已丢弃"
+            dbg("clip 拒收：kind=\(kind)")
+            return lastClipError
         }
         lastChangeCount = pb.changeCount
+        lastClipError = applied ? "" : lastClipSummary
+        return applied ? "" : lastClipError
     }
+
+    /// 最近一次剪贴板接收的失败原因（成功时为空串）
+    private(set) var lastClipError = ""
+    private(set) var clipsIn = 0
+    func noteClipReceived() { clipsIn += 1 }
 }

@@ -384,9 +384,30 @@ final class WebBridge: ObservableObject {
 
         case ("POST", "/api/kvm/clip"):
             if let object = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] {
-                DispatchQueue.main.async { KVMService.shared.applyClip(object) }
+                // 把接收结果原样回给发送方：空串 = ok，非空 = 被拒原因（缺 kind / 未知 kind / 写失败）
+                DispatchQueue.main.async {
+                    KVMService.shared.noteClipReceived()
+                    let verdict = KVMService.shared.applyClip(object)
+                    self.respond(conn, status: 200, type: "text/plain; charset=utf-8",
+                                 body: Data(verdict.utf8))
+                }
+            } else {
+                respond(conn, status: 200, type: "text/plain; charset=utf-8",
+                        body: Data("body 不是 JSON 对象".utf8))
             }
-            respond(conn, status: 200, type: "application/json; charset=utf-8", body: Data("{\"ok\":true}".utf8))
+
+        case ("GET", "/api/kvm/clip"):
+            // 剪贴板状态自检：最近一次接收摘要 / 拒收原因 / 收发计数
+            let js: [String: Any] = [
+                "last": KVMService.shared.lastClipSummary,
+                "err": KVMService.shared.lastClipError,
+                "in": KVMService.shared.clipsIn,
+                "outOK": KVMService.shared.clipsOutOK,
+                "outFail": KVMService.shared.clipsOutFailed,
+                "enabled": KVMService.shared.clipboardEnabled
+            ]
+            let data = (try? JSONSerialization.data(withJSONObject: js)) ?? Data()
+            respond(conn, status: 200, type: "application/json; charset=utf-8", body: data)
 
         case ("POST", "/api/kvm/trust"):
             DispatchQueue.main.async { KVMService.shared.requestAccessibility(); KVMService.shared.openAccessibilitySettings() }
@@ -436,6 +457,13 @@ final class WebBridge: ObservableObject {
                 "layer": KVMService.shared.tapLayer,
                 "rehides": KVMService.shared.cursorRehides,
                 "hard": KVMService.shared.hardPin,
+                "mlat": (KVMService.shared.moveLatencyEma * 10).rounded() / 10,
+                "mlatMax": (KVMService.shared.moveLatencyMax * 10).rounded() / 10,
+                "mrate": (KVMService.shared.moveRate * 10).rounded() / 10,
+                "cliErr": KVMService.shared.lastClipError,
+                "clipIn": KVMService.shared.clipsIn,
+                "clipOutOK": KVMService.shared.clipsOutOK,
+                "clipOutFail": KVMService.shared.clipsOutFailed,
                 "hidden": KVMService.shared.cursorHidden,
                 "decoupled": KVMService.shared.cursorDecoupledNow,
                 "tapDisabled": KVMService.shared.tapDisabledCount,
