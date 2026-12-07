@@ -99,6 +99,8 @@ final class KVMService: ObservableObject {
     private(set) var driftLeaks = 0      // 抓取期间发现光标真被推动的次数（>3px 才算）
     private var preFreezeAt: TimeInterval = 0
     private var hideApplied = 0          // 累计压了几次隐藏：CGDisplay 隐藏是计数式的，show 必须等量还
+    private var hideRetry = 0            // 本轮会话补压次数（有上限，绝不再无限磨计数）
+    private var nsHideCount = 0          // NSCursor.hide 的配对计数
 
     /// 系统光标此刻到底可不可见。
     /// CGCursorIsVisible 在 15.x SDK 头文件里已移除，但符号还在，dlsym 拿得到；
@@ -968,9 +970,13 @@ final class KVMService: ObservableObject {
         }
         if !cursorHidden {
             CGDisplayHideCursor(CGMainDisplayID())
-            hideApplied += 1
+            hideApplied = 1
             cursorHidden = true
-            DispatchQueue.main.async { KVMService.invisibleCursor.set() }
+            nsHideCount = 1
+            DispatchQueue.main.async {
+                NSCursor.hide()
+                KVMService.invisibleCursor.set()
+            }
         }
     }
 
@@ -1037,12 +1043,19 @@ final class KVMService: ObservableObject {
             // 并且每 100ms 重压一次隐藏——隐藏是计数式的，退出时多喊几次 show 一定能把计数清回去。
             // 只在「确实又被显示出来」时才补压一次。无条件每 100ms 压一次会把隐藏计数堆到
             // 几十上百，交还时 show 根本还不回去，结果指针永久消失（2.30.1 自测踩到过）。
+            // 补压必须有上限：CGDisplay*Cursor 的隐藏是全局计数，每现一次压一次会把计数堆到几百，
+            // 交还时 show 还不回去，指针就永久消失；更要命的是这些调用会把 association 打回 1，
+            // 压一次就让物理鼠标把本机指针推一下 —— 用户看到的正是「两台机器的鼠标同时动」。
+            // 现在最多补压 2 次，且用 NSCursor.hide（纯 AppKit 层，不动 association），
+            // 压完立刻重申解耦。
             if self.reassertDecoupleTick % 25 == 0,
-               self.cursorHidden, self.cursorVisibleNow {
+               self.cursorHidden, self.cursorVisibleNow, self.hideRetry < 2 {
+                self.hideRetry += 1
                 self.cursorLeakFixes += 1
-                CGDisplayHideCursor(CGMainDisplayID())
-                self.hideApplied += 1
                 self.cursorRehides += 1
+                self.nsHideCount += 1
+                DispatchQueue.main.async { NSCursor.hide() }
+                CGAssociateMouseAndMouseCursorPosition(0)
             }
         }
         t.resume()
@@ -1070,22 +1083,36 @@ final class KVMService: ObservableObject {
 
     private func hideCursor() {
         guard !cursorHidden else { return }
+        hideRetry = 0
+        nsHideCount = 1
         CGDisplayHideCursor(CGMainDisplayID())
-        hideApplied += 1
+        hideApplied = 1
         cursorHidden = true
-        DispatchQueue.main.async { KVMService.invisibleCursor.set() }
+        DispatchQueue.main.async {
+            NSCursor.hide()
+            KVMService.invisibleCursor.set()
+        }
+        // CGDisplayHideCursor 自己就会把 association 打回 1，藏完必须马上再解耦
+        if _cap { CGAssociateMouseAndMouseCursorPosition(0) }
         dbg("cursor hidden")
     }
 
     private func showCursor() {
         guard cursorHidden else { return }
-        // 隐藏是计数式的：压过几次就得 show 几次。固定喊 3 次不够，抓取一长，
-        // 隐藏计数远大于 3，交还后指针就永久消失。按实际次数等量还，再补 3 次兜底。
-        let n = hideApplied + 3
+        // 隐藏是计数式的：压过几次就还几次，一次不多一次不少。
+        // 旧写法每次固定多喊 3 次，加上补压磨出来的几百次计数，交还后指针会「消失」或反过来
+        // 被 show 打穿（visible 却没人管），两种都在真机上见过。
+        let n = max(1, hideApplied)
         for _ in 0..<n { CGDisplayShowCursor(CGMainDisplayID()) }
+        let ns = max(1, nsHideCount)
+        DispatchQueue.main.async {
+            for _ in 0..<ns { NSCursor.unhide() }
+            NSCursor.arrow.set()
+        }
         hideApplied = 0
+        hideRetry = 0
+        nsHideCount = 0
         cursorHidden = false
-        DispatchQueue.main.async { NSCursor.arrow.set() }
         dbg("cursor shown (x\(n))")
     }
 
