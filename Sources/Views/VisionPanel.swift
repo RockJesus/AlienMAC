@@ -7,7 +7,7 @@ struct VisionPanel: View {
     @State private var selectedID: String?
 
     var body: some View {
-        ScrollView(.vertical, showsIndicators: false) {
+        ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
                     PanelPageHeader(title: "视觉与在场", subtitle: "摄像头 · IR 检测 · 在场判定") {

@@ -47,7 +47,7 @@ struct ThermalPanel: View {
     }
 
     var body: some View {
-        ScrollView(.vertical, showsIndicators: false) {
+        ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: PanelMetrics.cardSpacing) {
                 PanelPageHeader(title: "散热与传感器",
                                 subtitle: "\(snap.machineClass) · SMC 全键扫描 \(snap.scannedKeys) 键 · \(Int(sampleSeconds)) 秒采样") {

@@ -47,7 +47,7 @@ struct LanPanel: View {
             case .kvm:
                 kvmPage
             case .phone:
-                ScrollView(.vertical, showsIndicators: false) {
+                ScrollView(.vertical) {
                     MobileAccessView(inline: true)
                 }
                 .panelScrollGutter()
