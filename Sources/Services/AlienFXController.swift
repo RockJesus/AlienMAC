@@ -365,17 +365,6 @@ final class AlienFXController: ObservableObject {
         }
     }
 
-    /// 设置电源按钮颜色（特殊处理：遍历所有电源状态块，避免蓝色底色叠加）
-    func setPowerButton(color: RGBColor, effect: LightEffect = .color, color2: RGBColor? = nil, tempo: UInt16 = 2000) {
-        hid.setPowerButtonColor(effect: effect, color1: color, color2: color2, tempo: tempo) { [weak self] success in
-            if success {
-                self?.log("电源按钮颜色已设置（含所有电源状态块）")
-            } else {
-                self?.log("电源按钮设置失败")
-            }
-        }
-    }
-
     // MARK: - 预设效果
 
     /// 呼吸效果（所有灯区）

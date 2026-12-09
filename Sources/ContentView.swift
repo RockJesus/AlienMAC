@@ -1635,7 +1635,7 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Spacer(minLength: 8)
-                PanelPillButton(title: "全选") { viewModel.selectedZones = Set(LightZone.allIndividual) }
+                PanelPillButton(title: "全选") { viewModel.selectedZones = Set(LightZone.orderedHardware) }
                 PanelPillButton(title: "清空") {
                     viewModel.selectedZones.removeAll()
                     viewModel.selectedKeys.removeAll()
@@ -1643,7 +1643,7 @@ struct ContentView: View {
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 7, alignment: .leading)],
                       alignment: .leading, spacing: 7) {
-                ForEach(LightZone.allIndividual) { zone in
+                ForEach(LightZone.orderedHardware) { zone in
                     ZonePill(zone: zone,
                              selected: viewModel.selectedZones.contains(zone),
                              hovered: viewModel.hoveredZone == zone,
@@ -2669,9 +2669,12 @@ struct ContentView: View {
                             .font(.system(size: 13 * AppTheme.fontScale)).foregroundColor(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         Divider().padding(.vertical, 2)
+                        Text("本机电源键无独立 RGB，指示灯由固件按电源状态（AC/DC/充电/睡眠）自动点亮；下列颜色与亮度只影响 3D 预览，不会下发到设备。")
+                            .font(.system(size: 13 * AppTheme.fontScale)).foregroundColor(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                         Toggle("电源键灯效跟随灯区颜色", isOn: $viewModel.powerButton.lightFollowsZone)
                         HStack(spacing: 10) {
-                            ColorPicker("颜色", selection: $viewModel.powerButton.lightColor, supportsOpacity: false)
+                            ColorPicker("预览颜色", selection: $viewModel.powerButton.lightColor, supportsOpacity: false)
                                 .frame(width: 108, alignment: .leading)
                                 .disabled(viewModel.powerButton.lightFollowsZone)
                             Slider(value: $viewModel.powerButton.lightBrightness, in: 0...100, step: 5)
@@ -2679,7 +2682,7 @@ struct ContentView: View {
                                 .font(.system(.caption, design: .monospaced))
                                 .frame(width: 40, alignment: .trailing)
                         }
-                        Text("外圈光与外星人头图标以该亮度点亮，0% 即熄灭。")
+                        Text("预览仅作用于 3D 模型上的电源键材质，真机指示灯不受此设置影响。")
                             .font(.system(size: 13 * AppTheme.fontScale)).foregroundColor(.secondary)
                     }
 
@@ -2850,7 +2853,7 @@ struct ContentView: View {
 
     private var selectedZoneDescription: String {
         if viewModel.selectedZones.isEmpty { return "全部灯区" }
-        if viewModel.selectedZones.count == LightZone.allIndividual.count { return "全部灯区" }
+        if viewModel.selectedZones.count == LightZone.orderedHardware.count { return "全部灯区" }
         if viewModel.selectedZones.count == 1 { return viewModel.selectedZones.first?.displayName ?? "1 个灯区" }
         return "\(viewModel.selectedZones.count) 个选中灯区"
     }

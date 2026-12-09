@@ -145,19 +145,19 @@ struct LightZone: OptionSet, Identifiable, Codable, Hashable {
 
     var id: UInt32 { rawValue }
 
-    // MARK: 官方 11 盏灯（rawValue 仅作稳定位标识，掩码见 hardwareAddress）
+    // MARK: 官方 11 盏灯（rawValue 仅作 UI 位标识；下发坐标见下方 wireAddress：ZoneID / LedID / mask）
 
-    static let keyboardLeft     = LightZone(rawValue: 1 << 3)   // group 1  · 0x000001 Keyboard Left
-    static let keyboardMidLeft  = LightZone(rawValue: 1 << 2)   // group 2  · 0x000002 Keyboard Middle Left
-    static let keyboardMidRight = LightZone(rawValue: 1 << 1)   // group 3  · 0x000002 Keyboard Middle Right
-    static let keyboardRight    = LightZone(rawValue: 1 << 0)   // group 4  · 0x000004 Keyboard Right
-    static let alienHead        = LightZone(rawValue: 1 << 5)   // group 5  · 0x02000000 Alienhead
-    static let screenLogo       = LightZone(rawValue: 1 << 6)   // group 6  · 0x000010 Logo
-    static let touchpad         = LightZone(rawValue: 1 << 7)   // group 7  · 0x000002 Touchpad
-    static let tronLeft         = LightZone(rawValue: 1 << 10)  // group 10 · 0x000001 Left Tron
-    static let tronRight        = LightZone(rawValue: 1 << 11)  // group 11 · 0x000004 Right Tron
-    static let lcdPanelLeft     = LightZone(rawValue: 1 << 12)  // group 12 · 0x000008 LCD Panel Left
-    static let lcdPanelRight    = LightZone(rawValue: 1 << 13)  // group 13 · 0x000020 LCD Panel Right
+    static let keyboardLeft     = LightZone(rawValue: 1 << 3)   // ZoneID 2 · LedID 3 · mask 0x000008 键盘左
+    static let keyboardMidLeft  = LightZone(rawValue: 1 << 2)   // ZoneID 3 · LedID 2 · mask 0x000004 键盘中左
+    static let keyboardMidRight = LightZone(rawValue: 1 << 1)   // ZoneID 4 · LedID 1 · mask 0x000002 键盘中右
+    static let keyboardRight    = LightZone(rawValue: 1 << 0)   // ZoneID 5 · LedID 0 · mask 0x000001 键盘右
+    static let alienHead        = LightZone(rawValue: 1 << 5)   // ZoneID 6 · LedID 5 · mask 0x000020 顶盖头像
+    static let screenLogo       = LightZone(rawValue: 1 << 6)   // ZoneID 7 · LedID 6 · mask 0x000040 屏幕 Logo
+    static let touchpad         = LightZone(rawValue: 1 << 7)   // ZoneID 8 · LedID 7 · mask 0x000080 触摸板
+    static let tronLeft         = LightZone(rawValue: 1 << 10)  // ZoneID 9  · LedID 10 · mask 0x000400 左侧灯带
+    static let tronRight        = LightZone(rawValue: 1 << 11)  // ZoneID 10 · LedID 11 · mask 0x000800 右侧灯带
+    static let lcdPanelLeft     = LightZone(rawValue: 1 << 12)  // ZoneID 11 · LedID 12 · mask 0x001000 屏下左灯条
+    static let lcdPanelRight    = LightZone(rawValue: 1 << 13)  // ZoneID 12 · LedID 13 · mask 0x002000 屏下右灯条
 
     /// 1x5 宏键：官方标 `OnlyForBrightnessSupport = true`，LightFX 根本不枚举它，
     /// 也没有可寻址的组/掩码 —— 只作为 3D 模型与亮度说明保留，不参与颜色下发。
@@ -165,7 +165,8 @@ struct LightZone: OptionSet, Identifiable, Codable, Hashable {
 
     // MARK: 非掩码灯区
 
-    /// 电源按钮：不在颜色掩码里，走 0x08 电源状态块（bit8 是死位，仅作 UI 占位）
+    /// 电源按钮：17 R4 无可寻址 RGB（官方 Leds 表无此灯，EC/固件按电源状态自动指示），
+    /// 仅作 UI / 3D 预览占位，不构造颜色帧下发。
     static let powerButton      = LightZone(rawValue: 1 << 8)   // 0x000100 占位，非硬件灯
 
     /// 顶盖 A 面装饰（仅 3D 模型）

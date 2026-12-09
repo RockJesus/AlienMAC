@@ -241,7 +241,7 @@ final class LightingViewModel: ObservableObject {
     private var marqueeOffset = 0
     private let marqueeColors: [Color] = [.red, .orange, .yellow, .green, .cyan, .blue, Color(red: 0.5, green: 0, blue: 1)]
     private let marqueeZoneOrder: [LightZone] = [
-        .macroKeys, .keyboardLeft, .keyboardMidLeft, .keyboardMidRight, .keyboardRight,
+        .keyboardLeft, .keyboardMidLeft, .keyboardMidRight, .keyboardRight,
         .touchpad, .tronLeft, .tronRight, .lcdPanelLeft, .lcdPanelRight,
         .alienHead, .screenLogo
     ]
@@ -387,14 +387,14 @@ final class LightingViewModel: ObservableObject {
     // MARK: - 键盘灯单独控制（语音 / 定时任务）
 
     private var keyboardZones: LightZone {
-        [.macroKeys, .keyboardLeft, .keyboardMidLeft, .keyboardMidRight, .keyboardRight]
+        [.keyboardLeft, .keyboardMidLeft, .keyboardMidRight, .keyboardRight]
             .reduce(LightZone()) { $0.union($1) }
     }
 
     /// 键盘灯上一次亮着的配置，用于重新点亮时还原颜色/效果
     private var lastKeyboardOn: ZoneSnapshot?
 
-    /// 只开/关键盘区域（宏键、左右中键区、数字键盘），其它灯区不动
+    /// 只开/关键盘区域（左右中键区、数字键盘），其它灯区不动；宏键仅亮度，不在此列
     func setKeyboardLights(on: Bool) {
         if on {
             let snapshot = lastKeyboardOn ?? currentSnapshot()
@@ -756,18 +756,18 @@ final class LightingViewModel: ObservableObject {
         controller.log("预设颜色已应用")
     }
 
-    /// 全选/全不选
+    /// 全选/全不选（仅 11 盏可上色硬件灯；宏键/电源不在颜色选区）
     func toggleSelectAll() {
-        if selectedZones.count == LightZone.allIndividual.count {
+        if selectedZones.count == LightZone.orderedHardware.count {
             selectedZones.removeAll()
         } else {
-            selectedZones = Set(LightZone.allIndividual)
+            selectedZones = Set(LightZone.orderedHardware)
         }
     }
 
-    /// 选择键盘区域
+    /// 选择键盘区域（宏键仅亮度，不进颜色选区）
     func selectKeyboard() {
-        selectedZones = [.macroKeys, .keyboardLeft, .keyboardMidLeft, .keyboardMidRight, .keyboardRight]
+        selectedZones = [.keyboardLeft, .keyboardMidLeft, .keyboardMidRight, .keyboardRight]
     }
 
     /// 从 AWCC 6.x 官方动画名一键套用：空选区按全灯区处理，节奏取官方 durations 首值
@@ -1342,7 +1342,7 @@ final class LightingViewModel: ObservableObject {
             }
 
             // 3. 电源按钮：17 R4 官方 Leds 表里没有它的可寻址灯，颜色无处可下发，
-            //    仅保留 UI 占位（不再调用 setPowerButton 以免显示「设置失败」）
+            //    仅保留 UI / 3D 预览占位（无下发链路）
         }
 
         // 更新 UI 预览

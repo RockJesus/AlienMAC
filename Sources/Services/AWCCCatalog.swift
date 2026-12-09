@@ -20,6 +20,8 @@ import Foundation
 struct AWCCPaletteEntry: Codable, Hashable, Identifiable {
     var name: String
     var argb: String
+    /// 真机实际下发色（DLL RealColor）；缺失时退回 `argb`。当前缓存尚未回灌该列。
+    var realArgb: String?
     var id: String { argb }
 }
 
