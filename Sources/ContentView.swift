@@ -127,8 +127,6 @@ struct ContentView: View {
     @State private var showDebug = false
     /// 右下角「提交设备」浮层（内嵌，不弹独立窗口）
     @State private var showDeviceReport = false
-    /// 侧边栏悬停项（胶囊微亮反馈）
-    @State private var hoveredPage: SidebarPage?
     @State private var showSavePresetSheet = false
     /// 预设面板是二级 sheet，不能再往它上面弹 sheet，改成面板内联命名
     @State private var inlinePresetNaming = false
@@ -620,18 +618,18 @@ struct ContentView: View {
 
     private var controlPanel: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                sidebarRail
+            VStack(spacing: 0) {
+                sidebarNav
                 Rectangle()
                     .fill(Color.white.opacity(0.05))
-                    .frame(width: 1)
-                    .padding(.vertical, 16)
+                    .frame(height: 1)
+                    .padding(.horizontal, PanelMetrics.pagePadding)
                 sidebarContent
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
             panelStatusBar
         }
-        .frame(width: 620)
+        .frame(width: 510)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(
@@ -924,52 +922,23 @@ struct ContentView: View {
         page = item
     }
 
-    /// 竖排一级入口：与面板同一套胶囊，选中青色、悬停微亮
-    private var sidebarRail: some View {
-        VStack(spacing: 3) {
-            ForEach(SidebarPage.allCases.filter { $0 != .presets && $0 != .models && $0 != .touchpad && $0 != .keys }) { item in
-                let active = page == item
-                let hovered = hoveredPage == item
-                Button {
-                    handleSidebarTap(item)
-                } label: {
-                    VStack(spacing: 3) {
-                        Image(systemName: item.icon)
-                            .font(.system(size: 14 * AppTheme.fontScale, weight: active ? .semibold : .regular))
-                        Text(item.title)
-                            .font(.system(size: 10 * AppTheme.fontScale, weight: active ? .medium : .regular))
-                            .lineLimit(1)
+    /// 顶部横向一级入口：与模块 tab 同一套胶囊，选中青色
+    private var sidebarNav: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            GlassPillGroup {
+                ForEach(SidebarPage.allCases.filter { $0 != .presets && $0 != .models && $0 != .touchpad && $0 != .keys }) { item in
+                    GlassPill(title: item.title,
+                              icon: item.icon,
+                              kind: page == item ? .accent : .normal,
+                              hint: item.title) {
+                        handleSidebarTap(item)
                     }
-                    .frame(width: 58, height: 44)
-                    .background(
-                        Capsule(style: .continuous).fill(
-                            active ? Color.cyan.opacity(0.20)
-                                   : Color.white.opacity(hovered ? 0.09 : 0.04)
-                        )
-                    )
-                    .overlay(
-                        Capsule(style: .continuous)
-                            .stroke(active ? Color.cyan.opacity(0.55) : Color.white.opacity(hovered ? 0.14 : 0.06),
-                                    lineWidth: 1)
-                    )
-                    .overlay(
-                        Capsule(style: .continuous)
-                            .inset(by: 1.5)
-                            .stroke(Color.cyan.opacity(active ? 0.28 : 0), lineWidth: 1)
-                    )
-                    .foregroundColor(active ? .cyan : Color.white.opacity(hovered ? 0.8 : 0.6))
-                    .shadow(color: active ? Color.cyan.opacity(0.3) : .clear, radius: 6)
-                    .contentShape(Capsule())
                 }
-                .buttonStyle(.plain)
-                .onHover { hoveredPage = $0 ? item : (hoveredPage == item ? nil : hoveredPage) }
-                .help(item.title)
             }
-            Spacer(minLength: 0)
+            .padding(.horizontal, PanelMetrics.pagePadding)
+            .padding(.top, 12)
+            .padding(.bottom, 10)
         }
-        .padding(.vertical, 12)
-        .padding(.horizontal, 7)
-        .frame(width: 72)
     }
 
     /// 右侧内容：灯效页保留原模块 tab；其它一级入口把原弹窗内容内联
