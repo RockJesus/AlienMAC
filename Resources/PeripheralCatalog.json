@@ -133,10 +133,10 @@
       "version": "1.0.0.0",
       "vendor": "Dell",
       "category": "显示器",
-      "family": "none",
+      "family": "chassisV4",
       "reportID": 0,
-      "payload": 0,
-      "brightnessScale": 0
+      "payload": 34,
+      "brightnessScale": 100
     },
     {
       "vid": 6268,
@@ -148,10 +148,10 @@
       "version": "1.0.0.0",
       "vendor": "Dell",
       "category": "显示器",
-      "family": "none",
+      "family": "chassisV4",
       "reportID": 0,
-      "payload": 0,
-      "brightnessScale": 0
+      "payload": 34,
+      "brightnessScale": 100
     },
     {
       "vid": 6268,
@@ -253,10 +253,10 @@
       "version": "1.0.0.0",
       "vendor": "Dell",
       "category": "显示器",
-      "family": "none",
+      "family": "chassisV4",
       "reportID": 0,
-      "payload": 0,
-      "brightnessScale": 0
+      "payload": 34,
+      "brightnessScale": 100
     },
     {
       "vid": 6268,
@@ -283,10 +283,10 @@
       "version": "1.0.0.0",
       "vendor": "Dell",
       "category": "显示器",
-      "family": "none",
+      "family": "chassisV4",
       "reportID": 0,
-      "payload": 0,
-      "brightnessScale": 0
+      "payload": 34,
+      "brightnessScale": 100
     },
     {
       "vid": 6268,
@@ -298,10 +298,10 @@
       "version": "1.0.0.0",
       "vendor": "Dell",
       "category": "显示器",
-      "family": "none",
+      "family": "chassisV4",
       "reportID": 0,
-      "payload": 0,
-      "brightnessScale": 0
+      "payload": 34,
+      "brightnessScale": 100
     },
     {
       "vid": 6268,
@@ -313,10 +313,10 @@
       "version": "1.0.0.0",
       "vendor": "Dell",
       "category": "显示器",
-      "family": "none",
+      "family": "chassisV4",
       "reportID": 0,
-      "payload": 0,
-      "brightnessScale": 0
+      "payload": 34,
+      "brightnessScale": 100
     },
     {
       "vid": 6268,
@@ -328,10 +328,10 @@
       "version": "1.0.0.0",
       "vendor": "Dell",
       "category": "显示器",
-      "family": "none",
+      "family": "chassisV4",
       "reportID": 0,
-      "payload": 0,
-      "brightnessScale": 0
+      "payload": 34,
+      "brightnessScale": 100
     },
     {
       "vid": 6268,
@@ -358,10 +358,10 @@
       "version": "1.0.0.0",
       "vendor": "Dell",
       "category": "显示器",
-      "family": "none",
+      "family": "chassisV4",
       "reportID": 0,
-      "payload": 0,
-      "brightnessScale": 0
+      "payload": 34,
+      "brightnessScale": 100
     },
     {
       "vid": 6268,
@@ -373,10 +373,10 @@
       "version": "1.0.0.0",
       "vendor": "Dell",
       "category": "显示器",
-      "family": "none",
+      "family": "chassisV4",
       "reportID": 0,
-      "payload": 0,
-      "brightnessScale": 0
+      "payload": 34,
+      "brightnessScale": 100
     },
     {
       "vid": 1060,
@@ -516,10 +516,10 @@
       "version": "1.0.0.0",
       "vendor": "Dell",
       "category": "显示器",
-      "family": "none",
+      "family": "chassisV4",
       "reportID": 0,
-      "payload": 0,
-      "brightnessScale": 0
+      "payload": 34,
+      "brightnessScale": 100
     },
     {
       "vid": 6268,
@@ -531,10 +531,10 @@
       "version": "1.0.0.0",
       "vendor": "Dell",
       "category": "显示器",
-      "family": "none",
+      "family": "chassisV4",
       "reportID": 0,
-      "payload": 0,
-      "brightnessScale": 0
+      "payload": 34,
+      "brightnessScale": 100
     },
     {
       "vid": 6268,
@@ -546,10 +546,10 @@
       "version": "1.0.0.0",
       "vendor": "Dell",
       "category": "显示器",
-      "family": "none",
+      "family": "chassisV4",
       "reportID": 0,
-      "payload": 0,
-      "brightnessScale": 0
+      "payload": 34,
+      "brightnessScale": 100
     },
     {
       "vid": 6268,
@@ -561,10 +561,10 @@
       "version": "1.0.0.0",
       "vendor": "Dell",
       "category": "显示器",
-      "family": "none",
+      "family": "chassisV4",
       "reportID": 0,
-      "payload": 0,
-      "brightnessScale": 0
+      "payload": 34,
+      "brightnessScale": 100
     },
     {
       "vid": 6268,
@@ -591,10 +591,10 @@
       "version": "1.0.0.0",
       "vendor": "Dell",
       "category": "显示器",
-      "family": "none",
+      "family": "chassisV4",
       "reportID": 0,
-      "payload": 0,
-      "brightnessScale": 0
+      "payload": 34,
+      "brightnessScale": 100
     },
     {
       "vid": 1060,

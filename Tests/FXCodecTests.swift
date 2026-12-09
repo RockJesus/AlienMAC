@@ -382,4 +382,35 @@ final class FXCodecTests: XCTestCase {
         device.consume(raw: [0x33, 0x00])
         XCTAssertTrue(device.violations.contains { $0.contains("未知命令") })
     }
+
+    // MARK: - 鼠标 0x5A 结构解码
+
+    func testMouse5AValidFramesDecodeClean() {
+        let device = FXMockDevice(family: .mouse5A)
+        let frames = [
+            FXMouseCodec.singleColor(r: 255, g: 0, b: 0),
+            FXMouseCodec.triColor([(255, 0, 0), (0, 255, 0), (0, 0, 255)]),
+            FXMouseCodec.resetDefault(),
+            FXMouseCodec.buttonState(),
+        ]
+        frames.forEach { device.consume(raw: $0) }
+        XCTAssertTrue(device.violations.isEmpty, "0x5A 标准帧不应有违规：\(device.violations)")
+        XCTAssertEqual(device.acceptedFrames, frames.count)
+    }
+
+    func testMouse5ABadTailIsViolation() {
+        var frame = FXMouseCodec.singleColor(r: 0, g: 200, b: 255)
+        frame[Int(frame[0])] = 0x00                // A5 必须落在长度字节定位的位置
+        let device = FXMockDevice(family: .mouse5A)
+        device.consume(raw: frame)
+        XCTAssertFalse(device.violations.isEmpty)
+    }
+
+    func testMouse5ABadLeadIsViolation() {
+        var frame = FXMouseCodec.singleColor(r: 0, g: 200, b: 255)
+        frame[1] = 0x00                           // 第二字节必须是 5A
+        let device = FXMockDevice(family: .mouse5A)
+        device.consume(raw: frame)
+        XCTAssertFalse(device.violations.isEmpty)
+    }
 }

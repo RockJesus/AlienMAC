@@ -22,9 +22,9 @@ struct FXLightState: Equatable {
 
 // MARK: - 模拟设备
 
-/// Mock 只覆盖已经能组包的两代协议，不引用 App 的机型枚举，便于单测独立编译
+/// Mock 只覆盖已经能组包的几代协议，不引用 App 的机型枚举，便于单测独立编译
 enum FXMockFamily: String {
-    case v3, v4, v8
+    case v3, v4, v8, mouse5A
 
     var title: String { rawValue }
 }
@@ -70,6 +70,7 @@ final class FXMockDevice {
         case .v3: decodeV3(packet.payload)
         case .v4: decodeV4(packet.payload)
         case .v8: decodeV8(packet.payload)
+        case .mouse5A: decodeMouse5A(packet.payload)
         default: violations.append("\(family.title) 没有接入 mock 解码")
         }
     }
@@ -295,6 +296,28 @@ final class FXMockDevice {
         default:
             fail("v8 未知命令 \(String(format: "%02X", bytes[1]))", packet: bytes)
         }
+    }
+
+    // MARK: 鼠标 0x5A
+
+    /// 鼠标族 64 字节 Output Report：`[len][0x5A][cmd][sub][data…][0xA5]`，尾部补 0。
+    /// 回读只挑结构问题：长度字节、5A 头、A5 尾三者必须自洽，不解宏/DPI 语义。
+    private func decodeMouse5A(_ bytes: [UInt8]) {
+        guard bytes.count == FXMouseCodec.defaultPayloadLength else {
+            return fail("鼠标 0x5A 帧应为 \(FXMouseCodec.defaultPayloadLength) 字节，实际 \(bytes.count)", packet: bytes)
+        }
+        let length = Int(bytes[0])
+        guard bytes[1] == 0x5A else {
+            return fail("鼠标 0x5A 帧第二字节应为 5A，实际 \(String(format: "%02X", bytes[1]))", packet: bytes)
+        }
+        // body = index 1 … 长度字节定位的 A5 之前；len = body.count + 1
+        let bodyEnd = length
+        guard length >= 2, bodyEnd < bytes.count, bytes[bodyEnd] == FXMouseCodec.terminator else {
+            return fail("鼠标 0x5A 长度字节 \(length) 与载荷结束位置不符", packet: bytes)
+        }
+        let cmd = bytes[2]
+        guard cmd != 0 else { return fail("鼠标 0x5A 命令字节为 0", packet: bytes) }
+        acceptedFrames += 1
     }
 }
 

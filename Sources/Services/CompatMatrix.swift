@@ -393,6 +393,14 @@ enum CompatMatrix {
                 return r
             }
 
+            // 编码帧回读校验：把导出帧交给对应 Mock 解码器，挑出前导码 / 常量位 / 长度自洽问题
+            let mockIssues = Self.verifyPeripheralFrames(family: d.family, frames: frames)
+            guard mockIssues.isEmpty else {
+                r.status = .fail
+                r.reason = "Mock 解码：\(mockIssues[0])"
+                return r
+            }
+
             r.status = d.family.canSend ? .pass : .infer
             r.reason = d.family.canSend
                 ? "编码器可用（\(frames.count) 帧），该族已硬件验证"
@@ -402,6 +410,22 @@ enum CompatMatrix {
     }
 
     // MARK: - 导出
+
+    /// 把某族导出帧喂给对应 Mock 解码器，返回解码挑出的结构问题；无可解码族返回空。
+    private static func verifyPeripheralFrames(family: PeripheralFamily,
+                                               frames: [PeripheralExportFrame]) -> [String] {
+        let mock: FXMockDevice
+        switch family {
+        case .keyboardV8: mock = FXMockDevice(family: .v8)
+        case .chassisV4:  mock = FXMockDevice(family: .v4)
+        case .mouse5A:    mock = FXMockDevice(family: .mouse5A)
+        case .keyboardV5, .displayV6, .none: return []
+        }
+        for frame in frames {
+            mock.consume(FXPacket(transport: .setReport, payload: frame.bytes, note: frame.name))
+        }
+        return mock.violations
+    }
 
     static func json(_ report: CompatReport) -> String {
         let enc = JSONEncoder()
