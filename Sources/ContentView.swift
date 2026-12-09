@@ -728,42 +728,6 @@ struct ContentView: View {
                 .fill(Color.white.opacity(0.07))
                 .frame(height: 1)
             HStack(spacing: 7) {
-                PulsingDot(active: linkState != .none)
-                Menu {
-                    Button("打开机型库") { page = .models }
-                    if !livePeripherals.isEmpty {
-                        Button("打开外设页（\(peripheralName ?? "外设")）") { page = .peripherals }
-                    }
-                    Menu("手动指定机型") {
-                        Button("自动识别") { viewModel.controller.selectModel(nil) }
-                        Divider()
-                        ForEach(AlienwareCatalog.models) { item in
-                            Button((viewModel.controller.manualModelID == item.id ? "✓ " : "") + "\(item.name) · \(item.protocol.rawValue)") {
-                                viewModel.controller.selectModel(item.id)
-                            }
-                        }
-                    }
-                    Button("重新检测设备") { viewModel.controller.redetect() }
-                    Button("复制设备信息") { copyDeviceSummary() }
-                } label: {
-                    if copyFlash {
-                        Text("已复制 ✓")
-                            .font(.system(size: 11.5 * AppTheme.fontScale, weight: .semibold))
-                            .foregroundColor(Color(red: 0.36, green: 0.95, blue: 0.58))
-                    } else {
-                        Text((linkState == .none
-                              ? "未连接"
-                              : (viewModel.isConnected
-                                 ? viewModel.controller.model.shortName + (livePeripherals.count > 1 ? " +\(livePeripherals.count) 外设" : "")
-                                 : (peripheralName ?? "外设"))) + " \u{2304}")
-                            .font(.system(size: 11.5 * AppTheme.fontScale, weight: .medium))
-                            .foregroundColor(.secondary)
-                    }
-                }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .help("设备菜单：机型库 / 重新检测 / 复制设备信息")
                 Spacer(minLength: 10)
                 statusLink("globe", "博客", "作者博客 · rockjesus.cn", "https://rockjesus.cn", Color(red: 0.30, green: 0.85, blue: 1.0))
                 statusLink("chevron.left.forwardslash.chevron.right", "GitHub", "源码仓库 · github.com/RockJesus", "https://github.com/RockJesus", Color(red: 0.72, green: 0.55, blue: 1.0))
@@ -800,29 +764,21 @@ struct ContentView: View {
                 .buttonStyle(.plain)
                 .help(updateEntryHelp)
                 .fixedSize()
+                Button {
+                    panelCollapsed = true
+                } label: {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(Color.secondary.opacity(0.85))
+                        .frame(width: 30, height: 30)
+                        .background(Capsule().fill(Color.white.opacity(0.06)))
+                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.1), lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .help("折叠控制面板")
             }
             .padding(.horizontal, 16)
             .frame(height: 44)
-        }
-    }
-
-    /// 把当前设备信息复制到剪贴板，方便贴到 issue 或聊天里
-    private func copyDeviceSummary() {
-        var lines: [String] = []
-        lines.append("AlienMAC \(AppInfo.version)")
-        lines.append("机型：\(viewModel.controller.model.name)" + (viewModel.controller.manualModelID == nil ? "（自动识别）" : "（手动指定）"))
-        if let info = viewModel.controller.deviceInfo {
-            lines.append("设备：\(info.productName)")
-            lines.append("VID/PID：0x\(String(format: "%04X", info.vendorID)) / 0x\(String(format: "%04X", info.productID))")
-            lines.append("协议：\(info.proto.rawValue) · \(info.outputReportSize) 字节报文")
-        }
-        lines.append("灯区：13 个（实测）")
-        let pb = NSPasteboard.general
-        pb.clearContents()
-        pb.setString(lines.joined(separator: "\n"), forType: .string)
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) { copyFlash = true }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
-            withAnimation(.easeOut(duration: 0.35)) { copyFlash = false }
         }
     }
 
@@ -906,37 +862,21 @@ struct ContentView: View {
         page = item
     }
 
-    /// 顶部横向一级入口：与模块 tab 同一套胶囊，选中青色；右侧收进折叠按钮
+    /// 顶部横向一级入口：与模块 tab 同一套胶囊，选中青色
     private var sidebarNav: some View {
-        HStack(spacing: 10) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                GlassPillGroup {
-                    ForEach(SidebarPage.allCases.filter { $0 != .presets && $0 != .models && $0 != .touchpad && $0 != .keys }) { item in
-                        GlassPill(title: item.title,
-                                  icon: item.icon,
-                                  kind: page == item ? .accent : .normal,
-                                  hint: item.title) {
-                            handleSidebarTap(item)
-                        }
+        ScrollView(.horizontal, showsIndicators: false) {
+            GlassPillGroup {
+                ForEach(SidebarPage.allCases.filter { $0 != .presets && $0 != .models && $0 != .touchpad && $0 != .keys }) { item in
+                    GlassPill(title: item.title,
+                              icon: item.icon,
+                              kind: page == item ? .accent : .normal,
+                              hint: item.title) {
+                        handleSidebarTap(item)
                     }
                 }
-                .padding(.leading, PanelMetrics.pagePadding)
-                .padding(.vertical, 12)
             }
-            Spacer(minLength: 0)
-            Button {
-                panelCollapsed = true
-            } label: {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(Color.secondary.opacity(0.85))
-                    .frame(width: 30, height: 30)
-                    .background(Capsule().fill(Color.white.opacity(0.06)))
-                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.1), lineWidth: 1))
-            }
-            .buttonStyle(.plain)
-            .help("折叠控制面板")
-            .padding(.trailing, PanelMetrics.pagePadding)
+            .padding(.leading, PanelMetrics.pagePadding)
+            .padding(.vertical, 12)
         }
     }
 
