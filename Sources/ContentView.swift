@@ -303,7 +303,7 @@ struct ContentView: View {
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
         }
-        .overlay(alignment: .topTrailing) {
+        .overlay(alignment: .bottomTrailing) {
             if panelCollapsed {
                 Button {
                     panelCollapsed = false
@@ -317,8 +317,8 @@ struct ContentView: View {
                 }
                 .buttonStyle(.plain)
                 .help("展开控制面板")
-                .padding(.trailing, 18)
-                .padding(.top, 18)
+                .padding(.trailing, 16)
+                .padding(.bottom, 7)
             }
         }
         .onAppear {

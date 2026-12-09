@@ -1425,14 +1425,19 @@ final class LightingViewModel: ObservableObject {
     private var brightnessReapplyWork: DispatchWorkItem?
 
     /// 亮度变化时实时应用并保存
-    func onBrightnessChanged() {
+    /// - Parameter reapplyScene: 为 true（默认）时，停手后按新亮度把整场景颜色重刷一遍；
+    ///   为 false 时只写亮度寄存器与快照，不做整场景重刷。灯区/远程一次性同时下发
+    ///   颜色 + 亮度时必须传 false，否则延迟的整场景重刷会把刚写入的分区色覆盖掉。
+    func onBrightnessChanged(reapplyScene: Bool = true) {
         controller.setBrightness(Int(brightness))
         store.snapshot.brightness = Int(brightness)
         if brightness > 0 { isLightsOff = false }
 
-        // 亮度命令只对「只吃亮度」的灯区（宏键）立刻生效，颜色灯必须按新亮度重刷一遍才会跟着变暗/变亮，
-        // 否则拖滑杆时只有宏键在动、键盘和灯带纹丝不动。
+        // 先撤掉上一笔待触发的整场景重刷：新请求要么不重刷，要么重新排一笔，
+        // 避免旧任务晚到把刚写入的分区色覆盖掉。
         brightnessReapplyWork?.cancel()
+
+        guard reapplyScene else { return }
         guard brightness > 0, !isTestingZones, manualTestIndex < 0 else { return }
         let work = DispatchWorkItem { [weak self] in
             guard let self = self else { return }

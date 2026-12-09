@@ -503,10 +503,6 @@ enum LocalAPI {
             return (200, "{\"ok\":true}")
 
         default:
-            if let value = desiredBrightness {
-                vm.brightness = value
-                vm.onBrightnessChanged()
-            }
             let desiredColor = color(from: body["rgb"])
             var desiredEffect: LightEffect?
             if let name = body["effect"] as? String {
@@ -518,6 +514,13 @@ enum LocalAPI {
             }
             // 单区以前只认 tempo，HA 的 number.*_节奏毫秒 写 tempo_ms 会被丢掉
             let desiredTempo = tempoMs(from: body["tempo_ms"] ?? body["tempo"])
+            if let value = desiredBrightness {
+                vm.brightness = value
+                // 同条请求还带颜色/效果/节奏时，亮度不触发整场景延迟重刷，
+                // 否则 0.12s 后的重刷会把刚写入的分区色覆盖回全局快照色；纯调亮度仍要重刷。
+                let hasColorSide = desiredColor != nil || desiredEffect != nil || desiredTempo != nil
+                vm.onBrightnessChanged(reapplyScene: !hasColorSide)
+            }
             vm.applyZoneFromRemote(zone, color: desiredColor, effect: desiredEffect,
                                    on: desiredOn, tempo: desiredTempo)
             return (200, "{\"ok\":true}")
@@ -548,7 +551,10 @@ enum LocalAPI {
         if let tempo = desiredTempo { vm.tempo = tempo }
         if let brightness = desiredBrightness {
             vm.brightness = brightness
-            vm.onBrightnessChanged()
+            // 同条请求若还带颜色/效果/节奏，不能再触发整场景延迟重刷，否则会覆盖刚写的机身色；
+            // 纯调亮度时仍按新亮度把整场景重刷一遍，保证颜色灯跟着变亮变暗。
+            let hasColorSide = desiredColor != nil || desiredEffect != nil || desiredTempo != nil
+            vm.onBrightnessChanged(reapplyScene: !hasColorSide)
         }
 
         if let on = desiredOn {
