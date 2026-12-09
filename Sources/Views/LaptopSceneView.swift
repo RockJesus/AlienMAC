@@ -2575,7 +2575,7 @@ final class LaptopSceneNSView: SCNView {
             cameraLookX = isExploded ? 5.6 : 8.2
             cameraLookZ = 0
         }
-        let needH: CGFloat = 42
+        let needH: CGFloat = isExploded ? 50 : 42
         let needW: CGFloat = isExploded ? 80 : 76
         let tanHalf = tan(fov / 2)
         // 垂直 FOV：垂直可见半高 = r·tanHalf，水平可见半宽 = r·tanHalf·aspect。
