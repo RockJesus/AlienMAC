@@ -16,7 +16,7 @@ extension Notification.Name {
 
 /// 右侧竖排一级入口（原顶栏那一排按钮）
 enum SidebarPage: String, CaseIterable, Identifiable {
-    case light, touchpad, keys, presets, models, triggers, peripherals, thermal, vision, lan, settings, debug
+    case light, touchpad, keys, presets, models, peripherals, thermal, vision, lan, settings, debug
 
     var id: String { rawValue }
 
@@ -30,7 +30,6 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .keys: return "按键"
         case .presets: return "预设"
         case .models: return "机型"
-        case .triggers: return "触发"
         case .peripherals: return "外设"
         case .thermal: return "散热"
         case .vision: return "视觉"
@@ -47,9 +46,6 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .keys: return "keyboard"
         case .presets: return "square.grid.2x2"
         case .models: return "laptopcomputer.and.arrow.down"
-        // bolt.badge.clock 在 SwiftUI 里画出来是空白的（SF Symbols 的 badge 变体在此处不渲染），
-        // 直接用手绘一致的闪电，稳。
-        case .triggers: return "bolt.fill"
         case .peripherals: return "keyboard.badge.ellipsis"
         case .thermal: return SFSymbolPick.first(["thermometer.medium", "thermometer"])
         case .vision: return "eye"
@@ -114,7 +110,6 @@ struct ContentView: View {
     @State private var showPresets = false
     @State private var showModels = false
     @State private var showSettings = false
-    @State private var showTriggers = false
     @State private var showPeripherals = false
     @State private var module: AlienModule = {
         if let raw = ProcessInfo.processInfo.environment["ALIENMAC_MODULE"],
@@ -144,7 +139,6 @@ struct ContentView: View {
     @StateObject private var gesture = HandGestureController.shared
     @StateObject private var voice = VoiceControlController.shared
     @StateObject private var schedule = ScheduleController.shared
-    @StateObject private var bridge = WebBridge.shared
 
     @State private var showAddSchedule = false
     @State private var scheduleTime = Date()
@@ -239,7 +233,6 @@ struct ContentView: View {
         .onChange(of: showPresets) { on in if on { page = .presets } }
         .onChange(of: showModels) { on in if on { page = .models } }
         .onChange(of: showSettings) { on in if on { page = .settings } }
-        .onChange(of: showTriggers) { on in if on { page = .triggers } }
         .onChange(of: showPeripherals) { on in if on { page = .peripherals } }
         .onChange(of: showKeyMap) { on in if on { page = .keys } }
         .onChange(of: showDebug) { on in if on { page = .debug } }
@@ -249,7 +242,6 @@ struct ContentView: View {
                 showPresets = (new == .presets)
                 showModels = (new == .models)
                 showSettings = (new == .settings)
-                showTriggers = (new == .triggers)
                 showPeripherals = (new == .peripherals)
                 showKeyMap = (new == .keys)
                 showDebug = (new == .debug)
@@ -261,7 +253,7 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: .alienClosePanelPage)) { _ in
             page = .light
             showPresets = false; showModels = false; showSettings = false
-            showTriggers = false; showPeripherals = false; showKeyMap = false; showDebug = false
+            showPeripherals = false; showKeyMap = false; showDebug = false
         }
         // ⌘0 视角复位：用零尺寸的隐形按钮收快捷键，比在 NSView 里挂本地事件监听干净，
         // 也不会跟普通输入抢按键（不带 ⌘ 的 0 照旧打进去）
@@ -936,8 +928,6 @@ struct ContentView: View {
                     presetsPane(inline: false)
                 case .models:
                     AWCCModelLibraryView()
-                case .triggers:
-                    TriggerSettingsView().environmentObject(viewModel)
                 case .peripherals:
                     PeripheralPanel(startPage: .console)
                 case .thermal:
@@ -2522,41 +2512,8 @@ struct ContentView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
-                    settingSection(title: "接入 Home Assistant", icon: "house") {
-                        HStack(spacing: 8) {
-                            Circle()
-                                .fill(bridge.isRunning
-                                      ? Color(red: 0.2, green: 0.95, blue: 0.6)
-                                      : Color.white.opacity(0.25))
-                                .frame(width: 7, height: 7)
-                            Text(bridge.isRunning
-                                 ? (bridge.address.isEmpty ? "局域网接口已启动" : "局域网接口已启动 · \(bridge.address)")
-                                 : "局域网接口未启动")
-                                .font(.system(size: 13 * AppTheme.fontScale))
-                                .foregroundColor(bridge.isRunning ? Color(red: 0.3, green: 0.9, blue: 0.55) : .secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Spacer()
-                            if bridge.isRunning && bridge.clientCount > 0 {
-                                Text("\(bridge.clientCount) 个连接")
-                                    .font(.system(size: 12 * AppTheme.fontScale))
-                                    .foregroundColor(.secondary)
-                            }
-                        }
-                        Text("广播名 \(LocalAPI.serviceName) · 序列号 \(LocalAPI.serial) · API v\(LocalAPI.version)")
-                            .font(.system(size: 12 * AppTheme.fontScale))
-                            .foregroundColor(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        HStack(spacing: 10) {
-                            Button("重新广播") { WebBridge.shared.refreshAdvertisement() }
-                                .buttonStyle(AlienPillButtonStyle())
-                            Spacer()
-                        }
-                        Text("这才是 HA 的接入口：app 在局域网里用 Bonjour 播 _alienmac._tcp，装了 ha-alienware 集成后，HA 会在「设备与服务 → 发现」里自己弹出一张卡片，点确认就连上 13 个灯区、温区、风扇和外设。不用填 broker 地址，也不经过 MQTT。")
-                            .font(.system(size: 13 * AppTheme.fontScale)).foregroundColor(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Text("换机、改端口或改了令牌后这里点一下「重新广播」，HA 收到的地址会跟着更新；集成没弹出来时，先确认它已经装好并重启过 HA。")
-                            .font(.system(size: 13 * AppTheme.fontScale)).foregroundColor(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                    settingSection(title: "触发器", icon: "bolt.fill") {
+                        TriggerRulesSection()
                     }
 
                     settingSection(title: "启动", icon: "power") {

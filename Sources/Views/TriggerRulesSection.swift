@@ -1,16 +1,15 @@
 //
-//  TriggerSettingsView.swift
+//  TriggerRulesSection.swift
 //  AlienMAC
 //
-//  触发器管理面板（AWCC 高级模式事件树的 macOS 版）
+//  触发器规则（内嵌分段）：原独立「触发」面板并入设置页，只保留规则列表与新增表单
 //
 
 import AppKit
 import SwiftUI
 
-struct TriggerSettingsView: View {
+struct TriggerRulesSection: View {
     @EnvironmentObject var viewModel: LightingViewModel
-    @Environment(\.dismiss) private var dismiss
     @State private var rules: [TriggerRule] = TriggerEngine.shared.rules
 
     // 新增表单
@@ -32,47 +31,20 @@ struct TriggerSettingsView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            PanelPageHeader(title: "触发器", subtitle: "切到某个 App、插拔电源、到点，就自动套预设") {
-                Text("\(rules.filter { $0.enabled }.count) / \(rules.count) 启用")
-                    .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
-                    .foregroundColor(.secondary)
-                PanelPillButton(title: "关闭", icon: "xmark") {
-                    NotificationCenter.default.post(name: .alienClosePanelPage, object: nil)
-                    dismiss()
+        VStack(alignment: .leading, spacing: 12) {
+            if rules.isEmpty {
+                Text("还没有规则，下面加一条试试；比如「切到 DaVinci Resolve 就套用剪辑蓝」或「拔掉电源自动省电暖白」。")
+                    .font(.system(size: 11.5 * AppTheme.fontScale))
+                    .foregroundColor(Color.secondary.opacity(0.7))
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                ForEach(rules) { rule in
+                    ruleRow(rule)
                 }
             }
-            .padding(.horizontal, 18)
-            .padding(.top, 16)
-            .padding(.bottom, 12)
 
-            Divider().opacity(0.4)
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    sectionCard("触发器规则", rules.isEmpty ? "还没有规则，下面加一条试试" : "\(rules.filter { $0.enabled }.count) / \(rules.count) 启用") {
-                        if rules.isEmpty {
-                            Text("比如「切到 DaVinci Resolve 就套用剪辑蓝」或「拔掉电源自动省电暖白」。")
-                                .font(.system(size: 11.5 * AppTheme.fontScale))
-                                .foregroundColor(Color.secondary.opacity(0.7))
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        ForEach(rules) { rule in
-                            ruleRow(rule)
-                        }
-                    }
-
-                    sectionCard("新增触发器", "选触发源和动作，点右上「添加」") {
-                        newRuleForm
-                    }
-                }
-                .padding(.horizontal, 18)
-                .padding(.vertical, 12)
-                .panelScrollGutter()
-            }
+            newRuleForm
         }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background(Color(nsColor: .windowBackgroundColor).opacity(0.98))
         .onAppear { rules = TriggerEngine.shared.rules }
     }
 

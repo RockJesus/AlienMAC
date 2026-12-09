@@ -10,12 +10,13 @@ import AppKit
 
 struct LanPanel: View {
 
-    /// 局域网页的两个分段。手机访问原本是侧栏里独立的一级入口，
+    /// 局域网页的分段。手机访问原本是侧栏里独立的一级入口，
     /// 它讲的其实就是「同一网段怎么连过来」，并到这一页少一个侧栏项。
-    private enum LanTab: Hashable { case peers, kvm, phone }
+    private enum LanTab: Hashable { case peers, kvm, phone, ha }
 
     @ObservedObject var lan = LanPeerService.shared
     @ObservedObject private var kvm = KVMService.shared
+    @ObservedObject private var bridge = WebBridge.shared
     @EnvironmentObject private var viewModel: LightingViewModel
 
     @State private var tab: LanTab = .peers
@@ -28,9 +29,10 @@ struct LanPanel: View {
             HStack {
                 PillSegmented(options: [(LanTab.peers, "局域网互控"),
                                         (LanTab.kvm, "键鼠共享"),
-                                        (LanTab.phone, "手机访问")],
+                                        (LanTab.phone, "手机访问"),
+                                        (LanTab.ha, "Home Assistant")],
                               selection: $tab)
-                .frame(width: 340)
+                .frame(width: 400)
                 Spacer()
             }
             .padding(.horizontal, PanelMetrics.pagePadding)
@@ -49,13 +51,16 @@ struct LanPanel: View {
                     MobileAccessView(inline: true)
                 }
                 .panelScrollGutter()
+            case .ha:
+                haPage
             }
         }
         .onAppear {
-            // 取证件用：ALIENMAC_LAN_TAB=kvm|phone 直接落到对应分段
+            // 取证件用：ALIENMAC_LAN_TAB=kvm|phone|ha 直接落到对应分段
             switch ProcessInfo.processInfo.environment["ALIENMAC_LAN_TAB"] {
             case "kvm": tab = .kvm
             case "phone": tab = .phone
+            case "ha": tab = .ha
             default: break
             }
         }
@@ -151,6 +156,59 @@ struct LanPanel: View {
                 .background(Capsule().fill((lan.accepting ? Color(red: 0.2, green: 0.95, blue: 0.6) : Color.orange).opacity(0.15)))
             }
         }
+    }
+
+    /// Home Assistant 接入分段：Bonjour 广播状态与重新广播
+    private var haPage: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                haCard
+            }
+            .padding(18)
+            .panelScrollGutter()
+        }
+    }
+
+    private var haCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(bridge.isRunning
+                          ? Color(red: 0.2, green: 0.95, blue: 0.6)
+                          : Color.white.opacity(0.25))
+                    .frame(width: 7, height: 7)
+                Text(bridge.isRunning
+                     ? (bridge.address.isEmpty ? "局域网接口已启动" : "局域网接口已启动 · \(bridge.address)")
+                     : "局域网接口未启动")
+                    .font(.system(size: 13 * AppTheme.fontScale))
+                    .foregroundColor(bridge.isRunning ? Color(red: 0.3, green: 0.9, blue: 0.55) : .secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                if bridge.isRunning && bridge.clientCount > 0 {
+                    Text("\(bridge.clientCount) 个连接")
+                        .font(.system(size: 12 * AppTheme.fontScale))
+                        .foregroundColor(.secondary)
+                }
+            }
+            Text("广播名 \(LocalAPI.serviceName) · 序列号 \(LocalAPI.serial) · API v\(LocalAPI.version)")
+                .font(.system(size: 12 * AppTheme.fontScale))
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
+                Button("重新广播") { WebBridge.shared.refreshAdvertisement() }
+                    .buttonStyle(AlienPillButtonStyle())
+                Spacer()
+            }
+            Text("这才是 HA 的接入口：app 在局域网里用 Bonjour 播 _alienmac._tcp，装了 ha-alienware 集成后，HA 会在「设备与服务 → 发现」里自己弹出一张卡片，点确认就连上 13 个灯区、温区、风扇和外设。不用填 broker 地址，也不经过 MQTT。")
+                .font(.system(size: 13 * AppTheme.fontScale)).foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("换机、改端口或改了令牌后这里点一下「重新广播」，HA 收到的地址会跟着更新；集成没弹出来时，先确认它已经装好并重启过 HA。")
+                .font(.system(size: 13 * AppTheme.fontScale)).foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(cardBackground)
     }
 
     // MARK: 本机
