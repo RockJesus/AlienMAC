@@ -127,6 +127,8 @@ struct ContentView: View {
     @State private var showDebug = false
     /// 右下角「提交设备」浮层（内嵌，不弹独立窗口）
     @State private var showDeviceReport = false
+    /// 右侧控制面板是否整体折叠
+    @State private var panelCollapsed = false
     @State private var showSavePresetSheet = false
     /// 预设面板是二级 sheet，不能再往它上面弹 sheet，改成面板内联命名
     @State private var inlinePresetNaming = false
@@ -224,11 +226,13 @@ struct ContentView: View {
             }
             .padding(18)
 
-            controlPanel
-                .padding(.trailing, 18)
-                .padding(.top, 18)
-                .padding(.bottom, 18)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+            if !panelCollapsed {
+                controlPanel
+                    .padding(.trailing, 18)
+                    .padding(.top, 18)
+                    .padding(.bottom, 18)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+            }
         }
         .frame(minWidth: 1140, minHeight: 780)
         // 一级入口不再弹窗：全部在右侧面板内联显示
@@ -297,6 +301,24 @@ struct ContentView: View {
                     .padding(.trailing, 16)
                     .padding(.bottom, 54)   // 让出底部状态条 + 版本号胶囊
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            if panelCollapsed {
+                Button {
+                    panelCollapsed = false
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(Color.secondary.opacity(0.85))
+                        .frame(width: 30, height: 30)
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .help("展开控制面板")
+                .padding(.trailing, 18)
+                .padding(.top, 18)
             }
         }
         .onAppear {
@@ -699,12 +721,6 @@ struct ContentView: View {
     /// 反向旋转：翻一下拖动与双指的方向，3D 视图每次手势都现读这个键，改完立即生效
     @AppStorage("AlienMAC.invertOrbit") private var invertOrbit = false
 
-    private static let clock: DateFormatter = {
-        let f = DateFormatter()
-        f.dateFormat = "HH:mm:ss"
-        return f
-    }()
-
     /// 面板底部状态条：短内容页不再留一截空玻璃，同时把设备/效果/版本固定在手边
     private var panelStatusBar: some View {
         VStack(spacing: 0) {
@@ -748,21 +764,6 @@ struct ContentView: View {
                 .menuIndicator(.hidden)
                 .fixedSize()
                 .help("设备菜单：机型库 / 重新检测 / 复制设备信息")
-                Circle().fill(Color.white.opacity(0.12)).frame(width: 2.5, height: 2.5)
-                Text(page.title)
-                    .font(.system(size: 11.5 * AppTheme.fontScale))
-                    .foregroundColor(.secondary.opacity(0.85))
-                Circle().fill(Color.white.opacity(0.12)).frame(width: 2.5, height: 2.5)
-                writeStatusLabel
-                    .help(viewModel.lastWriteAt == nil
-                          ? "改动任意颜色或效果后，这里开始记录下发时刻"
-                          : "本次运行已下发 \(viewModel.writeCount) 帧")
-                if page == .light || page == .touchpad {
-                    Spacer(minLength: 10)
-                    Text("\(viewModel.currentEffect.rawValue) · \(Int(viewModel.brightness.rounded()))%")
-                        .font(.system(size: 11.5 * AppTheme.fontScale, design: .monospaced))
-                        .foregroundColor(.secondary.opacity(0.9))
-                }
                 Spacer(minLength: 10)
                 statusLink("globe", "博客", "作者博客 · rockjesus.cn", "https://rockjesus.cn", Color(red: 0.30, green: 0.85, blue: 1.0))
                 statusLink("chevron.left.forwardslash.chevron.right", "GitHub", "源码仓库 · github.com/RockJesus", "https://github.com/RockJesus", Color(red: 0.72, green: 0.55, blue: 1.0))
@@ -823,23 +824,6 @@ struct ContentView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
             withAnimation(.easeOut(duration: 0.35)) { copyFlash = false }
         }
-    }
-
-    /// 状态条的「写入」指示：未写入是暗青虚线感，写入后亮青并带一点微光
-    private var writeStatusLabel: some View {
-        let tint = Color(red: 0.36, green: 0.82, blue: 1.0)
-        let written = viewModel.lastWriteAt != nil
-        return HStack(spacing: 4) {
-            Circle()
-                .fill(tint.opacity(written ? 0.95 : 0.3))
-                .frame(width: 5, height: 5)
-                .shadow(color: tint.opacity(written ? 0.7 : 0), radius: 3)
-            Text(viewModel.lastWriteAt.map { Self.clock.string(from: $0) } ?? "未写入")
-                .font(.system(size: 11.5 * AppTheme.fontScale, design: .monospaced))
-                .foregroundColor(tint.opacity(written ? 0.95 : 0.4))
-                .shadow(color: tint.opacity(written ? 0.55 : 0), radius: 3)
-        }
-        .animation(.easeOut(duration: 0.25), value: written)
     }
 
     /// 状态条上的常驻外链入口（作者博客 / GitHub），胶囊按钮，悬停变青
@@ -922,22 +906,37 @@ struct ContentView: View {
         page = item
     }
 
-    /// 顶部横向一级入口：与模块 tab 同一套胶囊，选中青色
+    /// 顶部横向一级入口：与模块 tab 同一套胶囊，选中青色；右侧收进折叠按钮
     private var sidebarNav: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            GlassPillGroup {
-                ForEach(SidebarPage.allCases.filter { $0 != .presets && $0 != .models && $0 != .touchpad && $0 != .keys }) { item in
-                    GlassPill(title: item.title,
-                              icon: item.icon,
-                              kind: page == item ? .accent : .normal,
-                              hint: item.title) {
-                        handleSidebarTap(item)
+        HStack(spacing: 10) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                GlassPillGroup {
+                    ForEach(SidebarPage.allCases.filter { $0 != .presets && $0 != .models && $0 != .touchpad && $0 != .keys }) { item in
+                        GlassPill(title: item.title,
+                                  icon: item.icon,
+                                  kind: page == item ? .accent : .normal,
+                                  hint: item.title) {
+                            handleSidebarTap(item)
+                        }
                     }
                 }
+                .padding(.leading, PanelMetrics.pagePadding)
+                .padding(.vertical, 12)
             }
-            .padding(.horizontal, PanelMetrics.pagePadding)
-            .padding(.top, 12)
-            .padding(.bottom, 10)
+            Spacer(minLength: 0)
+            Button {
+                panelCollapsed = true
+            } label: {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(Color.secondary.opacity(0.85))
+                    .frame(width: 30, height: 30)
+                    .background(Capsule().fill(Color.white.opacity(0.06)))
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.1), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .help("折叠控制面板")
+            .padding(.trailing, PanelMetrics.pagePadding)
         }
     }
 
