@@ -186,9 +186,9 @@ struct LaptopSceneView: NSViewRepresentable {
 final class LaptopSceneNSView: SCNView {
 
     var onModelCenterRatio: ((CGFloat) -> Void)?
-    /// 只在窗口宽度变化时重新量中线，切视角不再让底栏左右乱跳
+    /// 上一次把模型中线比例回传给底栏的时间，用于动画期间节流
+    private var lastReportTime: CFTimeInterval = 0
     private var lastReportedWidth: CGFloat = -1
-    private var hasReportedCenter = false
 
     /// 全局弱引用，供手机网页截取「app 同一套建模」的画面
     static weak var shared: LaptopSceneNSView?
@@ -2575,11 +2575,15 @@ final class LaptopSceneNSView: SCNView {
             cameraLookX = isExploded ? 5.6 : 8.2
             cameraLookZ = 0
         }
-        let needH: CGFloat = 40
+        let needH: CGFloat = 38
         let needW: CGFloat = isExploded ? 70 : 62
-        let rH = (needW / 2) / tan(fov / 2)
-        let rV = ((needH * aspect) / 2) / tan(fov / 2)
-        baseRadius = max(rV, rH) * 1.04
+        let tanHalf = tan(fov / 2)
+        // 垂直 FOV：垂直可见半高 = r·tanHalf，水平可见半宽 = r·tanHalf·aspect。
+        // 按窗口宽高比双向取最近距离：宽屏由垂直项主导，模型保持填满高度、不被拉远变小；
+        // 窄屏由水平项兜底，保证机身+鼠标不出画。
+        let rV = (needH / 2) / tanHalf
+        let rH = (needW / 2) / (tanHalf * aspect)
+        baseRadius = max(rV, rH) * 1.03
         updateCamera()
         reportModelFrame()
 
@@ -2588,7 +2592,6 @@ final class LaptopSceneNSView: SCNView {
     /// 把底座包围盒 8 个角点投影到视图，取屏幕矩形；用于机身下缘中线贴底摆放底栏
     private func reportModelFrame() {
         guard let cb = onModelCenterRatio else { return }
-        if hasReportedCenter, abs(bounds.width - lastReportedWidth) < 1 { return }
         guard bounds.width > 10, bounds.height > 10,
               let base = scene?.rootNode.childNode(withName: "chassisBase", recursively: true) else {
             cb(0.5); return
@@ -2605,22 +2608,19 @@ final class LaptopSceneNSView: SCNView {
             }
         }
         guard !points.isEmpty else { cb(0.5); return }
-        let minX = points.map { $0.x }.min()!
-        let maxX = points.map { $0.x }.max()!
-        let minY = points.map { $0.y }.min()!
-        let maxY = points.map { $0.y }.max()!
         // 透视下包围盒左右并不对称，横向用底座几何中心投影，保证落在机身中线上
         let centerWorld = base.convertPosition(SCNVector3((minB.x + maxB.x) / 2,
                                                         (minB.y + maxB.y) / 2,
                                                         (minB.z + maxB.z) / 2), to: nil)
         let cp = projectPoint(centerWorld)
-        let width = maxX - minX
-        // projectPoint 原点在左下，SwiftUI 叠加层原点在左上，这里翻一次 Y
-        _ = CGRect(x: CGFloat(cp.x) - width / 2, y: bounds.height - maxY, width: width, height: maxY - minY)
-        let ratio = max(0.2, min(0.8, CGFloat(cp.x) / bounds.width))
+        let ratio = max(0.1, min(0.9, CGFloat(cp.x) / bounds.width))
         let w = bounds.width
+        // 动画飞行期间按 60ms 节流回传，避免每帧刷底栏；窗口尺寸变化或落定时立即补发
+        let now = CACurrentMediaTime()
+        let sizeChanged = abs(w - lastReportedWidth) >= 1
         lastReportedWidth = w
-        hasReportedCenter = true
+        guard sizeChanged || now - lastReportTime >= 0.06 else { return }
+        lastReportTime = now
         DispatchQueue.main.async { [weak self] in
             guard let self, abs(self.bounds.width - w) < 1 else { return }
             cb(ratio)
