@@ -203,8 +203,8 @@ struct ContentView: View {
                             cameraPill
                                 .position(
                                     x: proxy.size.width * modelCenterRatio,
-                                    // 场景框底距窗口底 84pt，+68 让胶囊正好贴住 App 底部
-                                    y: proxy.size.height + 56
+                                    // 铺满全窗后，胶囊贴 App 底部固定边距悬浮
+                                    y: proxy.size.height - 30
                                 )
                         }
                         .allowsHitTesting(true)
