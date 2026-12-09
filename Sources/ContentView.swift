@@ -360,7 +360,7 @@ struct ContentView: View {
                 HStack(spacing: 7) {
                     Image(systemName: "cursorarrow.click.2")
                         .font(.system(size: 13 * AppTheme.fontScale, weight: .semibold))
-                    Text("点击跳转作者博客")
+                    Text("点击跳转 RockJesus 博客")
                         .font(.system(size: 14 * AppTheme.fontScale, weight: .medium))
                 }
                 .foregroundStyle(.white)
@@ -722,7 +722,7 @@ struct ContentView: View {
                 .frame(height: 1)
             HStack(spacing: 7) {
                 Spacer(minLength: 10)
-                statusLink("globe", "博客", "作者博客 · rockjesus.cn", "https://rockjesus.cn", Color(red: 0.30, green: 0.85, blue: 1.0))
+                statusLink("globe", "RockJesus", "RockJesus 博客 · rockjesus.cn", "https://rockjesus.cn", Color(red: 0.30, green: 0.85, blue: 1.0))
                 statusLink("chevron.left.forwardslash.chevron.right", "GitHub", "源码仓库 · github.com/RockJesus", "https://github.com/RockJesus", Color(red: 0.72, green: 0.55, blue: 1.0))
                 DeviceReportBadge {
                     withAnimation(.easeOut(duration: 0.16)) { showDeviceReport.toggle() }
