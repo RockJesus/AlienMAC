@@ -79,7 +79,7 @@ struct ContentView: View {
 
     @State private var awcc6Animation = "不套用"
     @State private var powerMapExpanded = false
-    @State private var lidOpen = true
+    @State private var lidOpen = ProcessInfo.processInfo.environment["ALIENMAC_LID"] != "closed"
     @State private var pose: ScenePose = {
         switch ProcessInfo.processInfo.environment["ALIENMAC_POSE"] {
         case "top": return .top
@@ -125,7 +125,7 @@ struct ContentView: View {
     /// 右下角「打赏」浮层（微信 / 支付宝收款码）
     @State private var showReward = false
     /// 右侧控制面板是否整体折叠
-    @State private var panelCollapsed = false
+    @State private var panelCollapsed = ProcessInfo.processInfo.environment["ALIENMAC_PANEL"] == "collapsed"
     @State private var showSavePresetSheet = false
     /// 预设面板是二级 sheet，不能再往它上面弹 sheet，改成面板内联命名
     @State private var inlinePresetNaming = false

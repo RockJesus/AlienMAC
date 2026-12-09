@@ -2575,15 +2575,17 @@ final class LaptopSceneNSView: SCNView {
             cameraLookX = isExploded ? 5.6 : 8.2
             cameraLookZ = 0
         }
-        let needH: CGFloat = isExploded ? 50 : 42
-        let needW: CGFloat = isExploded ? 80 : 76
+        let span = framedWorldSpan()
+        // 固定经验值兜底；动态联合包围盒跨度超出时自动拉远，保证机身+顶盖+鼠标都在 frustum 内并留少许留白
+        let needH = max(isExploded ? 56 : 50, span.height + 6)
+        let needW = max(isExploded ? 88 : 86, span.width + 12)
         let tanHalf = tan(fov / 2)
         // 垂直 FOV：垂直可见半高 = r·tanHalf，水平可见半宽 = r·tanHalf·aspect。
         // 按窗口宽高比双向取最近距离：宽屏由垂直项主导，模型保持填满高度、不被拉远变小；
         // 窄屏由水平项兜底，保证机身+鼠标不出画。
         let rV = (needH / 2) / tanHalf
         let rH = (needW / 2) / (tanHalf * aspect)
-        baseRadius = max(rV, rH) * 1.07
+        baseRadius = max(rV, rH) * 1.15
         updateCamera()
         reportModelFrame()
 
@@ -2817,6 +2819,25 @@ final class LaptopSceneNSView: SCNView {
             }
         }
         return (minV, maxV)
+    }
+
+    /// 机身 + 顶盖 + 鼠标 的联合世界包围盒跨度（垂直高度 / 水平宽度），供整机取景兜底。
+    /// 只累加这三个实体节点，不遍历 rootNode 全部子节点，避免环境光/灯效粒子污染包围盒。
+    private func framedWorldSpan() -> (height: CGFloat, width: CGFloat) {
+        guard let db = scene?.rootNode.childNode(withName: "chassisBase", recursively: true) else { return (42, 76) }
+        var lo = SCNVector3(Float.greatestFiniteMagnitude, Float.greatestFiniteMagnitude, Float.greatestFiniteMagnitude)
+        var hi = SCNVector3(-Float.greatestFiniteMagnitude, -Float.greatestFiniteMagnitude, -Float.greatestFiniteMagnitude)
+        let accum = { (node: SCNNode) in
+            let (a, b) = Self.worldBounds(of: node)
+            lo = SCNVector3(min(lo.x, a.x), min(lo.y, a.y), min(lo.z, a.z))
+            hi = SCNVector3(max(hi.x, b.x), max(hi.y, b.y), max(hi.z, b.z))
+        }
+        accum(db)
+        if let lid = lidPivot { accum(lid) }
+        if let mouse = mouseNode { accum(mouse) }
+        let height = CGFloat(hi.y - lo.y)
+        let width = max(CGFloat(hi.x - lo.x), CGFloat(hi.z - lo.z))
+        return (height, width)
     }
 
     /// 键盘键帽的世界包围盒中心与跨度（未命名的非灯区键不算入，留 margin 补足）
