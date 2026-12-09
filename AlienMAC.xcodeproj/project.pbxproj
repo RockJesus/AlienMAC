@@ -51,6 +51,7 @@
 		3CF3CDC4FA2937DAF9FA6896 /* AlienwareModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57CCA44253146629922C6253 /* AlienwareModels.swift */; };
 		3DAE4716496841C65575EFD5 /* PeripheralFrameExportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F46C1EBED05F8F3D63813186 /* PeripheralFrameExportTests.swift */; };
 		3E03C560A8E4D6DE5F4E09FD /* MobileWebPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE9535C05E5CD832AB2CBC3D /* MobileWebPage.swift */; };
+		3FC89609E456CB368280EC53 /* reward_wx.png in Resources */ = {isa = PBXBuildFile; fileRef = 38BA1846D9A69E431161638C /* reward_wx.png */; };
 		41D1244241E0FABE4AD2BD47 /* PeripheralCatalogTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C08BE9A4C5D4B8A002CA654 /* PeripheralCatalogTypes.swift */; };
 		42BB3A9628B585C8E7023B82 /* PeripheralProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 981B37FC4AE9DD5B9D6EF4AF /* PeripheralProtocol.swift */; };
 		4343C6E10D3C34572A7540A3 /* VisionPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7440BAC08CDBC9C860D14CA /* VisionPanel.swift */; };
@@ -106,6 +107,7 @@
 		92F92CE3C92AA6F6D77D61C7 /* laptop_bg.png in Resources */ = {isa = PBXBuildFile; fileRef = 649853204853DC3523219FD5 /* laptop_bg.png */; };
 		93C2D8487E46477FFC3B583E /* PeripheralSharedDataTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0894817396F8162AEEE2E16D /* PeripheralSharedDataTests.swift */; };
 		9618C7C50438496C35D941DA /* app_logo_web.png in Resources */ = {isa = PBXBuildFile; fileRef = 8BE1E9A28BEA8634333F4AE6 /* app_logo_web.png */; };
+		964E0AB151F010BFE2171026 /* RewardPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39A6B28340228E0E1A12CED3 /* RewardPanel.swift */; };
 		982002E55602371F18C1C0F7 /* LampArrayProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF388C8F64D3A2302E386920 /* LampArrayProbe.swift */; };
 		98361DDB45A0F5A4100AAFB2 /* PeripheralOverridesStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32BB7BCC133240D747415CA3 /* PeripheralOverridesStore.swift */; };
 		9B7FBAE05122CAD5B23AA2AA /* DeviceReportService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F2C422BF6203068C209D9BE /* DeviceReportService.swift */; };
@@ -172,6 +174,7 @@
 		EB4F7BE8212B4DCBFA9F8418 /* FXAuditLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7319EB5A853CC7216F1F2126 /* FXAuditLog.swift */; };
 		EB857D3E05F0FF403F8FF3B9 /* AW558Reply.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CD0593466E13966FD4A147 /* AW558Reply.swift */; };
 		ED85AE9C3BB571789F1541FF /* PeripheralKnownGood.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0458E890A6E767DF579617E8 /* PeripheralKnownGood.swift */; };
+		EE5622FCFA77232D6D9CCB1A /* reward_zfb.png in Resources */ = {isa = PBXBuildFile; fileRef = 812B312FBF9619B46A8DE880 /* reward_zfb.png */; };
 		F1F1BF6624880AA96F5DE41E /* PeripheralDevice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C74FC256F5272ADC53756D0 /* PeripheralDevice.swift */; };
 		F275EA6F3E768D2D3EC9696E /* SecretStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A5D004A266571F2FB640351 /* SecretStore.swift */; };
 		F35DBF5B6A9F6262A62160F0 /* sticker_glyph_alien.png in Resources */ = {isa = PBXBuildFile; fileRef = 75FDC1531E69CEAACD76A5A6 /* sticker_glyph_alien.png */; };
@@ -220,7 +223,9 @@
 		34DF9A96510EABD7C38F74BA /* IOKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = IOKit.framework; path = System/Library/Frameworks/IOKit.framework; sourceTree = SDKROOT; };
 		36A61520D216F5340CECC9B8 /* AWCC6Zones.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AWCC6Zones.swift; sourceTree = "<group>"; };
 		36A7E771C097DB79C927C34A /* LocalAPIPayload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalAPIPayload.swift; sourceTree = "<group>"; };
+		38BA1846D9A69E431161638C /* reward_wx.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = reward_wx.png; sourceTree = "<group>"; };
 		39540C2E49CAEC2D9966C5B1 /* PeripheralMouseRestore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeripheralMouseRestore.swift; sourceTree = "<group>"; };
+		39A6B28340228E0E1A12CED3 /* RewardPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RewardPanel.swift; sourceTree = "<group>"; };
 		3C9ED2BFC17A15EC453F95C3 /* MobileAccessView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileAccessView.swift; sourceTree = "<group>"; };
 		3CAADC391B36B92D93B9AD82 /* PeripheralFrameExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeripheralFrameExport.swift; sourceTree = "<group>"; };
 		3D171F1FF456B1D97F8368A8 /* AWCCThemeBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AWCCThemeBridge.swift; sourceTree = "<group>"; };
@@ -264,6 +269,7 @@
 		7E67A3FB58A2A62F836C715E /* LightingViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LightingViewModel.swift; sourceTree = "<group>"; };
 		7F72C85AB904F72088CD4ECF /* FXKeyboardZoneRule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FXKeyboardZoneRule.swift; sourceTree = "<group>"; };
 		804431C9C419CB869965044F /* AppTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTheme.swift; sourceTree = "<group>"; };
+		812B312FBF9619B46A8DE880 /* reward_zfb.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = reward_zfb.png; sourceTree = "<group>"; };
 		83E9C54C66962C200F4D7CED /* AlienChassisPIDs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlienChassisPIDs.swift; sourceTree = "<group>"; };
 		845EA22AC9163C6A579D719A /* FXFrameCodec.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FXFrameCodec.swift; sourceTree = "<group>"; };
 		85458071B349BF9C6B62C8B2 /* screen_wallpaper.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = screen_wallpaper.png; sourceTree = "<group>"; };
@@ -466,6 +472,8 @@
 				C99A6B6A5ED974512D57B702 /* ModelCatalog.json */,
 				59CF4D1E0A8605BAB6CAFAF3 /* peripheral-known-good.json */,
 				26969434DBA50FD36EB93B14 /* PeripheralCatalog.json */,
+				38BA1846D9A69E431161638C /* reward_wx.png */,
+				812B312FBF9619B46A8DE880 /* reward_zfb.png */,
 				1722B64928C406AA493F2DCD /* screen_wallpaper.heic */,
 				009B9CFDBCA0467C967810C3 /* screen_wallpaper.jpg */,
 				85458071B349BF9C6B62C8B2 /* screen_wallpaper.png */,
@@ -567,6 +575,7 @@
 				E270CCC6C72729592976F17E /* PeripheralCatalogPanel.swift */,
 				DC84E4ED05767F25E2CE9CEE /* PeripheralDebugPanel.swift */,
 				9EDD0113F0AC8AB74D8F64DE /* PeripheralPanel.swift */,
+				39A6B28340228E0E1A12CED3 /* RewardPanel.swift */,
 				115349D5D24C54C4FBA72FD9 /* ThermalPanel.swift */,
 				DCC2AE1F03FF91417F3611C7 /* TriggerRulesSection.swift */,
 				F7440BAC08CDBC9C860D14CA /* VisionPanel.swift */,
@@ -686,6 +695,8 @@
 				92F92CE3C92AA6F6D77D61C7 /* laptop_bg.png in Resources */,
 				9EB26D11E8381B511264D856 /* lid_logo.png in Resources */,
 				E13F75133281166891236232 /* peripheral-known-good.json in Resources */,
+				3FC89609E456CB368280EC53 /* reward_wx.png in Resources */,
+				EE5622FCFA77232D6D9CCB1A /* reward_zfb.png in Resources */,
 				C796B428E9508BDA0D32B165 /* screen_wallpaper.heic in Resources */,
 				756DD3FA0FF6846663BA11D1 /* screen_wallpaper.jpg in Resources */,
 				0204386A3D32042800F5D24E /* screen_wallpaper.png in Resources */,
@@ -812,6 +823,7 @@
 				4362074237DAC46A71C7586F /* PowerSensorReader.swift in Sources */,
 				4D65FA211249ED287755CE86 /* PowerStateWatcher.swift in Sources */,
 				87A35BEE719AC2C8BDB34BE2 /* ProbeArchive.swift in Sources */,
+				964E0AB151F010BFE2171026 /* RewardPanel.swift in Sources */,
 				60971A69BB2BECE8E3B38E77 /* SMCReader.swift in Sources */,
 				2742F34D6BFD83C61A5792A3 /* ScheduleController.swift in Sources */,
 				E06102FD6FD3876633533233 /* ScrollBarStyle.swift in Sources */,

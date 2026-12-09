@@ -122,6 +122,8 @@ struct ContentView: View {
     @State private var showDebug = false
     /// 右下角「提交设备」浮层（内嵌，不弹独立窗口）
     @State private var showDeviceReport = false
+    /// 右下角「打赏」浮层（微信 / 支付宝收款码）
+    @State private var showReward = false
     /// 右侧控制面板是否整体折叠
     @State private var panelCollapsed = false
     @State private var showSavePresetSheet = false
@@ -276,6 +278,9 @@ struct ContentView: View {
             if ProcessInfo.processInfo.environment["ALIENMAC_SHEET"] == "peripherals" {
                 showPeripherals = true
             }
+            if ProcessInfo.processInfo.environment["ALIENMAC_REWARD_PANEL"] == "1" {
+                showReward = true
+            }
             // 截图/自检用：启动即选中全部灯区，便于核对选中态配色
             if ProcessInfo.processInfo.environment["ALIENMAC_SELECT_ALL"] == "1" {
                 viewModel.selectedZones = Set(LightZone.allIndividual)
@@ -292,6 +297,14 @@ struct ContentView: View {
                 DeviceReportPanel(isOpen: $showDeviceReport)
                     .padding(.trailing, 16)
                     .padding(.bottom, 54)   // 让出底部状态条 + 版本号胶囊
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if showReward {
+                RewardPanel(isOpen: $showReward)
+                    .padding(.trailing, 16)
+                    .padding(.bottom, 54)
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
         }
@@ -722,6 +735,9 @@ struct ContentView: View {
                 .frame(height: 1)
             HStack(spacing: 7) {
                 Spacer(minLength: 10)
+                RewardBadge {
+                    withAnimation(.easeOut(duration: 0.16)) { showReward.toggle() }
+                }
                 statusLink("globe", "RockJesus", "RockJesus 博客 · rockjesus.cn", "https://rockjesus.cn", Color(red: 0.30, green: 0.85, blue: 1.0))
                 statusLink("chevron.left.forwardslash.chevron.right", "GitHub", "源码仓库 · github.com/RockJesus", "https://github.com/RockJesus", Color(red: 0.72, green: 0.55, blue: 1.0))
                 DeviceReportBadge {
@@ -813,6 +829,38 @@ struct ContentView: View {
                 withAnimation(.easeOut(duration: 0.14)) { hover = hovering }
             }
             .help(help)
+        }
+    }
+
+    /// 状态条打赏按钮：胶囊外观，点击弹出微信 / 支付宝收款码浮层
+    private struct RewardBadge: View {
+        let action: () -> Void
+        @State private var hover = false
+        private let tint = Color(red: 0.98, green: 0.55, blue: 0.42)
+
+        var body: some View {
+            Button {
+                action()
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "heart.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text("打赏")
+                        .font(.system(size: 11.5 * AppTheme.fontScale, weight: .medium))
+                }
+                .foregroundColor(tint.opacity(hover ? 1 : 0.95))
+                .padding(.horizontal, 9)
+                .frame(height: 24)
+                .background(Capsule().fill(tint.opacity(hover ? 0.34 : 0.20)))
+                .overlay(Capsule().strokeBorder(tint.opacity(hover ? 0.85 : 0.55), lineWidth: 1))
+                .shadow(color: tint.opacity(hover ? 0.45 : 0.28), radius: hover ? 8 : 5)
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .onHover { hovering in
+                withAnimation(.easeOut(duration: 0.14)) { hover = hovering }
+            }
+            .help("打赏支持作者")
         }
     }
 
