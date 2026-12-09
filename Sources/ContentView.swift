@@ -746,6 +746,7 @@ struct ContentView: View {
                     openUpdateCenter()
                 } label: {
                     HStack(spacing: 4) {
+                        Spacer(minLength: 0)
                         if case .checking = updater.state {
                             ProgressView().controlSize(.mini).scaleEffect(0.7)
                         }
@@ -756,9 +757,11 @@ struct ContentView: View {
                             .font(.system(size: 11.5 * AppTheme.fontScale, design: .monospaced))
                             .foregroundColor(updateEntryColor)
                             .lineLimit(1)
+                        Spacer(minLength: 0)
                     }
                     .padding(.horizontal, 6)
                     .padding(.vertical, 5)
+                    .frame(maxWidth: .infinity)
                     .background(
                         Capsule().fill(updateEntryColor.opacity(updateEntryHighlighted ? 0.34 : 0.20))
                     )
@@ -770,7 +773,7 @@ struct ContentView: View {
                 }
                 .buttonStyle(.plain)
                 .help(updateEntryHelp)
-                .fixedSize()
+                Spacer(minLength: 8)
                 Button {
                     panelCollapsed = true
                 } label: {
@@ -807,13 +810,16 @@ struct ContentView: View {
                 if let u = URL(string: url) { NSWorkspace.shared.open(u) }
             } label: {
                 HStack(spacing: 4) {
+                    Spacer(minLength: 0)
                     Image(systemName: icon)
                         .font(.system(size: 11, weight: .semibold))
                     Text(label)
                         .font(.system(size: 11 * AppTheme.fontScale, weight: .medium))
+                    Spacer(minLength: 0)
                 }
                 .foregroundColor(tint.opacity(hover ? 1 : 0.95))
                 .padding(.horizontal, 6)
+                .frame(maxWidth: .infinity)
                 .frame(height: 24)
                 .background(Capsule().fill(tint.opacity(hover ? 0.34 : 0.20)))
                 .overlay(
@@ -841,13 +847,16 @@ struct ContentView: View {
                 action()
             } label: {
                 HStack(spacing: 4) {
+                    Spacer(minLength: 0)
                     Image(systemName: "heart.fill")
                         .font(.system(size: 11, weight: .semibold))
                     Text("打赏")
                         .font(.system(size: 11 * AppTheme.fontScale, weight: .medium))
+                    Spacer(minLength: 0)
                 }
                 .foregroundColor(tint.opacity(hover ? 1 : 0.95))
                 .padding(.horizontal, 6)
+                .frame(maxWidth: .infinity)
                 .frame(height: 24)
                 .background(Capsule().fill(tint.opacity(hover ? 0.34 : 0.20)))
                 .overlay(Capsule().strokeBorder(tint.opacity(hover ? 0.85 : 0.55), lineWidth: 1))

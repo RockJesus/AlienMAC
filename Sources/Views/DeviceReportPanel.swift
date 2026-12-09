@@ -158,13 +158,16 @@ struct DeviceReportBadge: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 4) {
+                Spacer(minLength: 0)
                 Image(systemName: "paperplane")
                     .font(.system(size: 11, weight: .semibold))
                 Text("提交设备")
                     .font(.system(size: 11 * AppTheme.fontScale, weight: .medium))
+                Spacer(minLength: 0)
             }
             .foregroundColor(tint.opacity(hover ? 1 : 0.95))
             .padding(.horizontal, 6)
+            .frame(maxWidth: .infinity)
             .frame(height: 24)
             .background(Capsule().fill(tint.opacity(hover ? 0.34 : 0.20)))
             .overlay(Capsule().strokeBorder(tint.opacity(hover ? 0.85 : 0.55), lineWidth: 1))
