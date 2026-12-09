@@ -162,6 +162,7 @@
 		DE373E0534FB943541224211 /* awcc-device-init.json in Resources */ = {isa = PBXBuildFile; fileRef = 74F50E07AFB371C2A21B63C5 /* awcc-device-init.json */; };
 		DE5C358AAC628132F21656FC /* PeripheralProbeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3105166A861C98B141B883D4 /* PeripheralProbeTests.swift */; };
 		DFFA181795B7329454F7CA08 /* PeripheralProtocolMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DD82777EEEE04F53774739C /* PeripheralProtocolMap.swift */; };
+		E06102FD6FD3876633533233 /* ScrollBarStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF9F5C117CBF95106A70B099 /* ScrollBarStyle.swift */; };
 		E13F75133281166891236232 /* peripheral-known-good.json in Resources */ = {isa = PBXBuildFile; fileRef = 59CF4D1E0A8605BAB6CAFAF3 /* peripheral-known-good.json */; };
 		E3BDD1B408688CCE14AE9822 /* CustomPreset.swift in Sources */ = {isa = PBXBuildFile; fileRef = 650B85E092C54124A810D97B /* CustomPreset.swift */; };
 		E41C11781CC9355754A30862 /* PeripheralOverrideTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F542B003CF1BE6D283AEA91 /* PeripheralOverrideTypes.swift */; };
@@ -300,6 +301,7 @@
 		B10A0C833D0D1AD9DFBED108 /* awcc6-zones.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "awcc6-zones.json"; sourceTree = "<group>"; };
 		B8E3761DC22BDD800FAB6508 /* PanelChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PanelChrome.swift; sourceTree = "<group>"; };
 		BD0EAC8C1242F255A5E5918E /* app_logo.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = app_logo.png; sourceTree = "<group>"; };
+		BF9F5C117CBF95106A70B099 /* ScrollBarStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScrollBarStyle.swift; sourceTree = "<group>"; };
 		C6D3B7D7BABDC08B2D985C81 /* AWCCModelLibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AWCCModelLibraryView.swift; sourceTree = "<group>"; };
 		C71F54D11A2C4BB5468C655D /* AWCCModelCodes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AWCCModelCodes.swift; sourceTree = "<group>"; };
 		C83818A6F054F377402CEFBA /* ProbeArchive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProbeArchive.swift; sourceTree = "<group>"; };
@@ -409,6 +411,7 @@
 				DCBD86CB4E723A733213BF3C /* PowerSensorReader.swift */,
 				77032B8F548BBCA8EFF36633 /* PowerStateWatcher.swift */,
 				41BC51A7B7AFAE6E326FB255 /* ScheduleController.swift */,
+				BF9F5C117CBF95106A70B099 /* ScrollBarStyle.swift */,
 				8A5D004A266571F2FB640351 /* SecretStore.swift */,
 				A38B381E34D1E51B00B0F85B /* SettingsStore.swift */,
 				E02FFB264FDC3263194847C4 /* SiriIntents.swift */,
@@ -811,6 +814,7 @@
 				87A35BEE719AC2C8BDB34BE2 /* ProbeArchive.swift in Sources */,
 				60971A69BB2BECE8E3B38E77 /* SMCReader.swift in Sources */,
 				2742F34D6BFD83C61A5792A3 /* ScheduleController.swift in Sources */,
+				E06102FD6FD3876633533233 /* ScrollBarStyle.swift in Sources */,
 				F275EA6F3E768D2D3EC9696E /* SecretStore.swift in Sources */,
 				8F77044AA461F46F36454790 /* SettingsStore.swift in Sources */,
 				2C086DE7DCC7FA58C14E8F4D /* SiriIntents.swift in Sources */,

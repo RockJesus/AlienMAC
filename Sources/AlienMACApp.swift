@@ -183,8 +183,22 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
 // MARK: - AppDelegate
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var scrollBarApplyQueued = false
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         MenuBarController.shared.install()
+        // SwiftUI 懒加载出来的滚动区要等布局完成后再补刷一次
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            ScrollBarStyle.applyPersistentToAllWindows()
+        }
+        // 面板切换、内容增删导致滚动条重建时，重新套用常驻样式（0.08s 内合并一次）
+        NotificationCenter.default.addObserver(
+            forName: NSWindow.didUpdateNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.scheduleScrollBarApply()
+        }
         // 窗口尺寸：12.x 没有 defaultSize 修饰器，这里直接调 NSWindow。
         // 取屏幕可见区域与默认尺寸的较小值，避免在 1440×900 的笔记本上开出超屏窗口。
         DispatchQueue.main.async {
@@ -196,6 +210,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             window.setContentSize(NSSize(width: width, height: height))
             window.center()
             window.makeKeyAndOrderFront(nil)
+        }
+    }
+
+    private func scheduleScrollBarApply() {
+        guard !scrollBarApplyQueued else { return }
+        scrollBarApplyQueued = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
+            self?.scrollBarApplyQueued = false
+            ScrollBarStyle.applyPersistentToAllWindows()
         }
     }
 
