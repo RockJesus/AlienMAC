@@ -733,8 +733,7 @@ struct ContentView: View {
             Rectangle()
                 .fill(Color.white.opacity(0.07))
                 .frame(height: 1)
-            HStack(spacing: 7) {
-                Spacer(minLength: 10)
+            HStack(spacing: 5) {
                 RewardBadge {
                     withAnimation(.easeOut(duration: 0.16)) { showReward.toggle() }
                 }
@@ -758,7 +757,7 @@ struct ContentView: View {
                             .foregroundColor(updateEntryColor)
                             .lineLimit(1)
                     }
-                    .padding(.horizontal, 9)
+                    .padding(.horizontal, 6)
                     .padding(.vertical, 5)
                     .background(
                         Capsule().fill(updateEntryColor.opacity(updateEntryHighlighted ? 0.34 : 0.20))
@@ -811,10 +810,10 @@ struct ContentView: View {
                     Image(systemName: icon)
                         .font(.system(size: 11, weight: .semibold))
                     Text(label)
-                        .font(.system(size: 11.5 * AppTheme.fontScale, weight: .medium))
+                        .font(.system(size: 11 * AppTheme.fontScale, weight: .medium))
                 }
                 .foregroundColor(tint.opacity(hover ? 1 : 0.95))
-                .padding(.horizontal, 9)
+                .padding(.horizontal, 6)
                 .frame(height: 24)
                 .background(Capsule().fill(tint.opacity(hover ? 0.34 : 0.20)))
                 .overlay(
@@ -845,10 +844,10 @@ struct ContentView: View {
                     Image(systemName: "heart.fill")
                         .font(.system(size: 11, weight: .semibold))
                     Text("打赏")
-                        .font(.system(size: 11.5 * AppTheme.fontScale, weight: .medium))
+                        .font(.system(size: 11 * AppTheme.fontScale, weight: .medium))
                 }
                 .foregroundColor(tint.opacity(hover ? 1 : 0.95))
-                .padding(.horizontal, 9)
+                .padding(.horizontal, 6)
                 .frame(height: 24)
                 .background(Capsule().fill(tint.opacity(hover ? 0.34 : 0.20)))
                 .overlay(Capsule().strokeBorder(tint.opacity(hover ? 0.85 : 0.55), lineWidth: 1))

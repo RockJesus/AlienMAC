@@ -161,10 +161,10 @@ struct DeviceReportBadge: View {
                 Image(systemName: "paperplane")
                     .font(.system(size: 11, weight: .semibold))
                 Text("提交设备")
-                    .font(.system(size: 11.5 * AppTheme.fontScale, weight: .medium))
+                    .font(.system(size: 11 * AppTheme.fontScale, weight: .medium))
             }
             .foregroundColor(tint.opacity(hover ? 1 : 0.95))
-            .padding(.horizontal, 9)
+            .padding(.horizontal, 6)
             .frame(height: 24)
             .background(Capsule().fill(tint.opacity(hover ? 0.34 : 0.20)))
             .overlay(Capsule().strokeBorder(tint.opacity(hover ? 0.85 : 0.55), lineWidth: 1))
