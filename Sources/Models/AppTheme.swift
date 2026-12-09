@@ -16,9 +16,6 @@ enum AppTheme {
     /// 右侧控制面板宽度
     static let panelWidth: CGFloat = 620
 
-    /// 3D 区域右侧留白（面板宽度 + 间距）
-    static let sceneInset: CGFloat = 652
-
     /// 主窗口建议尺寸
     static let defaultWindowWidth: CGFloat = 1470
     static let defaultWindowHeight: CGFloat = 820

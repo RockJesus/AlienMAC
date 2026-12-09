@@ -175,9 +175,6 @@ struct ContentView: View {
             background
 
             GeometryReader { geo in
-                // 展开面板时场景左缩给右侧面板让位；折叠面板后场景在窗口内水平居中
-                let sceneWidth: CGFloat = panelCollapsed ? geo.size.width - 48 : geo.size.width - AppTheme.sceneInset
-                let sceneX: CGFloat = panelCollapsed ? geo.size.width / 2 : (geo.size.width - AppTheme.sceneInset) / 2
                 LaptopSceneView(viewModel: viewModel, lidOpen: $lidOpen, pose: pose,
                                 exploded: exploded,
                                 onScreenHover: { screenHoverPoint = $0 },
@@ -198,8 +195,7 @@ struct ContentView: View {
                     }
                     .onChange(of: page) { _ in syncOutlines() }
                     .onChange(of: module) { _ in syncOutlines() }
-                    .frame(width: max(320, sceneWidth),
-                           height: max(240, geo.size.height - 150))
+                    .frame(width: geo.size.width, height: geo.size.height)
                     .overlay(alignment: .topLeading) { screenHoverCapsule(in: geo.size) }
                     .overlay(alignment: .topLeading) {
                         // 贴着笔记本底座下缘、机身中线摆放，机位一动就跟着走
@@ -213,8 +209,8 @@ struct ContentView: View {
                         }
                         .allowsHitTesting(true)
                     }
-                    .position(x: sceneX,
-                              y: 66 + (geo.size.height - 150) / 2)
+                    .position(x: geo.size.width / 2,
+                              y: geo.size.height / 2)
             }
             .ignoresSafeArea()
 

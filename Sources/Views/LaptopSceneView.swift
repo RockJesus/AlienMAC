@@ -2575,15 +2575,15 @@ final class LaptopSceneNSView: SCNView {
             cameraLookX = isExploded ? 5.6 : 8.2
             cameraLookZ = 0
         }
-        let needH: CGFloat = 38
-        let needW: CGFloat = isExploded ? 70 : 62
+        let needH: CGFloat = 42
+        let needW: CGFloat = isExploded ? 80 : 76
         let tanHalf = tan(fov / 2)
         // 垂直 FOV：垂直可见半高 = r·tanHalf，水平可见半宽 = r·tanHalf·aspect。
         // 按窗口宽高比双向取最近距离：宽屏由垂直项主导，模型保持填满高度、不被拉远变小；
         // 窄屏由水平项兜底，保证机身+鼠标不出画。
         let rV = (needH / 2) / tanHalf
         let rH = (needW / 2) / (tanHalf * aspect)
-        baseRadius = max(rV, rH) * 1.03
+        baseRadius = max(rV, rH) * 1.07
         updateCamera()
         reportModelFrame()
 
