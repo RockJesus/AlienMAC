@@ -317,8 +317,9 @@ struct ContentView: View {
                 }
                 .buttonStyle(.plain)
                 .help("展开控制面板")
-                .padding(.trailing, 16)
-                .padding(.bottom, 7)
+                // 与折叠按钮同一落点：面板尾距 18 + 底栏内边距 16（水平）/ 底栏高 44、按钮 30 居中（垂直 7）
+                .padding(.trailing, 34)
+                .padding(.bottom, 25)
             }
         }
         .onAppear {
