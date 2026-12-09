@@ -743,7 +743,6 @@ struct ContentView: View {
                 DeviceReportBadge {
                     withAnimation(.easeOut(duration: 0.16)) { showDeviceReport.toggle() }
                 }
-                Rectangle().fill(Color.white.opacity(0.12)).frame(width: 1, height: 12)
                 Button {
                     openUpdateCenter()
                 } label: {
