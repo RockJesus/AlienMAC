@@ -149,7 +149,13 @@ final class UpdateChecker: NSObject, ObservableObject {
     }
 
     func openReleasePage() {
-        guard case .available(_, _, let page, _) = state else { return }
+        // 只有检测到新版本时 state 才是 .available；其余状态（已是最新 / 检查失败 / 未检查）
+        // 兜底打开 Releases 列表页，避免按钮点了没反应。
+        let fallback = URL(string: "https://github.com/\(repo)/releases")!
+        guard case .available(_, _, let page, _) = state else {
+            NSWorkspace.shared.open(fallback)
+            return
+        }
         NSWorkspace.shared.open(page)
     }
 
