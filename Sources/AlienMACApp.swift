@@ -269,6 +269,7 @@ struct MenuBarContent: View {
     @State private var mouseColor: Color?
     @State private var mouseBrightness: Double = 100
     @State private var mouseEffect: AW558Profile.Effect = .color
+    @State private var mouseTempo: Int = 1   // 0 慢 / 1 中 / 2 快
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -300,12 +301,18 @@ struct MenuBarContent: View {
             HStack {
                 sectionLabel("电脑")
                 Spacer()
-                Circle()
-                    .fill(viewModel.currentColor)
-                    .frame(width: 12, height: 12)
-                Text(hex(viewModel.currentColor))
-                    .font(.system(size: 10 * AppTheme.fontScale, design: .monospaced))
-                    .foregroundColor(.secondary)
+                Button {
+                    swapColors(with: aw558)
+                } label: {
+                    Circle()
+                        .fill(viewModel.currentColor)
+                        .frame(width: 12, height: 12)
+                    Text(hex(viewModel.currentColor))
+                        .font(.system(size: 10 * AppTheme.fontScale, design: .monospaced))
+                        .foregroundColor(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help("点按与鼠标当前色互换")
             }
 
             HStack(spacing: 8) {
@@ -381,12 +388,18 @@ struct MenuBarContent: View {
                 HStack {
                     sectionLabel("外设 · AW558")
                     Spacer()
-                    Circle()
-                        .fill(mouseColor ?? viewModel.currentColor)
-                        .frame(width: 12, height: 12)
-                    Text(hex(mouseColor ?? viewModel.currentColor))
-                        .font(.system(size: 10 * AppTheme.fontScale, design: .monospaced))
-                        .foregroundColor(.secondary)
+                    Button {
+                        swapColors(with: mouse)
+                    } label: {
+                        Circle()
+                            .fill(mouseColor ?? viewModel.currentColor)
+                            .frame(width: 12, height: 12)
+                        Text(hex(mouseColor ?? viewModel.currentColor))
+                            .font(.system(size: 10 * AppTheme.fontScale, design: .monospaced))
+                            .foregroundColor(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("点按与主机主色互换")
                 }
 
                 HStack(spacing: 8) {
@@ -407,6 +420,28 @@ struct MenuBarContent: View {
 
                 MouseEffectRow(selected: mouseEffect, options: peripheralEffects) { effect in
                     applyMouseEffect(effect, device: mouse)
+                }
+
+                HStack(spacing: 6) {
+                    Text("节奏")
+                        .font(.system(size: 10.5 * AppTheme.fontScale))
+                        .foregroundColor(.secondary)
+                    ForEach(0..<AW558Profile.tempoTitles.count, id: \.self) { i in
+                        Button {
+                            mouseTempo = i
+                            applyMouseEffect(mouseEffect, device: mouse)
+                        } label: {
+                            Text(AW558Profile.tempoTitles[i])
+                                .lineLimit(1)
+                                .font(.system(size: 10.5 * AppTheme.fontScale))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 4)
+                                .background(Capsule()
+                                    .fill(i == mouseTempo ? Color.accentColor.opacity(0.22) : Color.secondary.opacity(0.12)))
+                                .foregroundColor(i == mouseTempo ? .accentColor : .primary)
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
 
                 HStack {
@@ -494,14 +529,27 @@ struct MenuBarContent: View {
         sendMouse(color: viewModel.currentColor, device: device)
     }
 
-    /// 点选外设官方灯效：按当前鼠标色 + 亮度组装完整灯效设置下发
+    /// 点选外设官方灯效：按当前鼠标色 + 亮度 + 节奏档位组装完整灯效设置下发
     private func applyMouseEffect(_ effect: AW558Profile.Effect, device: PeripheralDevice) {
         mouseEffect = effect
         var s = AW558ControlSettings()
         s.effectRaw = effect.rawValue
         s.color1 = hex(mouseColor ?? viewModel.currentColor)
         s.brightness = Int(mouseBrightness.rounded())
+        s.tempoMs = AW558Profile.tempoMs[min(max(mouseTempo, 0), 2)]
         _ = AW558Console.applyLighting(s, vid: device.vendorID, pid: device.productID)
+    }
+
+    /// 主机主色与鼠标当前色互换：主机 ← 鼠标色，鼠标 ← 主机色
+    private func swapColors(with device: PeripheralDevice?) {
+        let main = viewModel.currentColor
+        let mouse = mouseColor ?? viewModel.currentColor
+        viewModel.currentColor = mouse
+        viewModel.liveApply()
+        mouseColor = main
+        if let device {
+            sendMouse(color: main, device: device)
+        }
     }
 
     /// 颜色转 6 位大写 hex（用于状态回显）
