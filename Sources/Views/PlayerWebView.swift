@@ -7,8 +7,13 @@
 //  卡片展开 / 折叠高度不一：前端定时测量卡片包围盒并回传，Swift 侧据此
 //  调整 WebView 视口高度，避免展开态玻璃卡被上沿裁切。
 //
+//  焦点态：App 失焦（切到别的 App / 被隐藏）时通知前端停视觉特效（频谱环、
+//  圆盘转动与脉动发光），音频元素不暂停、音乐全局继续；回焦后恢复。
+//  这台机器个别会话里 resignActive 通知不会送到，故通知 + frontmost 轮询双保险。
+//
 
 import SwiftUI
+import AppKit
 import WebKit
 
 struct PlayerWebView: NSViewRepresentable {
@@ -31,6 +36,7 @@ struct PlayerWebView: NSViewRepresentable {
         web.allowsBackForwardNavigationGestures = false
         web.navigationDelegate = context.coordinator
         context.coordinator.webView = web
+        context.coordinator.setupFocusTracking()
         context.coordinator.scheduleLoad(on: web)
         return web
     }
@@ -41,9 +47,57 @@ struct PlayerWebView: NSViewRepresentable {
         weak var webView: WKWebView?
         private var retryCount = 0
         private var height: Binding<CGFloat>
+        private var lastActive: Bool?
+        private var focusObservers: [NSObjectProtocol] = []
+        private var pollTimer: Timer?
 
         init(height: Binding<CGFloat>) {
             self.height = height
+        }
+
+        // MARK: 焦点态追踪
+
+        /// App 是否真的在最前面：NSApp.isActive 偶尔不跟着别的 App 激活而变，
+        /// 再用 frontmostApplication 的进程 ID 兜一层。
+        private func computeActive() -> Bool {
+            guard let front = NSWorkspace.shared.frontmostApplication else { return NSApp.isActive }
+            return front.processIdentifier == ProcessInfo.processInfo.processIdentifier && NSApp.isActive
+        }
+
+        /// 焦点态变化时下发前端；只切样式与律动开关，绝不触碰 audio.play()/pause()。
+        private func refreshActive() {
+            guard let web = webView else { return }
+            let active = computeActive()
+            if lastActive == active { return }
+            lastActive = active
+            let flag = active ? "true" : "false"
+            web.evaluateJavaScript("window.__rjSetActive(\(flag))", completionHandler: nil)
+            NSLog("[player-web] 焦点态 %@", active ? "前台（特效恢复）" : "失焦（停特效，音频继续）")
+        }
+
+        /// 挂系统通知，并起一个低频轮询兜底：个别会话 resignActive 通知不会送到。
+        fileprivate func setupFocusTracking() {
+            let center = NotificationCenter.default
+            let names: [Notification.Name] = [
+                NSApplication.didBecomeActiveNotification,
+                NSApplication.didResignActiveNotification,
+                NSApplication.didHideNotification,
+                NSApplication.didUnhideNotification
+            ]
+            for name in names {
+                let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                    self?.refreshActive()
+                }
+                focusObservers.append(token)
+            }
+            pollTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
+                self?.refreshActive()
+            }
+        }
+
+        deinit {
+            focusObservers.forEach { NotificationCenter.default.removeObserver($0) }
+            pollTimer?.invalidate()
         }
 
         /// 本地服务端口就绪是异步的：入口 URL 没出来就稍等重试，直到加载成功或超限。
@@ -67,6 +121,9 @@ struct PlayerWebView: NSViewRepresentable {
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             NSLog("[player-web] didFinish %@", webView.url?.absoluteString ?? "?")
             injectMeasureScript(into: webView)
+            // 页面就绪后同步一次当前焦点态（此前若 evaluate 早于脚本定义会落空）
+            lastActive = nil
+            refreshActive()
             // 歌单是异步拉取（线上 288KB，冷回源可能十几秒），分两次回读 DOM 状态到系统日志
             let probe: () -> Void = {
                 webView.evaluateJavaScript(

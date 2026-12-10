@@ -333,7 +333,7 @@ struct ContentView: View {
             PlayerWebView(height: $playerHeight)
                 // 宽度按展开卡 372 + left 22 留余量；高度由前端实测回传，展开/折叠自适应
                 .frame(width: 410, height: playerHeight)
-                .padding(.leading, 18)
+                .padding(.leading, 34)
                 .padding(.bottom, 18)
         }
         .onAppear {

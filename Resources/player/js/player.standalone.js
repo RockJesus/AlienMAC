@@ -501,6 +501,7 @@
     var lastTap = 0;         // 上一记圆盘点击的时间戳，用来在触屏上判双击
     var TAP_GAP = 320;       // 两次点击间隔小于它算一次双击
     var vizSync = null;      // buildShell 内赋值，折叠/展开状态变化时同步律动启停
+    var uiActive = true;     // App 处于前台/有焦点：失焦时只停视觉特效，audio 不中断
     function isInteractive(el) {
       return !!(el && el.closest && el.closest(
         '.rj-pl-bar, .rj-pl-btns, .rj-pl-disc, ' +
@@ -1109,10 +1110,18 @@
         }, 460);
       }
       function syncViz() {
-        var on = isCollapsed() && ap.audio && !ap.audio.paused;
+        var on = uiActive && isCollapsed() && ap.audio && !ap.audio.paused;
         if (on) startViz(); else stopViz();
       }
       vizSync = syncViz;
+
+      // 原生侧根据 App 前后台/焦点态调用：失焦停频谱环、圆盘脉动与旋转等视觉特效，
+      // 只切换样式与律动开关，绝不触碰 audio.play()/pause()，音乐全局不中断。
+      window.__rjSetActive = function (active) {
+        uiActive = !!active;
+        if (container) container.classList.toggle('rj-pl-dim', !uiActive);
+        syncViz();
+      };
 
       container.classList.add('rj-pl-collapsed'); // 默认折叠，和旧版首屏一致
 

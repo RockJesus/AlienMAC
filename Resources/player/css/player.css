@@ -360,6 +360,16 @@
   50%      { box-shadow: 0 6px 18px rgba(2, 6, 18, 0.55), 0 0 0 7px rgba(139, 92, 246, 0); }
 }
 
+/* App 失焦（非前台/无焦点）：停律动类视觉特效（频谱环、封面旋转、圆盘脉动/发光），
+   仅停视觉表现，audio 元素不暂停，音乐全局继续 */
+.aplayer.rj-pl-dim .rj-pl-eq { opacity: 0; }
+.aplayer.rj-pl-dim .rj-pl-art { animation: none; }
+.aplayer.rj-pl-dim .rj-pl-disc {
+  animation: none !important;
+  transform: scale(1) !important;
+  box-shadow: 0 6px 16px rgba(2, 6, 18, 0.5);
+}
+
 /* 曲目信息 */
 .rj-pl-meta {
   flex: 1 1 auto;
