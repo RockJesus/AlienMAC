@@ -156,6 +156,15 @@ final class AlienFXHIDManager {
             return
         }
 
+        // 外设/外设代工 VID 一律归外设面板（PeripheralMonitor/AW558Console），
+        // 不能被当成机身灯控占住 deviceInfo 槽位，否则机身协议判成 unknown 误报"不可控"。
+        // 机身只保留 Alienware 本体 0x187C 与 NVIDIA 放大器 0x0955。
+        let peripheralVIDs: Set<UInt32> = [0x04CA, 0x0461, 0x04F2, 0x0424, 0x0B0E, 0x0D62, 0x413C]
+        if peripheralVIDs.contains(vid) {
+            log("跳过外设 VID 0x\(String(vid, radix: 16))（\(name) PID:0x\(String(pid, radix: 16))，交给外设面板）")
+            return
+        }
+
         // 0x515 鼠标 / 0x516 键盘：灯效在 if#2、板载存储在 if#3，归外设面板管，
         // 不能被当成机身控制器抢过来（它们的产品名里也带 Alienware）
         if AlienChassisPIDs.isPeripheral(pid: Int(pid)) {
