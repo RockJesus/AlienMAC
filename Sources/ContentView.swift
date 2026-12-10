@@ -135,6 +135,8 @@ struct ContentView: View {
     @State private var screenHoverPoint: CGPoint?
     @State private var showKeyMap = false
     @State private var showUpdate = false
+    /// 左下角播放器 WebView 视口高度，由前端按展开/折叠实测回传
+    @State private var playerHeight: CGFloat = 90
     @State private var copyFlash = false
     @StateObject private var updater = UpdateChecker()
     @StateObject private var gesture = HandGestureController.shared
@@ -328,9 +330,9 @@ struct ContentView: View {
             }
         }
         .overlay(alignment: .bottomLeading) {
-            PlayerWebView()
-                // 展开态玻璃卡 left/bottom 22 + 372×216，容器按展开尺寸留余量，避免裁切
-                .frame(width: 410, height: 250)
+            PlayerWebView(height: $playerHeight)
+                // 宽度按展开卡 372 + left 22 留余量；高度由前端实测回传，展开/折叠自适应
+                .frame(width: 410, height: playerHeight)
                 .padding(.leading, 18)
                 .padding(.bottom, 18)
         }
