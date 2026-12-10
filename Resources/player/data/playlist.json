@@ -1,0 +1,32 @@
+{
+  "updated": "2026-11-28T22:06:17Z",
+  "source": "qq",
+  "playlist": "QQ 歌单",
+  "note": "样例：结构取自 rockjesus.cn 真实歌单，tracks 只保留 3 条演示（含 1 条失效直链，用来演示 normalize 过滤）。无 expires 字段时播放器按「未过期」处理。",
+  "tracks": [
+    {
+      "mid": "seed1",
+      "name": "RockJesus Station",
+      "artist": "CC0 · Pixabay",
+      "duration": "0",
+      "url": "https://cdn.jsdelivr.net/gh/rockjesus/rockjesus@main/music/seed1.mp3",
+      "cover": "/img/pl-cover-default.webp"
+    },
+    {
+      "mid": "seed1-b",
+      "name": "Station (Alt Take)",
+      "artist": "CC0 · Pixabay",
+      "duration": "0",
+      "url": "https://cdn.jsdelivr.net/gh/rockjesus/rockjesus@main/music/seed1.mp3",
+      "cover": "/img/pl-cover-default.webp"
+    },
+    {
+      "mid": "004b6eXO4HO6ue",
+      "name": "You",
+      "artist": "Appleby",
+      "duration": 0,
+      "url": "https://aqqmusic.tc.qq.com/M500004b6eXO4HO6ue.mp3?guid=794088608&vkey=35A4EFD05DD36792DB30A0153D9149571B052A919BABA083CB9F2ACF9C39703C43912FDDCE2D77DAADE48BE381BE46CDAB008F0DA518F340__v215df34bc&uin=&fromtag=120042",
+      "cover": "https://api.vlssu.com/meting/?server=tencent&type=cover&id=004b6eXO4HO6ue"
+    }
+  ]
+}

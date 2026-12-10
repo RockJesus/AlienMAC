@@ -327,12 +327,20 @@ struct ContentView: View {
                 .padding(.bottom, 25)
             }
         }
+        .overlay(alignment: .bottomLeading) {
+            PlayerWebView()
+                // 展开态玻璃卡 left/bottom 22 + 372×216，容器按展开尺寸留余量，避免裁切
+                .frame(width: 410, height: 250)
+                .padding(.leading, 18)
+                .padding(.bottom, 18)
+        }
         .onAppear {
             if ProcessInfo.processInfo.environment["ALIENMAC_COPYFLASH"] == "1" { copyFlash = true }
             updater.checkOnLaunchIfNeeded()
             // 手机访问：开机即开服务，扫码就能用，不需要手动开关
             WebBridge.shared.bind(viewModel)
             WebBridge.shared.start()
+            PlayerStaticServer.shared.start()
             LanPeerService.shared.bind(viewModel)
             KVMService.shared.start()
         }

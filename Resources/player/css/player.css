@@ -1,0 +1,1000 @@
+/* ============================================================
+   APlayer 固定迷你播放器 — 自绘外壳 rj-pl
+   折叠态：64px 圆角唱片（点封面 = 播放/暂停，右上角箭头展开）
+   展开态：328px 玻璃卡（封面 + 曲目 + 进度 + 控制钮）
+   原生 pic / info / controller / miniswitcher 由 JS 隐藏，此处只做兜底
+   ============================================================ */
+/* APlayer 的挂载容器：皮肤表给它加了 blur(10px) 背景，折叠态会在圆盘外露出一个
+   模糊矩形，必须一起抹掉（可见 UI 全部自绘，这个容器不再需要任何视觉层） */
+#site-player {
+  background: transparent !important;
+  background-image: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+  border: 0 !important;
+}
+.aplayer.aplayer-fixed {
+  /* AA.css 后加载且钉成 left:0/bottom:0，必须 !important 才能保住边距 */
+  left: 22px !important;
+  right: auto !important;
+  bottom: 22px !important;
+  width: 372px !important;
+  max-width: calc(100vw - 32px);
+  margin: 0 !important;
+  z-index: 999;
+  overflow: visible;
+  /* /css/AA.css（aplayer_css 皮肤）在 custom.css 之后加载，给容器加了洋红阴影与紫底 */
+  background: transparent !important;
+  box-shadow: none !important;
+  text-shadow: none;
+}
+.aplayer.aplayer-fixed .aplayer-body {
+  position: relative !important;
+  left: auto;
+  right: auto;
+  bottom: auto;
+  display: block;
+  width: 100% !important;
+  max-width: calc(100vw - 32px);
+  margin: 0;
+  padding: 0 !important;      /* 原生 .aplayer-fixed .aplayer-body 带 padding-right:18px，且其样式表在 custom.css 之后注入 */
+  box-sizing: border-box !important;
+  border-radius: 18px;
+  overflow: hidden;
+  isolation: isolate;
+  background-color: rgba(8, 11, 21, 0.58) !important;   /* 半透明玻璃：页面内容能透出来 */
+  backdrop-filter: blur(26px) saturate(165%);
+  -webkit-backdrop-filter: blur(26px) saturate(165%);
+  border: 1px solid rgba(139, 92, 246, 0.32);
+  box-shadow:
+    0 16px 40px rgba(2, 6, 18, 0.62),
+    0 0 0 1px rgba(255, 255, 255, 0.04) inset,
+    0 0 28px rgba(139, 92, 246, 0.16);
+  transition: width 0.3s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.3s ease;
+}
+/* 封面 → 柔和氛围底：同一张图模糊 22px 压到 45% 不透明度，再叠深色渐变，
+   这样保留专辑配色但不会让照片细节把文字压灰 */
+.aplayer.aplayer-fixed .aplayer-body::after {
+  content: '';
+  position: absolute;
+  inset: -10%;
+  z-index: 0;
+  background-image: var(--rj-pl-cover, none);
+  background-size: cover;
+  background-position: center;
+  filter: blur(22px) saturate(160%);
+  opacity: 0.5;
+  transform: scale(1.06);
+  pointer-events: none;
+}
+.aplayer.aplayer-fixed .aplayer-body::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background:
+    linear-gradient(104deg, rgba(7, 10, 20, 0.52) 0%, rgba(10, 14, 28, 0.42) 48%, rgba(22, 12, 40, 0.4) 100%);
+  pointer-events: none;
+}
+/* 原生控件兜底隐藏（正常已在 JS 里隐藏） */
+.aplayer .aplayer-pic,
+.aplayer .aplayer-info,
+.aplayer .aplayer-miniswitcher,
+.aplayer .aplayer-menu,
+.aplayer .aplayer-volume-wrap,
+.aplayer .aplayer-loop {
+  display: none !important;
+}
+/* APlayer 自带的居中错误提示（"An audio error occurred… N seconds."）：直链 403 时
+   会在圆盘正中弹出一块 70×122 的深灰圆角框，折叠态下正好垫在整个频谱环背后，
+   看起来就像播放器多了一块底板 → 彻底隐藏。跳过死链由 player.js 自己处理，
+   这里不需要任何提示文案。 */
+.aplayer .aplayer-notice,
+.aplayer .aplayer-notice.aplayer-notice-active {
+  display: none !important;
+  opacity: 0 !important;
+  visibility: hidden !important;
+}
+
+/* —— 折叠态：完全透明的圆形唱片（只留封面本身，背景/描边/模糊底全部去掉） —— */
+.aplayer.aplayer-fixed.rj-pl-collapsed {
+  width: 66px !important;
+}
+.aplayer.aplayer-fixed.rj-pl-collapsed .aplayer-body {
+  width: 100% !important;
+  height: 66px;
+  border-radius: 50% !important;   /* 后置玻璃层会写回 18px 圆角，折叠态必须是正圆 */
+  border: 0 !important;            /* 去掉 1px 描边，否则圆盘内容区比高度窄 2px，圆会略扁 */
+  background: transparent !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  overflow: visible;              /* 圆盘外投影不被卡片裁掉 */
+}
+.aplayer.aplayer-fixed.rj-pl-collapsed .aplayer-body::before,
+.aplayer.aplayer-fixed.rj-pl-collapsed .aplayer-body::after {
+  display: none;                  /* 折叠态不要毛玻璃封面底 + 深色渐变，保持背景透明 */
+}
+.aplayer.rj-pl-collapsed .rj-pl {
+  padding: 0;
+  gap: 0;
+  height: 66px;
+}
+.aplayer.rj-pl-collapsed .rj-pl-meta,
+.aplayer.rj-pl-collapsed .rj-pl-ctrl {
+  display: none;                  /* 折叠态只留一张转动的圆盘 */
+}
+/* 兜底：折叠态绝不漏出播放列表（JS 会调 list.hide，但 APlayer 首帧可能还没渲染完） */
+.aplayer.rj-pl-collapsed .aplayer-list {
+  display: none !important;
+}
+/* —— 折叠态律动 V1.6.6 ——
+   36 根频谱柱由 JS 画在 canvas 上，围成环贴着圆盘外沿；只在「折叠 + 播放中」出现，
+   展开态或暂停时整块隐藏。圆盘同时按 --rj-beat 做极轻微脉动（封面转动不受影响）。 */
+.rj-pl-eq {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 104px;
+  height: 104px;
+  margin: -52px 0 0 -52px;
+  z-index: 4;
+  display: none;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.45s ease;
+}
+.aplayer.rj-pl-collapsed .rj-pl-eq {
+  display: block;
+}
+.aplayer.rj-pl-collapsed .rj-pl.rj-pl-playing .rj-pl-eq {
+  opacity: 1;                    /* .rj-pl-playing 挂在 .rj-pl 上，不是 .aplayer */
+}
+.aplayer.rj-pl-collapsed .rj-pl-disc {
+  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);   /* 暂停时平滑回弹 */
+}
+.aplayer.rj-pl-collapsed .rj-pl.rj-pl-playing .rj-pl-disc {
+  transform: scale(var(--rj-beat, 1));
+  transition: none;              /* 播放中每帧由 JS 写入，有过渡会被拖成慢动作 */
+  will-change: transform;
+  /* 随低频/鼓点呼吸的品牌紫外发光，JS 写 --rj-beat-glow（0~0.62） */
+  box-shadow:
+    0 10px 26px rgba(2, 6, 18, 0.46),
+    0 0 0 1px rgba(255, 255, 255, 0.12) inset,
+    0 0 26px rgba(139, 92, 246, calc(var(--rj-beat-glow, 0) * 0.92)),
+    0 0 52px rgba(124, 58, 237, calc(var(--rj-beat-glow, 0) * 0.55));
+}
+.aplayer.rj-pl-collapsed .rj-pl-disc {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  /* 折叠态本身就是一张转动的唱片，不要再叠播放呼吸环（会形成一圈紫边） */
+  animation: none !important;
+  box-shadow:
+    0 10px 26px rgba(2, 6, 18, 0.46),
+    0 0 0 1px rgba(255, 255, 255, 0.12) inset;
+}
+/* 折叠态不要任何压暗层：播放键已改成纯图标，封面要原样透出来 */
+.aplayer.rj-pl-collapsed .rj-pl-shade {
+  display: none;
+}
+.aplayer.rj-pl-collapsed .rj-pl-disc:hover {
+  transform: translateY(-2px) scale(1.04);
+  box-shadow:
+    0 14px 30px rgba(2, 6, 18, 0.52),
+    0 0 0 1px rgba(255, 255, 255, 0.2) inset,
+    0 0 26px color-mix(in srgb, var(--rj-brand) 46%, transparent);
+}
+/* 播放中 disc 的规则权重更高，会把上面的 hover 压掉，这里补一条同权重 */
+.aplayer.rj-pl-collapsed .rj-pl.rj-pl-playing .rj-pl-disc:hover {
+  transform: translateY(-2px) scale(1.04);
+  box-shadow:
+    0 14px 30px rgba(2, 6, 18, 0.52),
+    0 0 0 1px rgba(255, 255, 255, 0.2) inset,
+    0 0 30px color-mix(in srgb, var(--rj-brand) 62%, transparent);
+}
+
+/* —— 外壳 —— */
+.rj-pl {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  box-sizing: border-box;
+}
+.rj-pl,
+.rj-pl *,
+.rj-pl *::before,
+.rj-pl *::after {
+  box-sizing: border-box !important;   /* 原生 .aplayer *{box-sizing:content-box} */
+}
+
+/* 封面圆盘：外层只负责形状与投影；封面图放进独立的 .rj-pl-art 旋转层，
+   这样中心播放键不跟着转 */
+.rj-pl-disc {
+  position: relative;
+  flex: none;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background-color: rgba(20, 26, 44, 0.9);
+  box-shadow: 0 6px 16px rgba(2, 6, 18, 0.5);
+  cursor: pointer;
+  overflow: hidden;
+  touch-action: manipulation;   /* 触屏双击不被浏览器当成页面缩放 */
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s ease;
+}
+/* 唱片封面：一直缓慢转动（播放/暂停都不停），营造唱片质感。
+   自身也用 clip-path 裁成圆，避免旋转合成层偶尔把方角漏到圆形外面 */
+.rj-pl-art {
+  position: absolute;
+  inset: -1px;                  /* 抵掉 1px 描边，旋转时不露缝 */
+  border-radius: 50%;
+  clip-path: circle(50%);
+  background-image: var(--rj-pl-cover, none);
+  background-size: cover;
+  background-position: center;
+  animation: rjPlSpin 16s linear infinite;
+  will-change: transform;
+}
+@keyframes rjPlSpin {
+  to { transform: rotate(360deg); }
+}
+.rj-pl-disc:hover {
+  transform: translateY(-1px) scale(1.03);
+  box-shadow: 0 10px 22px rgba(2, 6, 18, 0.6), 0 0 18px rgba(139, 92, 246, 0.42);
+}
+.rj-pl-shade {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(120% 120% at 50% 50%, rgba(6, 9, 18, 0.16), rgba(6, 9, 18, 0.6));
+  transition: opacity 0.24s ease;
+}
+/* 中心播放/暂停键：纯图标，不铺任何底色（底衬会压住封面）。
+   可读性靠图标自身的投影 + 主题色光晕，深浅封面上都看得清。 */
+.rj-pl-discbtn {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  opacity: 0;
+  transform: scale(0.82);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+.rj-pl-discbtn svg {
+  width: 16px;
+  height: 16px;
+  /* 封面可能是纯白也可能是纯黑：品牌紫在中灰附近两种底上都有足够对比，
+     再加一圈白色微光（深底上勾亮）+ 一层落影（浅底上分离） */
+  fill: #8b5cf6 !important;
+  filter:
+    drop-shadow(0 1px 2px rgba(2, 6, 18, 0.55))
+    drop-shadow(0 0 6px rgba(255, 255, 255, 0.42));
+}
+/* 皮肤表里的 .aplayer svg path{fill:rgba(0,0,0,.8)} 比 svg 选择器更具体，
+   会把图标刷成半透明黑，必须在 path 这一层覆盖回来 */
+.rj-pl-discbtn svg path {
+  fill: #8b5cf6 !important;
+}
+/* 三角用同色描边 + 圆角连接，把三个尖角磨圆，避免硬边三角在封面上发楞 */
+.rj-pl-discbtn svg path {
+  stroke: #8b5cf6;
+  stroke-width: 2.2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.rj-pl-discbtn svg rect {
+  fill: #8b5cf6 !important;
+}
+.aplayer.rj-pl-collapsed .rj-pl-discbtn svg {
+  fill: #8b5cf6 !important;
+}
+.aplayer.rj-pl-collapsed .rj-pl-discbtn svg path {
+  fill: #8b5cf6 !important;
+  stroke: #8b5cf6;
+}
+.aplayer.rj-pl-collapsed .rj-pl-discbtn svg rect {
+  fill: #8b5cf6 !important;
+}
+.rj-pl-disc:hover .rj-pl-shade {
+  opacity: 0.22;          /* 只做 hover 反馈，不能把封面压黑 */
+}
+.rj-pl-disc:hover .rj-pl-discbtn {
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
+  opacity: 1;
+  transform: scale(1.08);
+  background: none;
+  border: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+/* 折叠态：中心播放键常显，同样是纯图标（主题色光晕），完全不遮封面 */
+.aplayer.rj-pl-collapsed .rj-pl-discbtn {
+  width: 30px;
+  height: 30px;
+  margin: -15px 0 0 -15px;
+  opacity: 1;
+  transform: scale(1);
+  background: none;
+  border: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.aplayer.rj-pl-collapsed .rj-pl-discbtn svg {
+  width: 21px;
+  height: 21px;
+  filter:
+    drop-shadow(0 1px 3px rgba(2, 6, 18, 0.45))
+    drop-shadow(0 0 7px rgba(255, 255, 255, 0.5));
+}
+.aplayer.rj-pl-collapsed .rj-pl-disc:hover .rj-pl-discbtn {
+  transform: scale(1.14);
+  box-shadow: none;
+}
+/* 播放中：封面外圈缓慢呼吸，暂停即停 */
+.rj-pl.rj-pl-playing .rj-pl-disc {
+  animation: rjPlBreath 3.6s ease-in-out infinite;
+}
+@keyframes rjPlBreath {
+  0%, 100% { box-shadow: 0 6px 16px rgba(2, 6, 18, 0.5), 0 0 0 0 rgba(139, 92, 246, 0.42); }
+  50%      { box-shadow: 0 6px 18px rgba(2, 6, 18, 0.55), 0 0 0 7px rgba(139, 92, 246, 0); }
+}
+
+/* 曲目信息 */
+.rj-pl-meta {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.rj-pl-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.rj-pl-title {
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.1px;
+  color: #f4f6ff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 10px rgba(3, 6, 16, 0.8);
+}
+.rj-pl-time {
+  flex: none;
+  font-size: 10.5px;
+  color: rgba(203, 213, 225, 0.66);
+  font-variant-numeric: tabular-nums;
+}
+.rj-pl-artist {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 11px;
+  color: rgba(180, 192, 214, 0.72);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 进度条：细线 + 紫青渐变，热区加高便于点击/拖拽 */
+.rj-pl-bar {
+  position: relative;
+  height: 3px;
+  margin-top: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  cursor: pointer;
+  transition: height 0.18s ease;
+}
+.rj-pl-bar::before {
+  content: '';
+  position: absolute;
+  left: -4px;
+  right: -4px;
+  top: -6px;
+  bottom: -6px;
+}
+.rj-pl-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--rj-brand), var(--rj-brand-2));
+  box-shadow: 0 0 8px color-mix(in srgb, var(--rj-brand) 55%, transparent);
+}
+.rj-pl-thumb {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  width: 8px;
+  height: 8px;
+  margin-top: -4px;
+  margin-right: -4px;
+  border-radius: 50%;
+  background: #22d3ee;
+  box-shadow: 0 0 10px rgba(34, 211, 238, 0.9);
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+.rj-pl-bar:hover,
+.rj-pl-bar.rj-pl-drag {
+  height: 4px;
+}
+.rj-pl-bar:hover .rj-pl-thumb,
+.rj-pl-bar.rj-pl-drag .rj-pl-thumb {
+  opacity: 1;
+}
+
+/* —— 右侧控制区（V2.1.4）——
+   上下两排、整体靠右：
+     上排 = 播放控制（上一首 / 播放 / 下一首 / 列表 / 模式）
+     下排 = 音量（喇叭 + 滑块 + 百分比）
+   全部圆角矩形，不做圆形按钮。 */
+.rj-pl-ctrl {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+.rj-pl-btns {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.rj-pl-btns button {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: rgba(232, 238, 252, 0.9);
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease, transform 0.18s ease;
+}
+.rj-pl-btns button svg,
+.rj-pl-btns button svg path {
+  width: 15px;
+  height: 15px;
+  fill: currentColor !important;
+}
+.rj-pl-btns button svg path {
+  width: auto;
+  height: auto;
+}
+.rj-pl-btns button:hover {
+  background: color-mix(in srgb, var(--rj-brand) 30%, transparent);
+  color: #fff;
+  transform: translateY(-1px);
+}
+/* 主播放键：淡紫渐变底 + 一圈内描边，一排图标里只有一个视觉重心 */
+.rj-pl-btns .rj-pl-main {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: linear-gradient(180deg, rgba(196, 181, 253, 0.18), rgba(139, 92, 246, 0.16));
+  box-shadow:
+    0 0 0 1px rgba(196, 181, 253, 0.46) inset,
+    0 4px 14px rgba(49, 22, 100, 0.42);
+  color: #ddd6fe;
+}
+.rj-pl-btns .rj-pl-main svg {
+  width: 19px;
+  height: 19px;
+  filter: drop-shadow(0 0 7px rgba(139, 92, 246, 0.7));
+}
+/* —— 音量行（V2.1.4）——
+   下排靠右：喇叭图标 + 细长矩形轨道 + 百分比读数。
+   轨道与指示条都只有直角/微圆角，不引入圆形元素。 */
+.rj-pl-volrow {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  width: 100%;
+}
+.rj-pl-volicon {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  display: grid;
+  place-items: center;
+  color: rgba(203, 213, 225, 0.84);
+  transition: color 0.18s ease;
+}
+.rj-pl-volicon svg {
+  width: 14px;
+  height: 14px;
+  fill: currentColor !important;
+}
+/* 声波弧线是开放路径，必须豁免全局 fill，否则会被刷成实心块 */
+.rj-pl-volicon svg path[stroke] {
+  width: auto;
+  height: auto;
+  fill: none !important;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.rj-pl-volicon.is-mute {
+  color: rgba(148, 163, 184, 0.5);
+}
+.rj-pl-vol {
+  flex: none;
+  position: relative;
+  width: 76px;
+  height: 16px;
+  cursor: pointer;
+  touch-action: none;
+  outline: none;
+}
+.rj-pl-vol::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 4px;
+  margin-top: -2px;
+  border-radius: 2px;
+  background: rgba(232, 238, 252, 0.2);
+}
+.rj-pl-vol-fill {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  height: 4px;
+  margin-top: -2px;
+  width: 100%;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--rj-brand), var(--rj-brand-2));
+  transition: width 0.08s linear;
+}
+.rj-pl-vol-fill::after {
+  content: '';
+  position: absolute;
+  right: -1.5px;
+  top: -5px;
+  width: 3px;
+  height: 14px;
+  border-radius: 1px;
+  background: #fff;
+  opacity: 0.92;
+}
+.rj-pl-vol:hover .rj-pl-vol-fill,
+.rj-pl-vol:focus-visible .rj-pl-vol-fill {
+  box-shadow: 0 0 8px rgba(139, 92, 246, 0.6);
+}
+.rj-pl-volpct {
+  flex: none;
+  min-width: 28px;
+  text-align: right;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(203, 213, 225, 0.68);
+  transition: color 0.18s ease;
+}
+.rj-pl-vol:hover ~ .rj-pl-volpct,
+.rj-pl-vol:focus-visible ~ .rj-pl-volpct {
+  color: rgba(221, 214, 254, 0.9);
+}
+/* 窄屏放不下两排控件：只留播放按钮，音量按默认满值出声 */
+@media (max-width: 560px) {
+  .rj-pl-volrow { display: none; }
+}
+/* —— 播放模式切换 V2.1.3 ——
+   26×26 圆角矩形（7px 圆角），不引入任何圆形元素；
+   三个状态只靠图标形状区分，配色上随机=淡紫、单曲=淡青、顺序=默认白。 */
+.rj-pl-btns .rj-pl-mode {
+  border-radius: 7px;
+}
+.rj-pl-btns .rj-pl-mode svg path[stroke],
+.rj-pl-btns .rj-pl-mode svg circle {
+  width: auto;
+  height: auto;
+  fill: none !important;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.rj-pl-btns .rj-pl-mode.is-random {
+  color: #c4b5fd;
+}
+.rj-pl-btns .rj-pl-mode.is-single {
+  color: #9fe8e3;
+}
+.rj-pl-btns .rj-pl-mode:hover {
+  background: rgba(139, 92, 246, 0.18);
+  color: #fff;
+}
+.rj-pl-btns .rj-pl-main:hover {
+  background: rgba(139, 92, 246, 0.18);   /* hover 只给一层很淡的底，不遮任何内容 */
+  color: #fff;
+  transform: translateY(-1px) scale(1.06);
+  box-shadow: none;
+}
+
+/* —— 播放列表面板 —— */
+.aplayer .aplayer-list {
+  position: relative;
+  z-index: 3;
+  margin-bottom: 6px !important;   /* 原生带 margin-bottom:65px，改 6px：歌单悬在卡片上方 */
+  background: color-mix(in srgb, var(--rj-ink-surface) 74%, transparent);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  border: 1px solid color-mix(in srgb, var(--rj-brand-3) 26%, transparent);
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 -8px 24px var(--rj-shadow-cast-1);
+}
+.aplayer .aplayer-list ol {
+  max-height: 230px;   /* 7 行整高：首行 32，其后每行 32+1px 描边 → 32+33*6=230，不再露半行 */
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--rj-brand-3) 50%, transparent) transparent;
+}
+.aplayer .aplayer-list ol::-webkit-scrollbar {
+  width: 4px;
+}
+.aplayer .aplayer-list ol::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--rj-brand-3) 50%, transparent);
+  border-radius: 4px;
+}
+.aplayer .aplayer-list ol li {
+  /* 用双模式语义色：亮色下列表是浅底，写死的 slate-300 会白到看不见 */
+  color: var(--rj-ink-text);
+  border-top: 1px solid var(--rj-hairline-1);
+  /* 行改 flex：歌名占满剩余宽度并自动省略，歌手固定靠右，
+     否则长歌名会顶到歌手名上（AA.css 用 float:right 布局，天然会重叠） */
+  display: flex !important;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px !important;
+  transition: background 0.2s ease;
+}
+.aplayer .aplayer-list ol li:hover {
+  /* AA.css 后加载，给每行 hover 和当前行都刷了纯黑底，必须顶回主题色 */
+  background: color-mix(in srgb, var(--rj-brand) 12%, transparent) !important;
+}
+.aplayer .aplayer-list ol li.aplayer-list-light {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--rj-brand) 26%, transparent), color-mix(in srgb, var(--rj-brand-2) 10%, transparent)) !important;
+  /* 用 inset 阴影代替 border-left：不占布局宽度，当前行与其它行文字严格对齐 */
+  box-shadow: inset 2px 0 0 var(--rj-brand);
+}
+/* 列表不显示序号：整列去掉，歌名直接顶到行首
+   （原来序号位上还挂着一条均衡器动画，一并去掉，当前曲目靠底色 + 左侧竖条标识） */
+.aplayer .aplayer-list ol li .aplayer-list-index {
+  display: none !important;
+}
+.aplayer .aplayer-list ol li .aplayer-list-title {
+  color: var(--rj-ink-text);
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.aplayer .aplayer-list ol li.aplayer-list-light .aplayer-list-title {
+  color: var(--rj-ink-text);
+}
+.aplayer .aplayer-list ol li .aplayer-list-author {
+  color: color-mix(in srgb, var(--rj-ink-text) 60%, transparent) !important;
+  flex: 0 0 auto;
+  float: none !important;      /* AA.css 的 float:right 会盖回来，必须顶掉 */
+  max-width: 46%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+}
+.aplayer .aplayer-list ol li .aplayer-list-cur {
+  color: var(--rj-accent-3);
+}
+/* 亮色主题：白色底板透太多会泛灰发脏，单独收实一档 */
+[data-theme="light"] .aplayer .aplayer-list {
+  background: color-mix(in srgb, var(--rj-ink-surface) 88%, transparent);
+}
+
+/* ============================================================
+   全量歌单（V1.6.8）
+   列表现在是「我喜欢」完整收藏（3000+ 首），其中约一半受版权/会员限制
+   解析不出播放地址。它们仍在列表里可见，但置灰 + 角标 + 不可点击。
+   ============================================================ */
+
+/* APlayer 会把 listMaxHeight(260) 写成 .aplayer-list 的 inline max-height，
+   加上统计条后总高会超出去被裁掉 —— 高度交给下面 ol 自己的 230px 控制 */
+.aplayer .aplayer-list {
+  max-height: none !important;
+}
+
+/* 顶部曲目统计 + 搜索：让「这是我的全部音乐」一眼可见，也让 3000 首能被找到 */
+.aplayer .aplayer-list .rj-pl-stat {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  font-size: 11px;
+  line-height: 1.2;
+  letter-spacing: 0.2px;
+  color: color-mix(in srgb, var(--rj-ink-text) 58%, transparent);
+  border-bottom: 1px solid var(--rj-hairline-1);
+}
+.aplayer .aplayer-list .rj-pl-stat-num {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.aplayer .aplayer-list .rj-pl-stat b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, var(--rj-ink-text) 88%, transparent);
+}
+.aplayer .aplayer-list .rj-pl-stat b.ok {
+  color: var(--rj-brand);
+}
+.aplayer .aplayer-list .rj-pl-search {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 20px;
+  padding: 0 8px;
+  font-family: inherit;
+  font-size: 11px;
+  color: var(--rj-ink-text);
+  background: color-mix(in srgb, var(--rj-ink-text) 6%, transparent);
+  border: 1px solid color-mix(in srgb, var(--rj-ink-text) 12%, transparent);
+  border-radius: 999px;
+  outline: none;
+  appearance: none;
+  -webkit-appearance: none;
+  transition: border-color 0.18s ease, background 0.18s ease;
+}
+.aplayer .aplayer-list .rj-pl-search::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+}
+.aplayer .aplayer-list .rj-pl-search::placeholder {
+  color: color-mix(in srgb, var(--rj-ink-text) 40%, transparent);
+}
+.aplayer .aplayer-list .rj-pl-search:focus {
+  border-color: color-mix(in srgb, var(--rj-brand) 62%, transparent);
+  background: color-mix(in srgb, var(--rj-ink-text) 10%, transparent);
+}
+
+/* 搜索过滤：只切显隐，不重建 DOM —— 行与曲目索引的映射保持不变 */
+.aplayer .aplayer-list ol li.rj-hide {
+  display: none !important;
+}
+
+/* 3000+ 行一次性渲染：视口外的行跳过布局与绘制，滚动才不卡 */
+.aplayer .aplayer-list ol li {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 33px;
+}
+
+/* 不可播：整行降透明度，光标明确拒绝，hover 不再高亮 */
+.aplayer .aplayer-list ol li.rj-nop {
+  opacity: 0.38;
+  cursor: not-allowed !important;
+}
+/* 亮色：0.38 叠在浅底上几乎糊成一片，收到 0.58 保住歌名可读性 */
+[data-theme="light"] .aplayer .aplayer-list ol li.rj-nop {
+  opacity: 0.58;
+}
+.aplayer .aplayer-list ol li.rj-nop:hover {
+  background: transparent !important;
+}
+.aplayer .aplayer-list ol li.rj-nop .aplayer-list-author {
+  max-width: 32%;      /* 给右侧角标腾位置 */
+}
+.aplayer .aplayer-list ol li.rj-nop::after {
+  content: "无版权";
+  flex: 0 0 auto;
+  font-size: 10px;
+  line-height: 1.6;
+  padding: 0 5px;
+  border-radius: 4px;
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--rj-ink-text) 60%, transparent);
+  background: color-mix(in srgb, var(--rj-ink-text) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--rj-ink-text) 12%, transparent);
+}
+
+/* 移动端：横向空间紧张，角标缩小、歌手再让一点宽度 */
+@media (max-width: 767px) {
+  .aplayer .aplayer-list ol li.rj-nop::after {
+    font-size: 9px;
+    padding: 0 4px;
+  }
+  .aplayer .aplayer-list ol li.rj-nop .aplayer-list-author {
+    max-width: 26%;
+  }
+}
+
+/* —— 自动播放被拦截时的提示 —— */
+.rj-tip {
+  position: fixed;
+  left: 18px;
+  bottom: 92px;
+  z-index: 1000;
+  padding: 8px 14px;
+  background: color-mix(in srgb, var(--rj-ink-surface) 88%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid color-mix(in srgb, var(--rj-brand-3) 40%, transparent);
+  border-radius: 999px;
+  color: var(--rjp-slate-200);
+  font-size: 12px;
+  box-shadow: 0 4px 20px var(--rj-shadow-cast-2), 0 0 12px color-mix(in srgb, var(--rj-brand-3) 25%, transparent);
+  opacity: 1;
+  transition: opacity 0.6s ease;
+  animation: rjTipIn 0.4s ease;
+}
+@keyframes rjTipIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.rj-tip.rj-tip-hide {
+  opacity: 0;
+}
+/* —— 静音自动播放的常驻提示：由 player.js 定位到播放器右侧、垂直居中（8 秒后自动收起） —— */
+.rj-muted-tip {
+  position: fixed;
+  left: 16px;
+  bottom: 100px;
+  z-index: 1000;
+  box-sizing: border-box;
+  width: 328px;
+  max-width: calc(100vw - 32px);
+  padding: 9px 18px;
+  text-align: center;
+  background: color-mix(in srgb, var(--rj-ink-surface) 90%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid color-mix(in srgb, var(--rj-brand-3) 50%, transparent);
+  border-radius: 999px;
+  color: var(--rjp-slate-200);
+  font-size: 13px;
+  letter-spacing: 0.2px;
+  box-shadow: 0 6px 24px var(--rj-shadow-cast-3), 0 0 16px color-mix(in srgb, var(--rj-brand-3) 30%, transparent);
+  white-space: nowrap;
+  animation: rjTipIn 0.4s ease;
+}
+@media (max-width: 640px) {
+  .rj-muted-tip { font-size: 12px; padding: 8px 14px; white-space: normal; max-width: calc(100vw - 40px); text-align: center; }
+}
+/* 移动端适配 */
+@media (max-width: 767px) {
+  .aplayer.aplayer-fixed {
+    left: 16px !important;
+    right: auto !important;
+    bottom: 16px !important;
+    /* 折叠态容器与圆盘同为 58×58，展开态才占满 calc(100vw - 32px)。
+       宽度不能按折叠态写死，详见本块末尾「移动端播放器遮挡」。 */
+    width: calc(100vw - 32px) !important;   /* AA.css 把容器钉成 left/right:0，这里改回留边（左右各 16） */
+    max-width: none;
+    /* 移动端看板娘固定在左下（z-index 99999），会把播放器整块盖住；AA.css 后加载需要 !important */
+    z-index: 100000 !important;
+  }
+  .rj-muted-tip { z-index: 100000 !important; }
+  .aplayer.aplayer-fixed .aplayer-body {
+    width: 100% !important;
+    border-radius: 16px;
+  }
+  .aplayer.aplayer-fixed.rj-pl-collapsed {
+    width: 58px !important;
+  }
+  .aplayer.aplayer-fixed.rj-pl-collapsed .aplayer-body {
+    width: 100% !important;
+    height: 58px;
+    border-radius: 50% !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+  .aplayer.rj-pl-collapsed .rj-pl {
+    height: 58px;
+  }
+  .aplayer.rj-pl-collapsed .rj-pl-disc {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+  }
+  .rj-pl-eq {
+    width: 92px;
+    height: 92px;
+    margin: -46px 0 0 -46px;
+  }
+  .rj-pl {
+    padding: 8px 10px;
+    gap: 10px;
+  }
+  .rj-pl-disc {
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+  }
+  .rj-pl-btns button {
+    width: 26px;
+    height: 26px;
+  }
+  .rj-pl-btns .rj-pl-main {
+    width: 32px;
+    height: 32px;
+  }
+  .aplayer .aplayer-list {
+    border-radius: 0 0 16px 16px;
+  }
+
+  /* ---------- 移动端播放器遮挡（2026-11-06） ----------
+     现象：折叠态圆盘只有 58px（容器同为 58×58），但 .aplayer-lrc 歌词条是
+     left:0/right:0 横贯整个屏宽的一条（实测 390×30，紧贴在圆盘下方、底部 10px 处）。
+     它只有半透明背景、看不见边界，却实实在在地压在正文上：滚动到任意位置，
+     都有一段正文文字被这条歌词盖住，手机上还会跟着音乐反复横跳。
+
+     修法两层：
+     ① 命中区跟着视觉走：折叠态容器与歌词条 pointer-events:none，
+        只把事件还给圆盘本体 —— 圆盘外的空白恢复为可点选、可长按选中正文。
+     ② 歌词条降噪：折叠态压到 55% 不透明度；展开态恢复不透明并重新可交互。
+        它本来是给「展开态」配的，折叠态下那行滚动歌词属于视觉噪音而非信息。 */
+  .aplayer.aplayer-fixed.rj-pl-collapsed,
+  .aplayer.aplayer-fixed.rj-pl-collapsed .aplayer-lrc {
+    pointer-events: none !important;
+  }
+  .aplayer.aplayer-fixed.rj-pl-collapsed .aplayer-body {
+    pointer-events: auto !important;
+    opacity: .82;
+    transition: opacity .25s ease, transform .3s cubic-bezier(.22,1,.36,1);
+  }
+  .aplayer.aplayer-fixed.rj-pl-collapsed .aplayer-lrc {
+    opacity: .55;
+    transition: opacity .3s ease;
+  }
+  /* 静止时让路、触摸/聚焦时归位：手机上正文左右只有 21px 内边距，
+     容纳不下 58px 的圆盘，靠透明度把「谁该退让」的主动权交回读者 */
+  .aplayer.aplayer-fixed.rj-pl-collapsed .aplayer-body:hover,
+  .aplayer.aplayer-fixed.rj-pl-collapsed .aplayer-body:active,
+  .aplayer.aplayer-fixed.rj-pl-collapsed .aplayer-body:focus-within {
+    opacity: 1;
+  }
+  /* 贴边停靠：left 16 → 8，圆盘左缘几乎贴住屏沿 */
+  .aplayer.aplayer-fixed.rj-pl-collapsed {
+    left: 8px !important;
+  }
+  /* 展开态完整可交互，歌词条恢复信息职责 */
+  .aplayer.aplayer-fixed:not(.rj-pl-collapsed),
+  .aplayer.aplayer-fixed:not(.rj-pl-collapsed) .aplayer-lrc {
+    pointer-events: auto !important;
+  }
+  .aplayer.aplayer-fixed:not(.rj-pl-collapsed) .aplayer-lrc {
+    opacity: 1;
+  }
+}
+
