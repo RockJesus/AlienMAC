@@ -57,8 +57,7 @@ enum AW558GLB {
             } else {
                 target = bodyMat
             }
-            // 模型自带的线缆只有 1.7 mm 粗，在这个缩放级别会糊成一串虚线，
-            // 直接藏起来，下面用圆柱段自己搭一根。
+            // 模型自带线缆（出线胶头）直接藏起来，鼠标不再拖线
             let isCable = name.contains("Cable") || name.contains("StrainRelief")
             node.isHidden = isCable
             node.castsShadow = name.contains("Body")
@@ -87,33 +86,7 @@ enum AW558GLB {
 
         let node = SCNNode()
         node.addChildNode(holder)
-        node.addChildNode(cable(material: cableMat))
         return AW558Rig(node: node, glow: glow)
-    }
-
-    /// 从鼻端出线、先抬起一点再摊到桌面上，方向和 Blender 里那段曲线一致
-    private static func cable(material: SCNMaterial) -> SCNNode {
-        let root = SCNNode()
-        let pts = [SIMD3<Float>(0, 0.30, 6.10),
-                   SIMD3<Float>(0, 0.22, 7.30),
-                   SIMD3<Float>(-1.30, 0.13, 9.00),
-                   SIMD3<Float>(-4.20, 0.09, 10.10),
-                   SIMD3<Float>(-7.80, 0.08, 10.40)]
-        let radii: [CGFloat] = [0.30, 0.22, 0.17, 0.16, 0.16]
-        for i in 0..<(pts.count - 1) {
-            let a = pts[i], b = pts[i + 1]
-            let d = b - a
-            let len = CGFloat(simd_length(d))
-            let tube = SCNCylinder(radius: (radii[i] + radii[i + 1]) / 2, height: len + 0.12)
-            tube.radialSegmentCount = 16
-            tube.materials = [material]
-            let n = SCNNode(geometry: tube)
-            n.simdOrientation = simd_quatf(from: SIMD3<Float>(0, 1, 0), to: simd_normalize(d))
-            n.simdPosition = (a + b) / 2
-            n.castsShadow = false
-            root.addChildNode(n)
-        }
-        return root
     }
 
     private static func material(_ color: NSColor, metal: CGFloat, rough: CGFloat) -> SCNMaterial {

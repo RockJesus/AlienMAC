@@ -862,7 +862,7 @@ final class LaptopSceneNSView: SCNView {
         self.backgroundColor = .clear
         self.wantsLayer = true
         self.layer?.isOpaque = false
-        self.antialiasingMode = .multisampling2X
+        self.antialiasingMode = .multisampling4X
         self.isPlaying = true
         self.rendersContinuously = true
         self.preferredFramesPerSecond = 30
@@ -3169,7 +3169,7 @@ final class LaptopSceneNSView: SCNView {
                 PerfProbe.shared.hit(deep ? "qualityLow" : "qualityHigh")
             }
         }
-        let aa: SCNAntialiasingMode = deep ? .none : .multisampling2X
+        let aa: SCNAntialiasingMode = deep ? .none : .multisampling4X
         if antialiasingMode != aa { antialiasingMode = aa }
         setFloorReflection(!deep)
         setOpaqueForIdle(deep)
@@ -3263,7 +3263,7 @@ final class LaptopSceneNSView: SCNView {
             cam.wantsHDR = true
             cam.bloomIntensity = 0.3
         }
-        antialiasingMode = .multisampling2X
+        antialiasingMode = .multisampling4X
         if let floor = floorNode?.geometry as? SCNFloor {
             floor.reflectivity = Self.floorReflectivity
         }

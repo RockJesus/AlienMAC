@@ -192,32 +192,6 @@ enum AW558Mouse {
             holder.addChildNode(node)
         }
 
-        // 线缆：自鼻端出线，向前再折向右侧摊在桌面
-        let cableMat = material(NSColor(calibratedWhite: 0.06, alpha: 1), metal: 0.15, rough: 0.75)
-        let relief = SCNCone(topRadius: 0.20, bottomRadius: 0.36, height: 1.10)
-        relief.materials = [cableMat]
-        let reliefNode = SCNNode(geometry: relief)
-        reliefNode.eulerAngles = SCNVector3(CGFloat.pi / 2, 0, 0)
-        reliefNode.position = SCNVector3(0, 0.66, 7.05)
-        holder.addChildNode(reliefNode)
-
-        func cable(_ a: SIMD3<Float>, _ b: SIMD3<Float>, _ r: CGFloat) {
-            let d = b - a
-            let len = simd_length(d)
-            guard len > 0.01 else { return }
-            let cyl = SCNCylinder(radius: r, height: CGFloat(len))
-            cyl.radialSegmentCount = 20
-            cyl.materials = [cableMat]
-            let node = SCNNode(geometry: cyl)
-            node.simdOrientation = simd_quatf(from: SIMD3<Float>(0, 1, 0), to: simd_normalize(d))
-            let mid = (a + b) / 2
-            node.position = SCNVector3(mid.x, mid.y, mid.z)
-            holder.addChildNode(node)
-        }
-        cable(SIMD3<Float>(0, 0.66, 7.55), SIMD3<Float>(0.25, 0.22, 10.4), 0.17)
-        cable(SIMD3<Float>(0.25, 0.22, 10.4), SIMD3<Float>(1.95, 0.18, 12.0), 0.17)
-        cable(SIMD3<Float>(1.95, 0.18, 12.0), SIMD3<Float>(6.4, 0.18, 12.7), 0.17)
-
         return AW558Rig(node: holder, glow: glow)
     }
 
