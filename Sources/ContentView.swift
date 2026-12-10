@@ -1841,6 +1841,15 @@ struct ContentView: View {
         .padding(.top, 4)
     }
 
+    /// 菜单栏可选指标（id 与 MenuBarController 对齐）
+    static let menuIndicatorOptions: [(id: String, label: String)] = [
+        ("cpu", "CPU"),
+        ("net", "网速"),
+        ("temp", "温度"),
+        ("memory", "内存"),
+        ("battery", "电池")
+    ]
+
     /// AWCC 风格预设色板
     static let awccPalette: [(name: String, color: Color)] = [
         ("白", Color(white: 1.0)),
@@ -2561,6 +2570,72 @@ struct ContentView: View {
 
                     settingSection(title: "触发器", icon: "bolt.fill") {
                         TriggerRulesSection()
+                    }
+
+                    settingSection(title: "菜单栏指标", icon: "menubar.rectangle") {
+                        Text("常驻在顶部状态栏的监控项，可多选；多项时可并排或轮流显示。")
+                            .font(.system(size: 13 * AppTheme.fontScale)).foregroundColor(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        HStack(spacing: 8) {
+                            ForEach(Self.menuIndicatorOptions, id: \.id) { opt in
+                                let on = viewModel.menuBarIndicators.contains(opt.id)
+                                Button {
+                                    if let i = viewModel.menuBarIndicators.firstIndex(of: opt.id) {
+                                        viewModel.menuBarIndicators.remove(at: i)
+                                    } else {
+                                        viewModel.menuBarIndicators.append(opt.id)
+                                    }
+                                } label: {
+                                    Text(opt.label)
+                                        .font(.system(size: 11, weight: .medium))
+                                        .foregroundColor(on ? Color.cyan : .secondary)
+                                        .padding(.horizontal, 10).padding(.vertical, 4)
+                                        .background(Capsule(style: .continuous)
+                                            .fill(on ? Color.cyan.opacity(0.14) : Color.secondary.opacity(0.08)))
+                                        .overlay(Capsule(style: .continuous)
+                                            .stroke(on ? Color.cyan.opacity(0.3) : Color.clear, lineWidth: 1))
+                                        .contentShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        Toggle("多项时轮流单项显示", isOn: $viewModel.menuBarRotate)
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                Text("温度告警").frame(width: 64, alignment: .leading)
+                                Slider(value: $viewModel.tempThreshold, in: 60...100, step: 1)
+                                Text(String(format: "%.0f°", viewModel.tempThreshold))
+                                    .font(.system(.caption, design: .monospaced))
+                                    .frame(width: 44, alignment: .trailing)
+                            }
+                            HStack {
+                                Text("网速告警").frame(width: 64, alignment: .leading)
+                                Slider(value: $viewModel.netThreshold, in: 0...500, step: 10)
+                                Text(viewModel.netThreshold <= 0 ? "关" : String(format: "%.0fK", viewModel.netThreshold))
+                                    .font(.system(.caption, design: .monospaced))
+                                    .frame(width: 44, alignment: .trailing)
+                            }
+                            HStack {
+                                Text("内存告警").frame(width: 64, alignment: .leading)
+                                Slider(value: $viewModel.memThreshold, in: 70...100, step: 1)
+                                Text(String(format: "%.0f%%", viewModel.memThreshold))
+                                    .font(.system(.caption, design: .monospaced))
+                                    .frame(width: 44, alignment: .trailing)
+                            }
+                            HStack {
+                                Text("低电告警").frame(width: 64, alignment: .leading)
+                                Slider(value: Binding(
+                                    get: { Double(viewModel.battLowThreshold) },
+                                    set: { viewModel.battLowThreshold = Int($0) }),
+                                    in: 5...40, step: 1)
+                                Text("\(viewModel.battLowThreshold)%")
+                                    .font(.system(.caption, design: .monospaced))
+                                    .frame(width: 44, alignment: .trailing)
+                            }
+                        }
+                        Text("超过阈值的指标在菜单栏变红并加 ⚠️；网速阈值为 0 时关闭网速告警。台式机无电池时电池项自动隐藏。")
+                            .font(.system(size: 13 * AppTheme.fontScale)).foregroundColor(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
 
                     settingSection(title: "启动", icon: "power") {

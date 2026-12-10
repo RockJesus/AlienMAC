@@ -38,6 +38,13 @@ struct SystemStat {
     var uptimeText: String?
     var model: String?
     var macosVersion: String?
+    /// 各路温度里的最高值 °C（CPU/GPU/内存邻近等）
+    var maxTemp: Double?
+    /// 内存占用 0–100%
+    var memoryUsedPercent: Double?
+    /// 电池电量 0–100，台式机/无电池为 nil
+    var batteryPercent: Int?
+    var batteryCharging: Bool = false
 }
 
 final class SystemStatReader {
@@ -61,6 +68,9 @@ final class SystemStatReader {
     private var prevProc: [Int: (user: UInt64, system: UInt64)] = [:]
     private var prevProcTime: Date?
 
+    /// 电池走 pmset 子进程，15 秒缓存一次，避免菜单栏 2.5s 轮询反复 fork
+    private var cachedBattery: (percent: Int?, charging: Bool, at: Date)?
+
     /// 取一次快照。面板与菜单栏都会调，内部加锁避免基线互相污染。
     func snapshot() -> SystemStat {
         lock.lock()
@@ -70,6 +80,7 @@ final class SystemStatReader {
         fillNet(&stat)
         fillProcesses(&stat)
         fillSystem(&stat)
+        fillExtra(&stat)
         return stat
     }
 
@@ -244,6 +255,48 @@ final class SystemStatReader {
         var buf = [CChar](repeating: 0, count: size)
         guard sysctlbyname(name, &buf, &size, nil, 0) == 0 else { return nil }
         return String(cString: buf)
+    }
+
+    // MARK: - 温度 / 内存 / 电池（菜单栏指标与阈值告警用）
+
+    private func fillExtra(_ stat: inout SystemStat) {
+        fillTemp(&stat)
+        fillMemory(&stat)
+        fillBattery(&stat)
+    }
+
+    private func fillTemp(_ stat: inout SystemStat) {
+        let snap = SMCReader.shared.snapshot()
+        let vals = [snap.cpuTemp, snap.gpuTemp, snap.memoryTemp, snap.hotTemp].compactMap { $0 }
+        stat.maxTemp = vals.max()
+    }
+
+    private func fillMemory(_ stat: inout SystemStat) {
+        var info = vm_statistics64_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64_data_t>.size / MemoryLayout<integer_t>.size)
+        let kr = withUnsafeMutablePointer(to: &info) { ptr in
+            ptr.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { intPtr in
+                host_statistics64(mach_host_self(), HOST_VM_INFO64, intPtr, &count)
+            }
+        }
+        guard kr == KERN_SUCCESS else { return }
+        let pageSize = UInt64(vm_kernel_page_size)
+        let totalPages = ProcessInfo.processInfo.physicalMemory / pageSize
+        let usedPages = UInt64(info.active_count) + UInt64(info.wire_count) + UInt64(info.internal_page_count)
+        guard totalPages > 0 else { return }
+        stat.memoryUsedPercent = min(100, 100 * Double(usedPages) / Double(totalPages))
+    }
+
+    private func fillBattery(_ stat: inout SystemStat) {
+        if let cached = cachedBattery, Date().timeIntervalSince(cached.at) < 15 {
+            stat.batteryPercent = cached.percent
+            stat.batteryCharging = cached.charging
+            return
+        }
+        let info = PowerInfo.read()
+        cachedBattery = (info.batteryPercent, info.batteryCharging, Date())
+        stat.batteryPercent = info.batteryPercent
+        stat.batteryCharging = info.batteryCharging
     }
 
     private static func formatUptime(_ seconds: Double) -> String {

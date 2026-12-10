@@ -34,6 +34,18 @@ final class SettingsStore: ObservableObject {
         var hotkeysEnabled: Bool = true
         /// 屏幕 Logo 导光条亮度补偿系数
         var screenLogoBoost: Double = 1.6
+        /// 菜单栏常驻指标：cpu / net / temp / memory / battery
+        var menuBarIndicators: [String] = ["cpu", "net"]
+        /// 多项指标时是否轮流单项显示（否则并排）
+        var menuBarRotate: Bool = false
+        /// 温度告警阈值 °C
+        var tempThreshold: Double = 85
+        /// 网速告警阈值 KB/s（0 = 关闭网速告警）
+        var netThreshold: Double = 0
+        /// 内存占用告警阈值 %
+        var memThreshold: Double = 90
+        /// 低电告警阈值 %
+        var battLowThreshold: Int = 20
         /// 自定义预设
         var customPresets: [CustomPreset] = []
         /// 单键自定义颜色（键 id → 颜色），缺省表示跟随所属灯区
@@ -244,6 +256,7 @@ extension SettingsStore.Snapshot {
     enum CodingKeys: String, CodingKey {
         case brightness, color, secondary, effectCode, tempo, zones
         case restoreOnLaunch, hotkeysEnabled, screenLogoBoost
+        case menuBarIndicators, menuBarRotate, tempThreshold, netThreshold, memThreshold, battLowThreshold
         case customPresets, keyColors, touchpad, powerButton, zoneActions, triggers, macroBindings
     }
 
@@ -258,6 +271,12 @@ extension SettingsStore.Snapshot {
         restoreOnLaunch = (try? c.decodeIfPresent(Bool.self, forKey: .restoreOnLaunch)) ?? true
         hotkeysEnabled = (try? c.decodeIfPresent(Bool.self, forKey: .hotkeysEnabled)) ?? true
         screenLogoBoost = (try? c.decodeIfPresent(Double.self, forKey: .screenLogoBoost)) ?? 1.6
+        menuBarIndicators = (try? c.decodeIfPresent([String].self, forKey: .menuBarIndicators)) ?? ["cpu", "net"]
+        menuBarRotate = (try? c.decodeIfPresent(Bool.self, forKey: .menuBarRotate)) ?? false
+        tempThreshold = (try? c.decodeIfPresent(Double.self, forKey: .tempThreshold)) ?? 85
+        netThreshold = (try? c.decodeIfPresent(Double.self, forKey: .netThreshold)) ?? 0
+        memThreshold = (try? c.decodeIfPresent(Double.self, forKey: .memThreshold)) ?? 90
+        battLowThreshold = (try? c.decodeIfPresent(Int.self, forKey: .battLowThreshold)) ?? 20
         customPresets = (try? c.decodeIfPresent([CustomPreset].self, forKey: .customPresets)) ?? []
         keyColors = (try? c.decodeIfPresent([String: RGBColor].self, forKey: .keyColors)) ?? [:]
         touchpad = (try? c.decodeIfPresent(SettingsStore.TouchpadConfig.self, forKey: .touchpad)) ?? SettingsStore.TouchpadConfig()

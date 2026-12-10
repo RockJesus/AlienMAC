@@ -223,6 +223,31 @@ final class LightingViewModel: ObservableObject {
         didSet { store.snapshot.screenLogoBoost = screenLogoBoost }
     }
 
+    /// 菜单栏常驻指标（cpu/net/temp/memory/battery）
+    @Published var menuBarIndicators: [String] = ["cpu", "net"] {
+        didSet { store.snapshot.menuBarIndicators = menuBarIndicators }
+    }
+    /// 多项指标轮流单项显示
+    @Published var menuBarRotate: Bool = false {
+        didSet { store.snapshot.menuBarRotate = menuBarRotate }
+    }
+    /// 温度告警阈值 °C
+    @Published var tempThreshold: Double = 85 {
+        didSet { store.snapshot.tempThreshold = tempThreshold }
+    }
+    /// 网速告警阈值 KB/s（0 关闭）
+    @Published var netThreshold: Double = 0 {
+        didSet { store.snapshot.netThreshold = netThreshold }
+    }
+    /// 内存告警阈值 %
+    @Published var memThreshold: Double = 90 {
+        didSet { store.snapshot.memThreshold = memThreshold }
+    }
+    /// 低电告警阈值 %
+    @Published var battLowThreshold: Int = 20 {
+        didSet { store.snapshot.battLowThreshold = battLowThreshold }
+    }
+
     /// 灯光当前是否处于关闭状态（供快捷键切换使用）
     @Published var isLightsOff: Bool = false
 
@@ -293,6 +318,12 @@ final class LightingViewModel: ObservableObject {
         screenLogoBoost = snapshot.screenLogoBoost
         restoreOnLaunch = snapshot.restoreOnLaunch
         hotkeysEnabled = snapshot.hotkeysEnabled
+        menuBarIndicators = snapshot.menuBarIndicators
+        menuBarRotate = snapshot.menuBarRotate
+        tempThreshold = snapshot.tempThreshold
+        netThreshold = snapshot.netThreshold
+        memThreshold = snapshot.memThreshold
+        battLowThreshold = snapshot.battLowThreshold
         launchAtLogin = LaunchAtLogin.isEnabled
         loginStatusText = LaunchAtLogin.statusDescription
         customPresets = snapshot.customPresets

@@ -125,6 +125,8 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     private var popover: NSPopover?
     private var outsideMonitors: [Any] = []
     private var statTimer: Timer?
+    /// 轮换模式下当前显示的指标下标
+    private var rotateIndex = 0
 
     func install() {
         guard statusItem == nil else { return }
@@ -150,16 +152,78 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         refreshStatTitle()
     }
 
+    /// 单个菜单栏指标：文案 + 是否触发告警
+    private struct IndicatorPart {
+        let text: String
+        let alert: Bool
+    }
+
     private func refreshStatTitle() {
         guard let button = statusItem?.button else { return }
+        let vm = LightingViewModel.shared
         let stat = SystemStatReader.shared.snapshot()
-        var parts: [String] = []
-        if let user = stat.cpuUser, let sys = stat.cpuSys {
-            parts.append(String(format: "%.0f%%", user + sys))
+
+        let requested = vm.menuBarIndicators.isEmpty ? ["cpu", "net"] : vm.menuBarIndicators
+        var parts = Self.parts(for: requested, stat: stat, vm: vm)
+        if parts.isEmpty { parts = Self.parts(for: ["cpu", "net"], stat: stat, vm: vm) }
+
+        // 轮换模式：多项时每轮只显示一项，按定时器步进
+        if vm.menuBarRotate, parts.count > 1 {
+            rotateIndex = (rotateIndex + 1) % parts.count
+            parts = [parts[rotateIndex]]
+        } else {
+            rotateIndex = 0
         }
-        parts.append("↓\(Self.netText(stat.netDown))")
-        parts.append("↑\(Self.netText(stat.netUp))")
-        button.title = " " + parts.joined(separator: " ")
+
+        let normal: [NSAttributedString.Key: Any] = [
+            .font: NSFont.menuBarFont(ofSize: 0),
+            .foregroundColor: NSColor.labelColor
+        ]
+        let alert: [NSAttributedString.Key: Any] = [
+            .font: NSFont.menuBarFont(ofSize: 0),
+            .foregroundColor: NSColor.systemRed
+        ]
+        let attr = NSMutableAttributedString()
+        attr.append(NSAttributedString(string: " ", attributes: normal))
+        for (i, part) in parts.enumerated() {
+            if i > 0 { attr.append(NSAttributedString(string: "  ", attributes: normal)) }
+            let text = part.alert ? "⚠️\(part.text)" : part.text
+            attr.append(NSAttributedString(string: text, attributes: part.alert ? alert : normal))
+        }
+        button.attributedTitle = attr
+    }
+
+    private static func parts(for ids: [String], stat: SystemStat, vm: LightingViewModel) -> [IndicatorPart] {
+        var out: [IndicatorPart] = []
+        for id in ids {
+            switch id {
+            case "cpu":
+                if let user = stat.cpuUser, let sys = stat.cpuSys {
+                    out.append(IndicatorPart(text: String(format: "%.0f%%", user + sys), alert: false))
+                }
+            case "net":
+                let downK = stat.netDown / 1024
+                let upK = stat.netUp / 1024
+                let alert = vm.netThreshold > 0 && (downK >= vm.netThreshold || upK >= vm.netThreshold)
+                out.append(IndicatorPart(text: "↓\(netText(stat.netDown)) ↑\(netText(stat.netUp))", alert: alert))
+            case "temp":
+                if let t = stat.maxTemp {
+                    out.append(IndicatorPart(text: String(format: "%.0f°", t), alert: t >= vm.tempThreshold))
+                }
+            case "memory":
+                if let m = stat.memoryUsedPercent {
+                    out.append(IndicatorPart(text: String(format: "%.0f%%", m), alert: m >= vm.memThreshold))
+                }
+            case "battery":
+                if let b = stat.batteryPercent {
+                    let alert = !stat.batteryCharging && b <= vm.battLowThreshold
+                    out.append(IndicatorPart(text: stat.batteryCharging ? "⚡\(b)%" : "\(b)%", alert: alert))
+                }
+            default:
+                break
+            }
+        }
+        return out
     }
 
     private static func netText(_ bytesPerSecond: Double) -> String {
