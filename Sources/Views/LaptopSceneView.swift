@@ -573,20 +573,18 @@ final class LaptopSceneNSView: SCNView {
     private var outlineApplied: [LightZone: (alpha: CGFloat, selected: Bool)] = [:]
 
     private var lastWallpaperPump: CFTimeInterval = 0
-    /// 交互 / 动效期间按视频原始 30fps 泵帧
+    /// 按视频原始 ~25fps 泵帧
     private static let wallpaperPumpActive: CFTimeInterval = 1.0 / 40.0
-    /// 静置时降到 12fps：屏内视频是背景装饰，肉眼几乎看不出差别，CPU 省一大截
-    private static let wallpaperPumpIdle: CFTimeInterval = 1.0 / 12.0
-    /// 屏幕材质在建模里只占几百像素宽，1080p 全尺寸贴图纯属浪费
+    /// 屏幕材质在建模里只占几百像素宽，1080p 全尺寸贴图纯属浪费（仅探针静帧缩到这个宽）
     private static let wallpaperTextureWidth: CGFloat = 640
 
     /// 按当前活跃度把播放器最新一帧贴到屏幕材质
     private func pumpWallpaperFrame() {
         guard screenMaterial != nil, let player = wallpaperPlayer, let output = wallpaperOutput else { return }
+        // 失焦 / 最小化 / 被遮挡 / App 隐藏：立刻停泵，解码与纹理上传一并停下，不空转
+        guard !shouldSuspendRendering else { return }
         let now = CACurrentMediaTime()
-        // 焦点态必须按视频原始 30fps 泵帧，静置也不降速，否则屏内视频会一顿一顿
-        let idleRate = false
-        guard now - lastWallpaperPump >= (idleRate ? Self.wallpaperPumpIdle : Self.wallpaperPumpActive) else { return }
+        guard now - lastWallpaperPump >= Self.wallpaperPumpActive else { return }
         lastWallpaperPump = now
         PerfProbe.shared.hit("wallpaperPump")
         if let duration = player.currentItem?.duration.seconds, duration.isFinite, duration > 1,
@@ -607,29 +605,25 @@ final class LaptopSceneNSView: SCNView {
         let itemSeconds = CMTimeGetSeconds(itemTime)
         if itemSeconds.isFinite, abs(itemSeconds - lastPumpedItemSeconds) < 0.02 { return }
         lastPumpedItemSeconds = itemSeconds
-        // 视频帧直接按 Metal 纹理交给 SceneKit：零 CPU 缩放、零 readback，
-        // 之前 vImage 后台转换每帧来回要 40–50ms，泵帧只能跑到 18fps，视频一顿一顿。
-        // 1080p 视频帧直接贴到屏幕上这块小平面属于 4 倍缩小，外部 IOSurface 纹理
-        // 没法生成 mipmap，屏内会出现明显采样噪点，所以仍在后台把帧缩到 720px 再交出去。
-        guard !wallpaperConvertInFlight else { return }
-        wallpaperConvertInFlight = true
-        let maxWidth = Self.wallpaperTextureWidth
-        Self.wallpaperConvertQueue.async { [weak self] in
-            let cgImage = Self.scaledCGImage(from: pixelBuffer, maxWidth: maxWidth)
-            DispatchQueue.main.async {
-                guard let self else { return }
-                self.wallpaperConvertInFlight = false
-                guard let cgImage else { return }
-                // NSImage 只给网页截图/探针用，没必要每帧都包一层（每帧多一次 1MB 拷贝）
-                let now2 = CACurrentMediaTime()
-                if self.lastWallpaperFrame == nil || now2 - self.lastWallpaperFrameAt >= 0.5 {
-                    self.lastWallpaperFrameAt = now2
-                    self.lastWallpaperFrame = NSImage(cgImage: cgImage,
-                                                      size: NSSize(width: cgImage.width, height: cgImage.height))
-                }
-                // SceneKit 直接吃 CGImage，会自己做 mipmap，缩小采样干净
-                self.screenMaterial?.diffuse.contents = cgImage
-                PerfProbe.shared.hit("wp.painted")
+
+        // 帧像素经 CVMetalTextureCache 在 GPU 侧映射成纹理，不在 CPU 上跑 vImage 缩放/来回拷贝；
+        // 缩小与采样交给 GPU 线性过滤，SceneKit 直接吃 MTLTexture，只在真正出新帧时上传。
+        guard let (mtl, cv) = metalTexture(from: pixelBuffer) else {
+            PerfProbe.shared.hit("wp.mtlFail"); return
+        }
+        currentWallpaperCVMetalTexture = cv
+        screenMaterial?.diffuse.minificationFilter = .linear
+        screenMaterial?.diffuse.magnificationFilter = .linear
+        screenMaterial?.diffuse.contents = mtl
+        PerfProbe.shared.hit("wp.painted")
+
+        // 网页截图 / 探针用的静帧：0.5s 节流一份 NSImage，不参与实时贴帧链路
+        let now2 = CACurrentMediaTime()
+        if lastWallpaperFrame == nil || now2 - lastWallpaperFrameAt >= 0.5 {
+            lastWallpaperFrameAt = now2
+            if let cgImage = Self.scaledCGImage(from: pixelBuffer, maxWidth: Self.wallpaperTextureWidth) {
+                lastWallpaperFrame = NSImage(cgImage: cgImage,
+                                              size: NSSize(width: cgImage.width, height: cgImage.height))
             }
         }
     }
@@ -734,9 +728,6 @@ final class LaptopSceneNSView: SCNView {
         lastWallpaperFrame ?? previewStill
     }
 
-    private static let wallpaperConvertQueue = DispatchQueue(label: "com.alienmac.wallpaper.convert", qos: .userInitiated)
-    /// 主线程独占读写：一帧转换没做完就不再排队新帧，避免积压
-    private var wallpaperConvertInFlight = false
     private var lastWallpaperFrameAt: CFTimeInterval = 0
     /// 上一次真正贴出去的帧时间（秒），用于在同帧多次命中时去重
     private var lastPumpedItemSeconds: Double = -1
