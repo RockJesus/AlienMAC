@@ -268,6 +268,7 @@ struct MenuBarContent: View {
     /// 外设快捷：鼠标当前下发的颜色（改亮度时据此重发）与外设亮度档
     @State private var mouseColor: Color?
     @State private var mouseBrightness: Double = 100
+    @State private var mouseEffect: AW558Profile.Effect = .color
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -288,10 +289,19 @@ struct MenuBarContent: View {
             Divider()
 
             // MARK: 电脑灯控
-            sectionLabel("电脑")
+            HStack {
+                sectionLabel("电脑")
+                Spacer()
+                Circle()
+                    .fill(viewModel.currentColor)
+                    .frame(width: 12, height: 12)
+                Text(hex(viewModel.currentColor))
+                    .font(.system(size: 10 * AppTheme.fontScale, design: .monospaced))
+                    .foregroundColor(.secondary)
+            }
 
             HStack(spacing: 8) {
-                ForEach(Array(quickColors.enumerated()), id: \.offset) { _, color in
+                ForEach(Array(rainbowColors.enumerated()), id: \.offset) { _, color in
                     Button {
                         viewModel.currentColor = color
                         viewModel.currentEffect = .color
@@ -299,11 +309,16 @@ struct MenuBarContent: View {
                     } label: {
                         Circle()
                             .fill(color)
-                            .frame(width: 24, height: 24)
+                            .frame(width: 22, height: 22)
                             .overlay(Circle().stroke(Color.gray.opacity(0.3), lineWidth: 1))
                     }
                     .buttonStyle(.plain)
                 }
+            }
+
+            LightEffectRow(selected: viewModel.currentEffect, options: LightEffect.allCases) { effect in
+                viewModel.currentEffect = effect
+                viewModel.liveApply()
             }
 
             if !viewModel.customPresets.isEmpty {
@@ -346,27 +361,35 @@ struct MenuBarContent: View {
             // MARK: 外设灯控（AW558 鼠标；未接入则整组隐藏）
             if let mouse = aw558 {
                 Divider()
-                sectionLabel("外设 · AW558")
-
-                HStack(spacing: 7) {
-                    Text("预设")
-                        .font(.system(size: 10.5 * AppTheme.fontScale))
+                HStack {
+                    sectionLabel("外设 · AW558")
+                    Spacer()
+                    Circle()
+                        .fill(mouseColor ?? viewModel.currentColor)
+                        .frame(width: 12, height: 12)
+                    Text(hex(mouseColor ?? viewModel.currentColor))
+                        .font(.system(size: 10 * AppTheme.fontScale, design: .monospaced))
                         .foregroundColor(.secondary)
-                    ForEach(0..<AW558Profile.presetColors.count, id: \.self) { i in
-                        let item = AW558Profile.presetColors[i]
+                }
+
+                HStack(spacing: 8) {
+                    ForEach(Array(rainbowColors.enumerated()), id: \.offset) { _, color in
                         Button {
-                            applyMousePreset(item, device: mouse)
+                            mouseColor = color
+                            mouseEffect = .color
+                            sendMouse(color: color, device: mouse)
                         } label: {
                             Circle()
-                                .fill(Color(.sRGB, red: Double(item.1) / 255,
-                                               green: Double(item.2) / 255,
-                                               blue: Double(item.3) / 255, opacity: 1))
-                                .frame(width: 18, height: 18)
+                                .fill(color)
+                                .frame(width: 20, height: 20)
                                 .overlay(Circle().stroke(Color.white.opacity(0.18), lineWidth: 1))
                         }
                         .buttonStyle(.plain)
-                        .help(item.0)
                     }
+                }
+
+                MouseEffectRow(selected: mouseEffect, options: peripheralEffects) { effect in
+                    applyMouseEffect(effect, device: mouse)
                 }
 
                 HStack {
@@ -428,17 +451,24 @@ struct MenuBarContent: View {
             }
         }
         .padding()
-        .frame(width: 300)
+        .frame(width: 310)
     }
 
-    private var quickColors: [Color] {
+    /// 彩虹基色（红橙黄绿青蓝紫），电脑与外设共用
+    private var rainbowColors: [Color] {
         [
-            Color(red: 0, green: 0.5, blue: 1),
-            .red, .green, .cyan,
-            Color(red: 1.0, green: 0.0, blue: 1.0),
-            .yellow, .white, .orange
+            Color(red: 1.0, green: 0.0, blue: 0.0),   // 红
+            Color(red: 1.0, green: 0.5, blue: 0.0),   // 橙
+            Color(red: 1.0, green: 1.0, blue: 0.0),   // 黄
+            Color(red: 0.0, green: 0.78, blue: 0.0),  // 绿
+            Color(red: 0.0, green: 0.88, blue: 0.88), // 青
+            Color(red: 0.0, green: 0.31, blue: 0.94), // 蓝
+            Color(red: 0.88, green: 0.0, blue: 0.94)  // 紫
         ]
     }
+
+    /// 外设菜单栏可选的官方灯效（去掉烟花/官方蓝等偏门项）
+    private let peripheralEffects: [AW558Profile.Effect] = [.color, .pulse, .breathing, .spectrum, .morph, .rotary]
 
     /// 当前接入的 AW558 鼠标；没有就不渲染外设快捷区
     private var aw558: PeripheralDevice? {
@@ -466,13 +496,20 @@ struct MenuBarContent: View {
         sendMouse(color: viewModel.currentColor, device: device)
     }
 
-    /// 点选外设官方预设色
-    private func applyMousePreset(_ item: (String, Int, Int, Int), device: PeripheralDevice) {
-        let color = Color(.sRGB, red: Double(item.1) / 255,
-                          green: Double(item.2) / 255,
-                          blue: Double(item.3) / 255, opacity: 1)
-        mouseColor = color
-        sendMouse(color: color, device: device)
+    /// 点选外设官方灯效：按当前鼠标色 + 亮度组装完整灯效设置下发
+    private func applyMouseEffect(_ effect: AW558Profile.Effect, device: PeripheralDevice) {
+        mouseEffect = effect
+        var s = AW558ControlSettings()
+        s.effectRaw = effect.rawValue
+        s.color1 = hex(mouseColor ?? viewModel.currentColor)
+        s.brightness = Int(mouseBrightness.rounded())
+        _ = AW558Console.applyLighting(s, vid: device.vendorID, pid: device.productID)
+    }
+
+    /// 颜色转 6 位大写 hex（用于状态回显）
+    private func hex(_ color: Color) -> String {
+        let c = sRGB(color)
+        return String(format: "%02X%02X%02X", c.r, c.g, c.b)
     }
 
     /// 外设亮度滑块松手后，按当前鼠标色重发一帧
@@ -505,5 +542,72 @@ struct MenuBarContent: View {
         guard let win = win else { return }
         if win.isMiniaturized { win.deminiaturize(nil) }
         win.makeKeyAndOrderFront(nil)
+    }
+}
+
+/// 电脑灯效快捷行：常亮 / 脉冲 / 渐变 / 呼吸 / 光谱 / 光波 / 扫描
+private struct LightEffectRow: View {
+    let selected: LightEffect
+    let options: [LightEffect]
+    let onTap: (LightEffect) -> Void
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(options) { effect in
+                Button {
+                    onTap(effect)
+                } label: {
+                    Text(effect.rawValue)
+                        .lineLimit(1)
+                        .font(.system(size: 10.5 * AppTheme.fontScale))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 4)
+                        .background(Capsule()
+                            .fill(effect == selected ? Color.accentColor.opacity(0.22) : Color.secondary.opacity(0.12)))
+                        .foregroundColor(effect == selected ? .accentColor : .primary)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}
+
+/// 外设（AW558）官方灯效快捷行
+private struct MouseEffectRow: View {
+    let selected: AW558Profile.Effect
+    let options: [AW558Profile.Effect]
+    let onTap: (AW558Profile.Effect) -> Void
+
+    private func shortName(_ effect: AW558Profile.Effect) -> String {
+        switch effect {
+        case .color:       return "常亮"
+        case .pulse:       return "脉冲"
+        case .breathing:   return "呼吸"
+        case .spectrum:    return "光谱"
+        case .morph:       return "渐变"
+        case .rotary:      return "旋转"
+        case .fireworks:   return "烟花"
+        case .defaultBlue: return "官方蓝"
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(options) { effect in
+                Button {
+                    onTap(effect)
+                } label: {
+                    Text(shortName(effect))
+                        .lineLimit(1)
+                        .font(.system(size: 10.5 * AppTheme.fontScale))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 4)
+                        .background(Capsule()
+                            .fill(effect == selected ? Color.accentColor.opacity(0.22) : Color.secondary.opacity(0.12)))
+                        .foregroundColor(effect == selected ? .accentColor : .primary)
+                }
+                .buttonStyle(.plain)
+            }
+        }
     }
 }
