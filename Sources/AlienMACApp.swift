@@ -60,6 +60,8 @@ struct AlienMACApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     init() {
+        // 允许 NSWindow.miniwindowImage 自定义最小化缩略图；该默认值必须早于 NSApplication init 读取
+        UserDefaults.standard.set(true, forKey: "AppleDockIconEnabled")
         // 全局单例：Siri 意图、定时任务、语音控制都作用在同一个视图模型上
         let vm = LightingViewModel.shared
         _viewModel = StateObject(wrappedValue: vm)
@@ -211,6 +213,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             window.center()
             window.makeKeyAndOrderFront(nil)
         }
+        // 最小化前把 3D 场景当前帧塞进 miniwindowImage：系统自动抓的窗口快照抓不到
+        // SceneKit/Metal 的 GPU 合成层，Dock 缩略图会退化成黑块/只剩标题。
+        NotificationCenter.default.addObserver(
+            forName: NSWindow.willMiniaturizeNotification,
+            object: nil, queue: .main
+        ) { note in
+            guard let win = note.object as? NSWindow else { return }
+            Self.applyMiniThumbnail(to: win)
+        }
+    }
+
+    /// 用 SceneKit 视图当前帧作为最小化缩略图，兜底系统快照抓不到 GPU 层的问题。
+    private static func applyMiniThumbnail(to window: NSWindow) {
+        guard let view = LaptopSceneNSView.shared,
+              view.bounds.width > 4, view.bounds.height > 4 else { return }
+        window.miniwindowImage = view.snapshot()
     }
 
     private func scheduleScrollBarApply() {
