@@ -3155,12 +3155,11 @@ final class LaptopSceneNSView: SCNView {
 
     private func setPlaybackQuality(_ on: Bool) {
         setFloorReflection(!on)
-        // 播放态关掉 2x MSAA：HD 630 这类弱核显上多重采样是每帧最贵的一项，
-        // 屏幕上这块 3D 只有几厘米见方，关掉后肉眼看不出锯齿，却能换回一截帧时间。
-        antialiasingMode = on ? .none : .multisampling2X
+        // 保留 2x MSAA：独显上多重采样开销很小，关掉会让模型边缘出现阶梯锯齿、显得发糊。
+        // 弱核显可在偏好里显式写 AlienMAC.disableAA 关掉兜底。
+        let aa: SCNAntialiasingMode = UserDefaults.standard.bool(forKey: "AlienMAC.disableAA") ? .none : .multisampling2X
+        antialiasingMode = aa
         applyPlaybackNodeLite(on)
-        let aa: SCNAntialiasingMode = on ? .none : .multisampling2X
-        if antialiasingMode != aa { antialiasingMode = aa }
         if let cam = pointOfView?.camera {
             let bloom: CGFloat = on ? 0 : 0.3
             if abs(cam.bloomIntensity - bloom) > 0.001 {
@@ -3174,10 +3173,12 @@ final class LaptopSceneNSView: SCNView {
                 cam.wantsHDR = true
             }
         }
-        // 播放态按 0.75x 像素密度出图（再被窗口放大）：像素数降到一半以下，
-        // 帧率能真正跑到 30fps；模型是硬表面、边缘平滑，0.75x 肉眼看不出差别
-        let configured = (UserDefaults.standard.object(forKey: "AlienMAC.playbackScale") as? Double) ?? 0.75
-        let scale: CGFloat = on ? CGFloat(min(2.0, max(0.35, configured))) : (window?.backingScaleFactor ?? 2.0)
+        // 播放态默认按原生像素密度出图：早年给 HD 630 压帧曾降到 0.75x，渲染缓冲
+        // 被低分辨率光栅化再放大，模型整体发虚。仅当在偏好里显式写了 playbackScale
+        // 才再降分辨率兜底。
+        let configured = UserDefaults.standard.object(forKey: "AlienMAC.playbackScale") as? Double
+        let native = window?.backingScaleFactor ?? 2.0
+        let scale: CGFloat = configured.map { CGFloat(min(2.0, max(0.35, $0))) } ?? native
         if let layer = self.layer, layer.contentsScale != scale {
             layer.contentsScale = scale
             PerfProbe.shared.hit(on ? "scale1x" : "scaleNative")
