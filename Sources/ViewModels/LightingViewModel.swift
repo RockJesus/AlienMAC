@@ -1103,6 +1103,18 @@ final class LightingViewModel: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + (0.1 - elapsed), execute: item)
     }
 
+    /// 菜单栏「应用」按钮：把当前主机颜色 / 灯效 / 亮度强制下发一次，绕过节流。
+    /// 未连接时先重新扫描设备，避免弹窗打开早于硬件就绪导致改动落不到硬件。
+    func applyFromMenuBar() {
+        if !isConnected { controller.redetect() }
+        controller.setBrightness(Int(brightness))
+        pushHistoryIfNeeded()
+        if isMarqueeActive { stopMarquee() }
+        liveWorkItem?.cancel()
+        lastLiveApply = Date()
+        performLiveApply()
+    }
+
     /// 真正下发一次当前配置：选中按键时给按键上色，否则按灯区生效
     private func performLiveApply() {
         guard isConnected else { return }

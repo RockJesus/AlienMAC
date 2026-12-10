@@ -409,14 +409,24 @@ struct MenuBarContent: View {
                     .frame(width: 38, alignment: .trailing)
             }
 
-            Button {
-                viewModel.toggleLights()
-            } label: {
-                Label(viewModel.isLightsOff ? "开灯" : "关灯",
-                      systemImage: viewModel.isLightsOff ? "lightbulb.fill" : "lightbulb.slash")
-                    .frame(maxWidth: .infinity)
+            HStack(spacing: 8) {
+                Button {
+                    viewModel.toggleLights()
+                } label: {
+                    Label(viewModel.isLightsOff ? "开灯" : "关灯",
+                          systemImage: viewModel.isLightsOff ? "lightbulb.fill" : "lightbulb.slash")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(AlienPillButtonStyle())
+
+                Button {
+                    viewModel.applyFromMenuBar()
+                } label: {
+                    Label("应用", systemImage: "checkmark")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(AlienPillButtonStyle(prominent: true))
             }
-            .buttonStyle(AlienPillButtonStyle())
 
             // MARK: 外设灯控（AW558 鼠标；未接入则整组隐藏）
             if let mouse = aw558 {
