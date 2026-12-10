@@ -2645,13 +2645,15 @@ struct ContentView: View {
                         Text("超过阈值的指标在菜单栏变红并加 ⚠️；网速阈值为 0 时关闭网速告警。台式机无电池时电池项自动隐藏。")
                             .font(.system(size: 13 * AppTheme.fontScale)).foregroundColor(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
-                        if !viewModel.notificationAuthorized {
+                        if viewModel.notificationAuth != "authorized" {
                             HStack(alignment: .top, spacing: 8) {
                                 Image(systemName: "bell.slash")
-                                    .foregroundColor(.yellow)
+                                    .foregroundColor(viewModel.notificationAuth == "denied" ? .red : .yellow)
                                     .padding(.top, 1)
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Text("告警通知未授权：越限只在菜单栏变色，不会弹出系统通知。")
+                                    Text(viewModel.notificationAuth == "denied"
+                                         ? "通知已被 macOS 拦截：越限只在菜单栏变色，不会弹窗；需在系统通知设置里重新允许 AlienMAC。"
+                                         : "通知尚未授权：越限只在菜单栏变色，不会弹出系统通知。点击下方按钮可前往允许。")
                                         .font(.system(size: 13 * AppTheme.fontScale)).foregroundColor(.secondary)
                                         .fixedSize(horizontal: false, vertical: true)
                                     Button("打开系统通知设置") {

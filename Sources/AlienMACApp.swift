@@ -243,13 +243,17 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         refreshNotificationAuthorization()
     }
 
-    /// 回填通知授权状态到 ViewModel，供设置页提示「未授权可跳转系统设置」
+    /// 回填通知授权状态到 ViewModel，供设置页区分「未决定 / 已拒绝」文案
     private func refreshNotificationAuthorization() {
         UNUserNotificationCenter.current().getNotificationSettings { settings in
-            let ok = settings.authorizationStatus == .authorized
-                || settings.authorizationStatus == .provisional
+            let state: String
+            switch settings.authorizationStatus {
+            case .authorized, .provisional: state = "authorized"
+            case .denied: state = "denied"
+            default: state = "unknown"
+            }
             DispatchQueue.main.async {
-                LightingViewModel.shared.notificationAuthorized = ok
+                LightingViewModel.shared.notificationAuth = state
             }
         }
     }
