@@ -124,6 +124,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     private var statusItem: NSStatusItem?
     private var popover: NSPopover?
     private var outsideMonitors: [Any] = []
+    private var statTimer: Timer?
 
     func install() {
         guard statusItem == nil else { return }
@@ -131,11 +132,44 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         if let button = item.button {
             button.image = AppLogo.menuBarIcon
             button.imageScaling = .scaleProportionallyDown
+            button.imagePosition = .imageLeft
             button.target = self
             button.action = #selector(togglePopover)
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
         statusItem = item
+        startStatTimer()
+    }
+
+    /// 菜单栏常驻小指标：CPU 占用 + 上下行网速，每 2.5 秒刷新；点击仍弹主面板。
+    private func startStatTimer() {
+        statTimer?.invalidate()
+        statTimer = Timer.scheduledTimer(withTimeInterval: 2.5, repeats: true) { [weak self] _ in
+            self?.refreshStatTitle()
+        }
+        refreshStatTitle()
+    }
+
+    private func refreshStatTitle() {
+        guard let button = statusItem?.button else { return }
+        let stat = SystemStatReader.shared.snapshot()
+        var parts: [String] = []
+        if let user = stat.cpuUser, let sys = stat.cpuSys {
+            parts.append(String(format: "%.0f%%", user + sys))
+        }
+        parts.append("↓\(Self.netText(stat.netDown))")
+        parts.append("↑\(Self.netText(stat.netUp))")
+        button.title = " " + parts.joined(separator: " ")
+    }
+
+    private static func netText(_ bytesPerSecond: Double) -> String {
+        if bytesPerSecond >= 1024 * 1024 {
+            return String(format: "%.1fM", bytesPerSecond / 1024 / 1024)
+        }
+        if bytesPerSecond >= 1024 {
+            return String(format: "%.0fK", bytesPerSecond / 1024)
+        }
+        return "0"
     }
 
     @objc private func togglePopover() {

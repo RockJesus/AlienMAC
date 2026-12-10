@@ -23,6 +23,8 @@ struct ThermalPanel: View {
     /// 当前实际采样间隔，页头按它写文案，免得界面写 2 秒、实际跑 5 秒
     @State private var sampleSeconds: Double = 2.0
     @State private var activityObservers: [NSObjectProtocol] = []
+    /// CPU 占用 / 网速 / 进程 Top / 系统信息（SystemStatReader 两次采样差分）
+    @State private var sys = SystemStat()
 
     private var hasAnyReading: Bool {
         !snap.allTemps.isEmpty || !snap.powerRails.isEmpty || !snap.fans.isEmpty
@@ -71,6 +73,14 @@ struct ThermalPanel: View {
                 }
 
                 temperatureOverview
+
+                cpuUsageSection
+
+                networkSection
+
+                processSection
+
+                systemInfoSection
 
                 if !snap.allTemps.isEmpty {
                     allTempsSection
@@ -193,6 +203,142 @@ struct ThermalPanel: View {
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.05)))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 1))
         .help(value == nil ? missing : (source.map { "来源：\($0)" } ?? ""))
+    }
+
+    // MARK: - CPU / 网络 / 进程 / 系统信息
+
+    private var cpuUsageSection: some View {
+        section(title: "CPU 占用", trailing: "\(sys.perCore.count) 核") {
+            HStack(spacing: 10) {
+                miniGauge(title: "用户态", value: sys.cpuUser, tint: .cyan)
+                miniGauge(title: "内核态", value: sys.cpuSys, tint: .orange)
+                miniGauge(title: "空闲", value: sys.cpuIdle, tint: .green)
+            }
+            if !sys.perCore.isEmpty {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 6)],
+                          alignment: .leading, spacing: 7) {
+                    ForEach(Array(sys.perCore.enumerated()), id: \.offset) { index, load in
+                        perCoreCell(index: index, load: load)
+                    }
+                }
+            }
+        }
+    }
+
+    private var networkSection: some View {
+        section(title: "网络", trailing: "实时速率") {
+            VStack(spacing: 8) {
+                netRow(direction: "下载", symbol: "arrow.down.circle", bytes: sys.netDown, tint: .cyan)
+                netRow(direction: "上传", symbol: "arrow.up.circle", bytes: sys.netUp, tint: .purple)
+            }
+        }
+    }
+
+    private var processSection: some View {
+        section(title: "进程占用", trailing: "Top \(sys.topProcesses.count)") {
+            VStack(spacing: 7) {
+                HStack(spacing: 8) {
+                    Text("进程").font(.system(size: 10, weight: .semibold)).foregroundColor(.secondary)
+                    Spacer()
+                    Text("CPU").font(.system(size: 10, weight: .semibold)).foregroundColor(.secondary)
+                        .frame(width: 52, alignment: .trailing)
+                    Text("内存").font(.system(size: 10, weight: .semibold)).foregroundColor(.secondary)
+                        .frame(width: 64, alignment: .trailing)
+                }
+                ForEach(sys.topProcesses) { proc in
+                    procRow(proc)
+                }
+            }
+        }
+    }
+
+    private var systemInfoSection: some View {
+        section(title: "本机信息") {
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())],
+                      alignment: .leading, spacing: 6) {
+                infoRow(label: "运行时间", value: sys.uptimeText)
+                infoRow(label: "机型", value: sys.model)
+                infoRow(label: "系统", value: sys.macosVersion)
+            }
+        }
+    }
+
+    private func miniGauge(title: String, value: Double?, tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.system(size: 11 * AppTheme.fontScale))
+                .foregroundColor(.secondary)
+            Text(value.map { String(format: "%.0f%%", $0) } ?? "--")
+                .font(.system(size: 17 * AppTheme.fontScale, weight: .semibold, design: .rounded))
+                .foregroundColor(tint)
+            if let value {
+                ProgressView(value: min(1, max(0, value / 100))).tint(tint)
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.05)))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 1))
+    }
+
+    private func perCoreCell(index: Int, load: Double) -> some View {
+        VStack(spacing: 3) {
+            HStack {
+                Text("核 \(index + 1)")
+                    .font(.system(size: 9.5 * AppTheme.fontScale))
+                    .foregroundColor(.secondary)
+                Spacer()
+                Text(String(format: "%.0f%%", load))
+                    .font(.system(size: 9.5 * AppTheme.fontScale, design: .monospaced))
+                    .foregroundColor(tint(for: load))
+            }
+            ProgressView(value: min(1, max(0, load / 100))).tint(tint(for: load))
+        }
+    }
+
+    private func netRow(direction: String, symbol: String, bytes: Double, tint: Color) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol).foregroundColor(tint)
+            Text(direction)
+                .font(.system(size: 11.5 * AppTheme.fontScale))
+                .foregroundColor(.secondary)
+            Spacer()
+            Text(SystemStatReader.formatRate(bytes))
+                .font(.system(size: 11.5 * AppTheme.fontScale, design: .monospaced))
+                .foregroundColor(.secondary)
+        }
+    }
+
+    private func procRow(_ proc: ProcStat) -> some View {
+        HStack(spacing: 8) {
+            Text(proc.name)
+                .font(.system(size: 10 * AppTheme.fontScale))
+                .foregroundColor(.secondary.opacity(0.9))
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer()
+            Text(String(format: "%.1f%%", proc.cpuPercent))
+                .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
+                .foregroundColor(.cyan)
+                .frame(width: 52, alignment: .trailing)
+            Text(String(format: "%.0f MB", proc.memoryMB))
+                .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
+                .foregroundColor(.secondary)
+                .frame(width: 64, alignment: .trailing)
+        }
+    }
+
+    private func infoRow(label: String, value: String?) -> some View {
+        HStack(spacing: 6) {
+            Text(label)
+                .font(.system(size: 10.5 * AppTheme.fontScale))
+                .foregroundColor(.secondary.opacity(0.85))
+            Spacer(minLength: 0)
+            Text(value ?? "--")
+                .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
+                .foregroundColor(.secondary)
+                .lineLimit(1)
+        }
     }
 
     // MARK: - 全部温度
@@ -677,6 +823,7 @@ struct ThermalPanel: View {
 
     private func refresh() {
         snap = SMCReader.shared.snapshot()
+        sys = SystemStatReader.shared.snapshot()
         lastUpdated = Date()
         for fan in snap.fans {
             guard let rpm = fan.rpm else { continue }
