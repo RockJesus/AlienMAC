@@ -123,6 +123,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
 
     private var statusItem: NSStatusItem?
     private var popover: NSPopover?
+    private var outsideMonitors: [Any] = []
 
     func install() {
         guard statusItem == nil else { return }
@@ -175,10 +176,41 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         NSApp.activate(ignoringOtherApps: true)
         self.popover = popover
+        startOutsideMonitors()
+    }
+
+    /// transient 在个别场景下不会自动收起，这里再加本地 + 全局点击监听做兜底：
+    /// 弹窗显示期间，只要点击不在弹窗自己的窗口内，就主动关闭。
+    private func startOutsideMonitors() {
+        stopOutsideMonitors()
+        let closeIfNeeded: (NSEvent) -> Void = { [weak self] event in
+            DispatchQueue.main.async {
+                guard let self, let pop = self.popover, pop.isShown else { return }
+                // 拿不到弹窗窗口引用时保守处理，不误关弹窗内操作
+                guard let panel = pop.contentViewController?.view.window else { return }
+                // 点击落在弹窗自己的窗口内（点色板 / 按钮 / 滑块）不拦截
+                if let win = event.window, win == panel { return }
+                pop.performClose(nil)
+            }
+        }
+        let local = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { event in
+            closeIfNeeded(event)
+            return event
+        }
+        let global = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { event in
+            closeIfNeeded(event)
+        }
+        outsideMonitors = [local, global]
+    }
+
+    private func stopOutsideMonitors() {
+        outsideMonitors.forEach { NSEvent.removeMonitor($0) }
+        outsideMonitors = []
     }
 
     func popoverDidClose(_ notification: Notification) {
         popover = nil
+        stopOutsideMonitors()
     }
 }
 
