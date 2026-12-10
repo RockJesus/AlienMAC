@@ -42,6 +42,8 @@ struct SystemStat {
     var maxTemp: Double?
     /// 内存占用 0–100%
     var memoryUsedPercent: Double?
+    /// 内核内存压力等级：1 正常 / 2 偏高 / 4 紧张，读不到为 nil
+    var memoryPressure: Int?
     /// 电池电量 0–100，台式机/无电池为 nil
     var batteryPercent: Int?
     var batteryCharging: Bool = false
@@ -286,6 +288,13 @@ final class SystemStatReader {
         let usedPages = UInt64(info.active_count) + UInt64(info.wire_count) + UInt64(info.compressor_page_count)
         guard totalPages > 0 else { return }
         stat.memoryUsedPercent = min(100, 100 * Double(usedPages) / Double(totalPages))
+
+        // 内核内存压力：1 正常 / 2 偏高 / 4 紧张，比剩余 free 更贴近真实卡顿感受
+        var level: Int32 = 0
+        var levelSize = MemoryLayout<Int32>.size
+        if sysctlbyname("kern.memorystatus_vm_pressure_level", &level, &levelSize, nil, 0) == 0 {
+            stat.memoryPressure = Int(level)
+        }
     }
 
     private func fillBattery(_ stat: inout SystemStat) {

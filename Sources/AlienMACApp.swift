@@ -158,11 +158,14 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         refreshStatTitle()
     }
 
-    /// 单个菜单栏指标：文案 + 是否触发告警 + 通知正文
+    /// 单个菜单栏指标：文案 + 告警级别 + 通知正文
     private struct IndicatorPart {
         let id: String
         let text: String
+        /// 红色告警（触发边沿通知）
         let alert: Bool
+        /// 黄色提醒（偏高，不通知、不加 ⚠️）
+        let warn: Bool
         let alertDetail: String?
     }
 
@@ -201,12 +204,17 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             .font: NSFont.menuBarFont(ofSize: 0),
             .foregroundColor: NSColor.systemRed
         ]
+        let warn: [NSAttributedString.Key: Any] = [
+            .font: NSFont.menuBarFont(ofSize: 0),
+            .foregroundColor: NSColor.systemYellow
+        ]
         let attr = NSMutableAttributedString()
         attr.append(NSAttributedString(string: " ", attributes: normal))
         for (i, part) in parts.enumerated() {
             if i > 0 { attr.append(NSAttributedString(string: "  ", attributes: normal)) }
             let text = part.alert ? "⚠️\(part.text)" : part.text
-            attr.append(NSAttributedString(string: text, attributes: part.alert ? alert : normal))
+            let attrs = part.alert ? alert : (part.warn ? warn : normal)
+            attr.append(NSAttributedString(string: text, attributes: attrs))
         }
         button.attributedTitle = attr
     }
@@ -223,8 +231,26 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     }
 
     private func requestNotificationAuthorization() {
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, _ in
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { [weak self] granted, _ in
             if granted { NSLog("AlienMAC 告警通知已授权") }
+            self?.refreshNotificationAuthorization()
+        }
+        refreshNotificationAuthorization()
+    }
+
+    /// 设置页出现时主动复查一次通知授权状态（从系统设置返回后刷新提示）
+    func refreshAuthorizationStatus() {
+        refreshNotificationAuthorization()
+    }
+
+    /// 回填通知授权状态到 ViewModel，供设置页提示「未授权可跳转系统设置」
+    private func refreshNotificationAuthorization() {
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            let ok = settings.authorizationStatus == .authorized
+                || settings.authorizationStatus == .provisional
+            DispatchQueue.main.async {
+                LightingViewModel.shared.notificationAuthorized = ok
+            }
         }
     }
 
@@ -244,7 +270,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             switch id {
             case "cpu":
                 if let user = stat.cpuUser, let sys = stat.cpuSys {
-                    out.append(IndicatorPart(id: id, text: String(format: "%.0f%%", user + sys), alert: false, alertDetail: nil))
+                    out.append(IndicatorPart(id: id, text: String(format: "%.0f%%", user + sys), alert: false, warn: false, alertDetail: nil))
                 }
             case "net":
                 let downK = stat.netDown / 1024
@@ -252,24 +278,37 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
                 let peakK = max(downK, upK)
                 let alert = vm.netThreshold > 0 && peakK >= vm.netThreshold
                 let detail = alert ? String(format: "网速 %.0fK/s 超过阈值 %.0fK/s", peakK, vm.netThreshold) : nil
-                out.append(IndicatorPart(id: id, text: "↓\(netText(stat.netDown)) ↑\(netText(stat.netUp))", alert: alert, alertDetail: detail))
+                out.append(IndicatorPart(id: id, text: "↓\(netText(stat.netDown)) ↑\(netText(stat.netUp))", alert: alert, warn: false, alertDetail: detail))
             case "temp":
                 if let t = stat.maxTemp {
                     let alert = t >= vm.tempThreshold
                     let detail = alert ? String(format: "温度 %.0f° 超过阈值 %.0f°", t, vm.tempThreshold) : nil
-                    out.append(IndicatorPart(id: id, text: String(format: "%.0f°", t), alert: alert, alertDetail: detail))
+                    out.append(IndicatorPart(id: id, text: String(format: "%.0f°", t), alert: alert, warn: false, alertDetail: detail))
                 }
             case "memory":
                 if let m = stat.memoryUsedPercent {
-                    let alert = m >= vm.memThreshold
-                    let detail = alert ? String(format: "内存 %.0f%% 超过阈值 %.0f%%", m, vm.memThreshold) : nil
-                    out.append(IndicatorPart(id: id, text: String(format: "%.0f%%", m), alert: alert, alertDetail: detail))
+                    let overThreshold = m >= vm.memThreshold
+                    let pressure = stat.memoryPressure
+                    // 紧张(4)：红色告警并发通知；偏高(2)：黄色提醒不通知；正常按占用阈值判断
+                    var alert = overThreshold
+                    var warn = false
+                    var detail: String?
+                    if pressure == 4 {
+                        alert = true
+                        detail = String(format: "内存压力紧张，占用 %.0f%%", m)
+                    } else if pressure == 2 {
+                        warn = !alert
+                    }
+                    if alert, detail == nil {
+                        detail = String(format: "内存 %.0f%% 超过阈值 %.0f%%", m, vm.memThreshold)
+                    }
+                    out.append(IndicatorPart(id: id, text: String(format: "%.0f%%", m), alert: alert, warn: warn, alertDetail: detail))
                 }
             case "battery":
                 if let b = stat.batteryPercent {
                     let alert = !stat.batteryCharging && b <= vm.battLowThreshold
                     let detail = alert ? String(format: "电量 %d%% 低于 %d%%", b, vm.battLowThreshold) : nil
-                    out.append(IndicatorPart(id: id, text: stat.batteryCharging ? "⚡\(b)%" : "\(b)%", alert: alert, alertDetail: detail))
+                    out.append(IndicatorPart(id: id, text: stat.batteryCharging ? "⚡\(b)%" : "\(b)%", alert: alert, warn: false, alertDetail: detail))
                 }
             default:
                 break

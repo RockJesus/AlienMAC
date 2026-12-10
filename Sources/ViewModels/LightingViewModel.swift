@@ -251,6 +251,8 @@ final class LightingViewModel: ObservableObject {
     @Published var battLowThreshold: Int = 20 {
         didSet { store.snapshot.battLowThreshold = battLowThreshold }
     }
+    /// 告警系统通知是否已授权（运行态，不落盘；由 MenuBarController 回填）
+    @Published var notificationAuthorized: Bool = false
 
     /// 灯光当前是否处于关闭状态（供快捷键切换使用）
     @Published var isLightsOff: Bool = false

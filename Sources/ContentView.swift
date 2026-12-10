@@ -2645,6 +2645,26 @@ struct ContentView: View {
                         Text("超过阈值的指标在菜单栏变红并加 ⚠️；网速阈值为 0 时关闭网速告警。台式机无电池时电池项自动隐藏。")
                             .font(.system(size: 13 * AppTheme.fontScale)).foregroundColor(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
+                        if !viewModel.notificationAuthorized {
+                            HStack(alignment: .top, spacing: 8) {
+                                Image(systemName: "bell.slash")
+                                    .foregroundColor(.yellow)
+                                    .padding(.top, 1)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("告警通知未授权：越限只在菜单栏变色，不会弹出系统通知。")
+                                        .font(.system(size: 13 * AppTheme.fontScale)).foregroundColor(.secondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    Button("打开系统通知设置") {
+                                        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.notifications") {
+                                            NSWorkspace.shared.open(url)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .onAppear {
+                        MenuBarController.shared.refreshAuthorizationStatus()
                     }
 
                     settingSection(title: "启动", icon: "power") {
