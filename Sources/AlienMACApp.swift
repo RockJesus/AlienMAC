@@ -280,6 +280,14 @@ struct MenuBarContent: View {
                     .frame(height: 28)
                 Text("AlienMAC")
                     .font(.system(size: 15 * AppTheme.fontScale, weight: .semibold))
+                Button {
+                    showMainWindow()
+                } label: {
+                    Image(systemName: "macwindow")
+                        .font(.system(size: 13 * AppTheme.fontScale))
+                        .foregroundColor(.secondary)
+                }
+                .buttonStyle(.plain)
                 Spacer()
                 Circle()
                     .fill(viewModel.isConnected ? Color.green : Color.red)
@@ -358,6 +366,15 @@ struct MenuBarContent: View {
                     .frame(width: 38, alignment: .trailing)
             }
 
+            Button {
+                viewModel.toggleLights()
+            } label: {
+                Label(viewModel.isLightsOff ? "开灯" : "关灯",
+                      systemImage: viewModel.isLightsOff ? "lightbulb.fill" : "lightbulb.slash")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(AlienPillButtonStyle())
+
             // MARK: 外设灯控（AW558 鼠标；未接入则整组隐藏）
             if let mouse = aw558 {
                 Divider()
@@ -417,25 +434,6 @@ struct MenuBarContent: View {
                     }
                     .buttonStyle(AlienPillButtonStyle())
                 }
-            }
-
-            HStack {
-                Button {
-                    viewModel.toggleLights()
-                } label: {
-                    Label(viewModel.isLightsOff ? "开灯" : "关灯",
-                          systemImage: viewModel.isLightsOff ? "lightbulb.fill" : "lightbulb.slash")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(AlienPillButtonStyle())
-
-                Button {
-                    showMainWindow()
-                } label: {
-                    Label("主界面", systemImage: "macwindow")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(AlienPillButtonStyle())
             }
 
             Divider()
@@ -552,7 +550,7 @@ private struct LightEffectRow: View {
     let onTap: (LightEffect) -> Void
 
     var body: some View {
-        HStack(spacing: 6) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
             ForEach(options) { effect in
                 Button {
                     onTap(effect)
@@ -560,7 +558,7 @@ private struct LightEffectRow: View {
                     Text(effect.rawValue)
                         .lineLimit(1)
                         .font(.system(size: 10.5 * AppTheme.fontScale))
-                        .padding(.horizontal, 6)
+                        .frame(maxWidth: .infinity)
                         .padding(.vertical, 4)
                         .background(Capsule()
                             .fill(effect == selected ? Color.accentColor.opacity(0.22) : Color.secondary.opacity(0.12)))
@@ -592,7 +590,7 @@ private struct MouseEffectRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 6) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
             ForEach(options) { effect in
                 Button {
                     onTap(effect)
@@ -600,7 +598,7 @@ private struct MouseEffectRow: View {
                     Text(shortName(effect))
                         .lineLimit(1)
                         .font(.system(size: 10.5 * AppTheme.fontScale))
-                        .padding(.horizontal, 6)
+                        .frame(maxWidth: .infinity)
                         .padding(.vertical, 4)
                         .background(Capsule()
                             .fill(effect == selected ? Color.accentColor.opacity(0.22) : Color.secondary.opacity(0.12)))
