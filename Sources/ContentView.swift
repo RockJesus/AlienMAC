@@ -931,12 +931,12 @@ struct ContentView: View {
             // 灯效页：滚动区下面单独留一条提示位。拆解视图没了左下角图例，
             // 操作提示放这儿既不进滚动、也不会盖住左侧 3D 画面。
             VStack(spacing: 0) {
+                moduleTabs
+                    .padding(.horizontal, PanelMetrics.pagePadding)
+                    .padding(.top, 12)
+                    .padding(.bottom, 2)
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 0) {
-                        moduleTabs
-                            .padding(.horizontal, PanelMetrics.pagePadding)
-                            .padding(.top, 12)
-                            .padding(.bottom, 2)
                         switch module {
                         case .fx:
                             panelContent
