@@ -265,6 +265,10 @@ struct MenuBarContent: View {
     @ObservedObject var viewModel: LightingViewModel
     @ObservedObject private var monitor = PeripheralMonitor.shared
 
+    /// 外设快捷：鼠标当前下发的颜色（改亮度时据此重发）与外设亮度档
+    @State private var mouseColor: Color?
+    @State private var mouseBrightness: Double = 100
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
@@ -283,9 +287,8 @@ struct MenuBarContent: View {
 
             Divider()
 
-            Text("快捷颜色")
-                .font(.system(size: 13 * AppTheme.fontScale))
-                .foregroundColor(.secondary)
+            // MARK: 电脑灯控
+            sectionLabel("电脑")
 
             HStack(spacing: 8) {
                 ForEach(Array(quickColors.enumerated()), id: \.offset) { _, color in
@@ -304,7 +307,6 @@ struct MenuBarContent: View {
             }
 
             if !viewModel.customPresets.isEmpty {
-                Divider()
                 Text("我的预设")
                     .font(.system(size: 13 * AppTheme.fontScale))
                     .foregroundColor(.secondary)
@@ -329,8 +331,6 @@ struct MenuBarContent: View {
                 }
             }
 
-            Divider()
-
             HStack {
                 Image(systemName: "sun.max.fill")
                 Slider(value: $viewModel.brightness, in: 0...100) {
@@ -343,11 +343,44 @@ struct MenuBarContent: View {
                     .frame(width: 38, alignment: .trailing)
             }
 
+            // MARK: 外设灯控（AW558 鼠标；未接入则整组隐藏）
             if let mouse = aw558 {
                 Divider()
-                Text("外设 · AW558")
-                    .font(.system(size: 13 * AppTheme.fontScale))
-                    .foregroundColor(.secondary)
+                sectionLabel("外设 · AW558")
+
+                HStack(spacing: 7) {
+                    Text("预设")
+                        .font(.system(size: 10.5 * AppTheme.fontScale))
+                        .foregroundColor(.secondary)
+                    ForEach(0..<AW558Profile.presetColors.count, id: \.self) { i in
+                        let item = AW558Profile.presetColors[i]
+                        Button {
+                            applyMousePreset(item, device: mouse)
+                        } label: {
+                            Circle()
+                                .fill(Color(.sRGB, red: Double(item.1) / 255,
+                                               green: Double(item.2) / 255,
+                                               blue: Double(item.3) / 255, opacity: 1))
+                                .frame(width: 18, height: 18)
+                                .overlay(Circle().stroke(Color.white.opacity(0.18), lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                        .help(item.0)
+                    }
+                }
+
+                HStack {
+                    Image(systemName: "sun.max.fill")
+                    Slider(value: $mouseBrightness, in: 0...100) {
+                        Text("亮度")
+                    } onEditingChanged: { editing in
+                        if !editing { resendMouse(device: mouse) }
+                    }
+                    Text("\(Int(mouseBrightness))%")
+                        .font(.system(size: 12 * AppTheme.fontScale))
+                        .frame(width: 38, alignment: .trailing)
+                }
+
                 HStack(spacing: 8) {
                     Button { mouseFollowMainColor(mouse) } label: {
                         Label("鼠标同色", systemImage: "paintbrush.fill")
@@ -420,11 +453,38 @@ struct MenuBarContent: View {
                 Int(round(ns.blueComponent * 255)))
     }
 
+    /// 分组小标题：电脑 / 外设 的分区标题
+    private func sectionLabel(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 12 * AppTheme.fontScale, weight: .semibold))
+            .foregroundColor(.secondary)
+    }
+
     /// 鼠标灯色跟随主机当前主色
     private func mouseFollowMainColor(_ device: PeripheralDevice) {
-        let rgb = sRGB(viewModel.currentColor)
+        mouseColor = viewModel.currentColor
+        sendMouse(color: viewModel.currentColor, device: device)
+    }
+
+    /// 点选外设官方预设色
+    private func applyMousePreset(_ item: (String, Int, Int, Int), device: PeripheralDevice) {
+        let color = Color(.sRGB, red: Double(item.1) / 255,
+                          green: Double(item.2) / 255,
+                          blue: Double(item.3) / 255, opacity: 1)
+        mouseColor = color
+        sendMouse(color: color, device: device)
+    }
+
+    /// 外设亮度滑块松手后，按当前鼠标色重发一帧
+    private func resendMouse(device: PeripheralDevice) {
+        sendMouse(color: mouseColor ?? viewModel.currentColor, device: device)
+    }
+
+    /// 组装并下发鼠标单色帧（带外设当前亮度档）
+    private func sendMouse(color: Color, device: PeripheralDevice) {
+        let rgb = sRGB(color)
         let frame = FXMouseCodec.singleColor(r: rgb.r, g: rgb.g, b: rgb.b,
-                                             brightness: Int(viewModel.brightness.rounded()))
+                                             brightness: Int(mouseBrightness.rounded()))
         _ = PeripheralLightSender.send(payload: frame, vid: device.vendorID, pid: device.productID)
     }
 
