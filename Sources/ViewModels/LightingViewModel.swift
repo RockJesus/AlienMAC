@@ -231,6 +231,10 @@ final class LightingViewModel: ObservableObject {
     @Published var menuBarRotate: Bool = false {
         didSet { store.snapshot.menuBarRotate = menuBarRotate }
     }
+    /// 轮换每项停留秒数
+    @Published var rotateInterval: Double = 3 {
+        didSet { store.snapshot.rotateInterval = rotateInterval }
+    }
     /// 温度告警阈值 °C
     @Published var tempThreshold: Double = 85 {
         didSet { store.snapshot.tempThreshold = tempThreshold }
@@ -320,6 +324,7 @@ final class LightingViewModel: ObservableObject {
         hotkeysEnabled = snapshot.hotkeysEnabled
         menuBarIndicators = snapshot.menuBarIndicators
         menuBarRotate = snapshot.menuBarRotate
+        rotateInterval = snapshot.rotateInterval
         tempThreshold = snapshot.tempThreshold
         netThreshold = snapshot.netThreshold
         memThreshold = snapshot.memThreshold

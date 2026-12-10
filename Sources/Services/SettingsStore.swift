@@ -38,6 +38,8 @@ final class SettingsStore: ObservableObject {
         var menuBarIndicators: [String] = ["cpu", "net"]
         /// 多项指标时是否轮流单项显示（否则并排）
         var menuBarRotate: Bool = false
+        /// 轮换模式下每项停留秒数
+        var rotateInterval: Double = 3
         /// 温度告警阈值 °C
         var tempThreshold: Double = 85
         /// 网速告警阈值 KB/s（0 = 关闭网速告警）
@@ -256,7 +258,7 @@ extension SettingsStore.Snapshot {
     enum CodingKeys: String, CodingKey {
         case brightness, color, secondary, effectCode, tempo, zones
         case restoreOnLaunch, hotkeysEnabled, screenLogoBoost
-        case menuBarIndicators, menuBarRotate, tempThreshold, netThreshold, memThreshold, battLowThreshold
+        case menuBarIndicators, menuBarRotate, rotateInterval, tempThreshold, netThreshold, memThreshold, battLowThreshold
         case customPresets, keyColors, touchpad, powerButton, zoneActions, triggers, macroBindings
     }
 
@@ -273,6 +275,7 @@ extension SettingsStore.Snapshot {
         screenLogoBoost = (try? c.decodeIfPresent(Double.self, forKey: .screenLogoBoost)) ?? 1.6
         menuBarIndicators = (try? c.decodeIfPresent([String].self, forKey: .menuBarIndicators)) ?? ["cpu", "net"]
         menuBarRotate = (try? c.decodeIfPresent(Bool.self, forKey: .menuBarRotate)) ?? false
+        rotateInterval = (try? c.decodeIfPresent(Double.self, forKey: .rotateInterval)) ?? 3
         tempThreshold = (try? c.decodeIfPresent(Double.self, forKey: .tempThreshold)) ?? 85
         netThreshold = (try? c.decodeIfPresent(Double.self, forKey: .netThreshold)) ?? 0
         memThreshold = (try? c.decodeIfPresent(Double.self, forKey: .memThreshold)) ?? 90

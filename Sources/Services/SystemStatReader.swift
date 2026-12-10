@@ -282,7 +282,8 @@ final class SystemStatReader {
         guard kr == KERN_SUCCESS else { return }
         let pageSize = UInt64(vm_kernel_page_size)
         let totalPages = ProcessInfo.processInfo.physicalMemory / pageSize
-        let usedPages = UInt64(info.active_count) + UInt64(info.wire_count) + UInt64(info.internal_page_count)
+        // 口径对齐 SystemSensorReader：active + wired + 压缩内存；不含 internal（混入可回收缓存会算高）
+        let usedPages = UInt64(info.active_count) + UInt64(info.wire_count) + UInt64(info.compressor_page_count)
         guard totalPages > 0 else { return }
         stat.memoryUsedPercent = min(100, 100 * Double(usedPages) / Double(totalPages))
     }

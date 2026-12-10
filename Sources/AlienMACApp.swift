@@ -7,6 +7,7 @@
 
 import SwiftUI
 import AppKit
+import UserNotifications
 
 /// App 标志（透明底，无背景框）
 enum AppLogo {
@@ -127,9 +128,14 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     private var statTimer: Timer?
     /// 轮换模式下当前显示的指标下标
     private var rotateIndex = 0
+    /// 轮换步进计数（按配置间隔切一项）
+    private var rotateTick = 0
+    /// 上一轮处于告警状态的指标 id（用于只在越限边沿发一次通知）
+    private var lastAlerted: Set<String> = []
 
     func install() {
         guard statusItem == nil else { return }
+        requestNotificationAuthorization()
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = item.button {
             button.image = AppLogo.menuBarIcon
@@ -152,10 +158,12 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         refreshStatTitle()
     }
 
-    /// 单个菜单栏指标：文案 + 是否触发告警
+    /// 单个菜单栏指标：文案 + 是否触发告警 + 通知正文
     private struct IndicatorPart {
+        let id: String
         let text: String
         let alert: Bool
+        let alertDetail: String?
     }
 
     private func refreshStatTitle() {
@@ -164,15 +172,25 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         let stat = SystemStatReader.shared.snapshot()
 
         let requested = vm.menuBarIndicators.isEmpty ? ["cpu", "net"] : vm.menuBarIndicators
-        var parts = Self.parts(for: requested, stat: stat, vm: vm)
-        if parts.isEmpty { parts = Self.parts(for: ["cpu", "net"], stat: stat, vm: vm) }
+        let allParts = Self.parts(for: requested, stat: stat, vm: vm)
+        let parts0 = allParts.isEmpty ? Self.parts(for: ["cpu", "net"], stat: stat, vm: vm) : allParts
 
-        // 轮换模式：多项时每轮只显示一项，按定时器步进
+        // 告警边沿检测基于全量指标（轮换渲染不影响告警判断），只在越限瞬间通知一次
+        notifyAlerts(parts: parts0)
+
+        // 轮换模式：按配置间隔每项停留，到点再切下一项
+        var parts = parts0
         if vm.menuBarRotate, parts.count > 1 {
-            rotateIndex = (rotateIndex + 1) % parts.count
+            let period = max(1, Int(round(max(1, vm.rotateInterval) / 2.5)))
+            rotateTick += 1
+            if rotateTick >= period {
+                rotateIndex = (rotateIndex + 1) % parts.count
+                rotateTick = 0
+            }
             parts = [parts[rotateIndex]]
         } else {
             rotateIndex = 0
+            rotateTick = 0
         }
 
         let normal: [NSAttributedString.Key: Any] = [
@@ -193,31 +211,65 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         button.attributedTitle = attr
     }
 
+    /// 只在某指标从正常越到告警边沿时发一条通知，持续告警不重复轰炸
+    private func notifyAlerts(parts: [IndicatorPart]) {
+        let current = Set(parts.filter { $0.alert }.map { $0.id })
+        let newly = current.subtracting(lastAlerted)
+        lastAlerted = current
+        for id in newly {
+            guard let part = parts.first(where: { $0.id == id }), let detail = part.alertDetail else { continue }
+            Self.sendAlert(detail)
+        }
+    }
+
+    private func requestNotificationAuthorization() {
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, _ in
+            if granted { NSLog("AlienMAC 告警通知已授权") }
+        }
+    }
+
+    private static func sendAlert(_ detail: String) {
+        let center = UNUserNotificationCenter.current()
+        let content = UNMutableNotificationContent()
+        content.title = "AlienMAC 告警"
+        content.body = detail
+        content.sound = .default
+        let req = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
+        center.add(req)
+    }
+
     private static func parts(for ids: [String], stat: SystemStat, vm: LightingViewModel) -> [IndicatorPart] {
         var out: [IndicatorPart] = []
         for id in ids {
             switch id {
             case "cpu":
                 if let user = stat.cpuUser, let sys = stat.cpuSys {
-                    out.append(IndicatorPart(text: String(format: "%.0f%%", user + sys), alert: false))
+                    out.append(IndicatorPart(id: id, text: String(format: "%.0f%%", user + sys), alert: false, alertDetail: nil))
                 }
             case "net":
                 let downK = stat.netDown / 1024
                 let upK = stat.netUp / 1024
-                let alert = vm.netThreshold > 0 && (downK >= vm.netThreshold || upK >= vm.netThreshold)
-                out.append(IndicatorPart(text: "↓\(netText(stat.netDown)) ↑\(netText(stat.netUp))", alert: alert))
+                let peakK = max(downK, upK)
+                let alert = vm.netThreshold > 0 && peakK >= vm.netThreshold
+                let detail = alert ? String(format: "网速 %.0fK/s 超过阈值 %.0fK/s", peakK, vm.netThreshold) : nil
+                out.append(IndicatorPart(id: id, text: "↓\(netText(stat.netDown)) ↑\(netText(stat.netUp))", alert: alert, alertDetail: detail))
             case "temp":
                 if let t = stat.maxTemp {
-                    out.append(IndicatorPart(text: String(format: "%.0f°", t), alert: t >= vm.tempThreshold))
+                    let alert = t >= vm.tempThreshold
+                    let detail = alert ? String(format: "温度 %.0f° 超过阈值 %.0f°", t, vm.tempThreshold) : nil
+                    out.append(IndicatorPart(id: id, text: String(format: "%.0f°", t), alert: alert, alertDetail: detail))
                 }
             case "memory":
                 if let m = stat.memoryUsedPercent {
-                    out.append(IndicatorPart(text: String(format: "%.0f%%", m), alert: m >= vm.memThreshold))
+                    let alert = m >= vm.memThreshold
+                    let detail = alert ? String(format: "内存 %.0f%% 超过阈值 %.0f%%", m, vm.memThreshold) : nil
+                    out.append(IndicatorPart(id: id, text: String(format: "%.0f%%", m), alert: alert, alertDetail: detail))
                 }
             case "battery":
                 if let b = stat.batteryPercent {
                     let alert = !stat.batteryCharging && b <= vm.battLowThreshold
-                    out.append(IndicatorPart(text: stat.batteryCharging ? "⚡\(b)%" : "\(b)%", alert: alert))
+                    let detail = alert ? String(format: "电量 %d%% 低于 %d%%", b, vm.battLowThreshold) : nil
+                    out.append(IndicatorPart(id: id, text: stat.batteryCharging ? "⚡\(b)%" : "\(b)%", alert: alert, alertDetail: detail))
                 }
             default:
                 break

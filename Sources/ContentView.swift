@@ -2600,6 +2600,15 @@ struct ContentView: View {
                             }
                         }
                         Toggle("多项时轮流单项显示", isOn: $viewModel.menuBarRotate)
+                        if viewModel.menuBarRotate {
+                            HStack {
+                                Text("轮换间隔").frame(width: 64, alignment: .leading)
+                                Slider(value: $viewModel.rotateInterval, in: 2...10, step: 1)
+                                Text(String(format: "%.0fs", viewModel.rotateInterval))
+                                    .font(.system(.caption, design: .monospaced))
+                                    .frame(width: 44, alignment: .trailing)
+                            }
+                        }
                         VStack(alignment: .leading, spacing: 8) {
                             HStack {
                                 Text("温度告警").frame(width: 64, alignment: .leading)
