@@ -204,7 +204,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 窗口尺寸：12.x 没有 defaultSize 修饰器，这里直接调 NSWindow。
         // 取屏幕可见区域与默认尺寸的较小值，避免在 1440×900 的笔记本上开出超屏窗口。
         DispatchQueue.main.async {
-            guard let window = NSApp.windows.first(where: { $0.canBecomeMain && !($0 is NSPanel) }) else { return }
+            guard let window = NSApp.windows.filter({ !($0 is NSPanel) }).first(where: { $0.title == "AlienMAC" })
+                ?? NSApp.windows.filter({ !($0 is NSPanel) }).first else { return }
             window.contentMinSize = NSSize(width: 1180, height: 720)
             let visible = (window.screen ?? NSScreen.main)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
             let width = min(AppTheme.defaultWindowWidth, visible.width - 40)
@@ -435,11 +436,14 @@ struct MenuBarContent: View {
 
     /// 从菜单栏弹窗回到主界面：激活 App，并把主窗口上屏 / 取消最小化。
     /// 只调 NSApp.activate 在主窗口被最小化或藏在其他空间时不会有可见反应。
+    /// 注意：SwiftUI 主窗口的 canBecomeMain 可能为 false，不能拿它当筛选条件，
+    /// 否则会把主窗口滤掉、什么都不做；这里排除 NSPanel（popover）后按标题匹配，兜底取首个普通窗口。
     private func showMainWindow() {
         NSApp.activate(ignoringOtherApps: true)
-        if let win = NSApp.windows.first(where: { $0.canBecomeMain && !($0 is NSPanel) }) {
-            if win.isMiniaturized { win.deminiaturize(nil) }
-            win.makeKeyAndOrderFront(nil)
-        }
+        let ordinary = NSApp.windows.filter { !($0 is NSPanel) }
+        let win = ordinary.first(where: { $0.title == "AlienMAC" }) ?? ordinary.first
+        guard let win = win else { return }
+        if win.isMiniaturized { win.deminiaturize(nil) }
+        win.makeKeyAndOrderFront(nil)
     }
 }
