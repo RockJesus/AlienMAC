@@ -664,6 +664,10 @@
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--rj-brand-3) 50%, transparent) transparent;
 }
+/* 首行不画顶边框，贴合列表顶部圆角，不留一条压在圆弧上的横线 */
+.aplayer .aplayer-list ol li:first-child {
+  border-top: 0;
+}
 .aplayer .aplayer-list ol::-webkit-scrollbar {
   width: 4px;
 }
@@ -736,62 +740,6 @@
    加上统计条后总高会超出去被裁掉 —— 高度交给下面 ol 自己的 230px 控制 */
 .aplayer .aplayer-list {
   max-height: none !important;
-}
-
-/* 顶部曲目统计 + 搜索：让「这是我的全部音乐」一眼可见，也让 3000 首能被找到 */
-.aplayer .aplayer-list .rj-pl-stat {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
-  font-size: 11px;
-  line-height: 1.2;
-  letter-spacing: 0.2px;
-  color: color-mix(in srgb, var(--rj-ink-text) 58%, transparent);
-  border-bottom: 1px solid var(--rj-hairline-1);
-}
-.aplayer .aplayer-list .rj-pl-stat-num {
-  flex: 0 0 auto;
-  white-space: nowrap;
-}
-.aplayer .aplayer-list .rj-pl-stat b {
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: color-mix(in srgb, var(--rj-ink-text) 88%, transparent);
-}
-.aplayer .aplayer-list .rj-pl-stat b.ok {
-  color: var(--rj-brand);
-}
-.aplayer .aplayer-list .rj-pl-search {
-  flex: 1 1 auto;
-  min-width: 0;
-  height: 20px;
-  padding: 0 8px;
-  font-family: inherit;
-  font-size: 11px;
-  color: var(--rj-ink-text);
-  background: color-mix(in srgb, var(--rj-ink-text) 6%, transparent);
-  border: 1px solid color-mix(in srgb, var(--rj-ink-text) 12%, transparent);
-  border-radius: 999px;
-  outline: none;
-  appearance: none;
-  -webkit-appearance: none;
-  transition: border-color 0.18s ease, background 0.18s ease;
-}
-.aplayer .aplayer-list .rj-pl-search::-webkit-search-cancel-button {
-  -webkit-appearance: none;
-}
-.aplayer .aplayer-list .rj-pl-search::placeholder {
-  color: color-mix(in srgb, var(--rj-ink-text) 40%, transparent);
-}
-.aplayer .aplayer-list .rj-pl-search:focus {
-  border-color: color-mix(in srgb, var(--rj-brand) 62%, transparent);
-  background: color-mix(in srgb, var(--rj-ink-text) 10%, transparent);
-}
-
-/* 搜索过滤：只切显隐，不重建 DOM —— 行与曲目索引的映射保持不变 */
-.aplayer .aplayer-list ol li.rj-hide {
-  display: none !important;
 }
 
 /* 3000+ 行一次性渲染：视口外的行跳过布局与绘制，滚动才不卡 */
@@ -950,7 +898,8 @@
     height: 32px;
   }
   .aplayer .aplayer-list {
-    border-radius: 0 0 16px 16px;
+    /* App 内嵌为浮动圆角卡，顶部两角同样圆角；不再按手机贴底条压成直角 */
+    border-radius: 16px;
   }
 
   /* ---------- 移动端播放器遮挡（2026-11-06） ----------

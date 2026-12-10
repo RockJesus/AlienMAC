@@ -459,64 +459,6 @@
     //  不可播的置灰（CSS）+ 角标，并在捕获阶段拦掉点击 ——
     //  否则会切到空 src 上，表现为「点了没反应」。
     // ============================================================
-    // 顶部统计 + 搜索。3000+ 首纯靠滚动找歌不可用，搜索是这一版的必需品：
-    // 过滤只切 li 的显隐，不重建 DOM，所以「行 → 曲目索引」的映射始终成立
-    // （点击拦截用 children 序号取原索引，隐藏行仍在 children 里）。
-    var searchTimer = null;
-    function applyFilter(kw) {
-      if (!listEl) return 0;
-      var lis = listEl.querySelectorAll('ol li');
-      var audios = (ap.list && ap.list.audios) || [];
-      var q = (kw || '').trim().toLowerCase();
-      var hit = 0;
-      for (var i = 0; i < lis.length; i++) {
-        var a = audios[i] || {};
-        var m = !q ||
-          String(a.name || '').toLowerCase().indexOf(q) >= 0 ||
-          String(a.artist || '').toLowerCase().indexOf(q) >= 0;
-        if (m) {
-          hit++;
-          lis[i].classList.remove('rj-hide');
-        } else {
-          lis[i].classList.add('rj-hide');
-        }
-      }
-      var ol = listEl.querySelector('ol');
-      if (ol) ol.scrollTop = 0;
-      return hit;
-    }
-    function syncStat() {
-      if (!listEl) return;
-      var audios = (ap.list && ap.list.audios) || [];
-      var ok = 0;
-      for (var i = 0; i < audios.length; i++) if (audios[i] && audios[i].url) ok++;
-      var box = listEl.querySelector('.rj-pl-stat');
-      if (!box) {
-        box = document.createElement('div');
-        box.className = 'rj-pl-stat';
-        box.innerHTML = '<span class="rj-pl-stat-num"></span>' +
-          '<input class="rj-pl-search" type="search" placeholder="搜索歌名 / 歌手" />';
-        listEl.insertBefore(box, listEl.firstChild);
-        // APlayer 在播放器容器上挂了「点列表行 → 读 aplayer-list-index 换算出序号」的处理，
-        // 点到统计条/搜索框时会走进它，而那里没有 index 元素 →
-        // 抛「Cannot read properties of undefined (reading 'innerHTML')」。
-        // 统计条是自绘交互区，直接截住事件不让它冒到 APlayer 的处理器上。
-        ['click', 'mousedown', 'pointerdown', 'touchstart'].forEach(function (t) {
-          box.addEventListener(t, function (e) { e.stopPropagation(); }, false);
-        });
-        var inp = box.querySelector('.rj-pl-search');
-        inp.addEventListener('input', function () {
-          if (searchTimer) clearTimeout(searchTimer);
-          var v = this.value;
-          searchTimer = setTimeout(function () { applyFilter(v); }, 200);
-        });
-        // 别让搜索框的按键冒到热键/翻页逻辑上
-        inp.addEventListener('keydown', function (e) { e.stopPropagation(); });
-      }
-      var num = box.querySelector('.rj-pl-stat-num');
-      // v1.8.0 列表只含可播曲目：统计只报总数，不再区分可播/不可播
-      if (num) num.innerHTML = '歌单 <b>' + audios.length + '</b> 首 · 每 10 分钟自动更新';
-    }
     // 列表高度按「整行」算：CSS 里写死 230px 是按桌面 32+33×6 推的，
     // 移动端行高更大（≈37），230 会露出半行。实测行高再定，永远整行收口。
     function fitListRows(rows) { rjFitListRows(listEl, rows); }
@@ -532,7 +474,6 @@
           lis[i].classList.add('rj-nop');
         }
       }
-      syncStat();
       fitListRows(7);
     }
     if (listEl) {

@@ -90,15 +90,17 @@ struct PlayerWebView: NSViewRepresentable {
                 var els=[ap];
                 var l=ap.querySelector('.aplayer-list'); if(l)els.push(l);
                 var r=ap.querySelector('.rj-pl'); if(r)els.push(r);
-                var top=1e9,bot=-1e9,ok=false;
-                els.forEach(function(el){var b=el.getBoundingClientRect(); if(b.height>1){ok=true;top=Math.min(top,b.top);bot=Math.max(bot,b.bottom);}});
+                var eq=ap.querySelector('.rj-pl-eq'); if(eq)els.push(eq);
+                var d=ap.querySelector('.rj-pl-disc'); if(d)els.push(d);
+                var top=1e9,bot=-1e9,left=1e9,right=-1e9,ok=false;
+                els.forEach(function(el){var b=el.getBoundingClientRect(); if(b.height>1&&b.width>1){ok=true;top=Math.min(top,b.top);bot=Math.max(bot,b.bottom);left=Math.min(left,b.left);right=Math.max(right,b.right);}});
                 if(!ok) return null;
-                return Math.ceil(bot-top);
+                return {w:Math.ceil(right-left), h:Math.ceil(bot-top)};
               }
               var last=-1;
               window.__rjMeasure=function(){
-                var h=measure();
-                if(h!==null && Math.abs(h-last)>1){ last=h; window.webkit.messageHandlers.rjPlayer.postMessage({height:h}); }
+                var m=measure();
+                if(m && (m.h!==last)){ last=m.h; window.webkit.messageHandlers.rjPlayer.postMessage(m); }
               };
               setInterval(window.__rjMeasure, 400);
               window.__rjMeasure();
@@ -109,11 +111,11 @@ struct PlayerWebView: NSViewRepresentable {
 
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
             guard let body = message.body as? [String: Any],
-                  let h = body["height"] as? NSNumber else { return }
+                  let h = body["h"] as? NSNumber else { return }
             let cardHeight = CGFloat(h.doubleValue)
             guard cardHeight > 20 else { return }
-            // 卡片 fixed bottom:22，视口高 = 卡片高 + 底部偏移，留 2px 余量
-            let viewHeight = cardHeight + 24
+            // 卡片 fixed bottom:22，四周留足余量包住频谱环外溢与发光阴影，避免顶部/侧边被裁
+            let viewHeight = cardHeight + 32
             DispatchQueue.main.async {
                 if abs(self.height.wrappedValue - viewHeight) > 2 {
                     self.height.wrappedValue = viewHeight
