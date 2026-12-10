@@ -89,46 +89,82 @@ final class UpdateChecker: NSObject, ObservableObject {
     func check() {
         guard state != .checking else { return }
         state = .checking
+        // 先走直连会话（绕过系统代理）；直连失败再回退默认会话（走系统代理），
+        // 避免代理共享出口被 GitHub API 限流时整次检查失败。
+        fetchLatest(session: directSession) { [weak self] json, message in
+            DispatchQueue.main.async { self?.handleFirstFetch(json, message: message) }
+        }
+    }
 
+    /// 拉取 latest release JSON；成功回调 json 非空，失败回调 message 非空
+    private func fetchLatest(session: URLSession, completion: @escaping ([String: Any]?, String?) -> Void) {
         var request = URLRequest(url: URL(string: "https://api.github.com/repos/\(repo)/releases/latest")!)
         request.timeoutInterval = 15
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("AlienMAC/\(Self.currentVersion)", forHTTPHeaderField: "User-Agent")
 
-        URLSession.shared.dataTask(with: request) { [weak self] data, response, error in
-            guard let self else { return }
-            DispatchQueue.main.async {
-                UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: Keys.lastCheck)
-
-                if let error {
-                    self.state = .failed(error.localizedDescription)
-                    return
-                }
-                guard let data,
-                      let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                      let tag = json["tag_name"] as? String else {
-                    self.state = .failed("返回内容无法解析")
-                    return
-                }
-
-                let latest = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
-                let notes = (json["body"] as? String) ?? ""
-                let page = (json["html_url"] as? String).flatMap(URL.init(string:))
-                    ?? URL(string: "https://github.com/\(self.repo)/releases")!
-
-                var download: URL?
-                if let assets = json["assets"] as? [[String: Any]] {
-                    let dmg = assets.first { ($0["name"] as? String)?.hasSuffix(".dmg") == true }
-                    download = (dmg?["browser_download_url"] as? String).flatMap(URL.init(string:))
-                }
-
-                if Self.isNewer(latest, than: Self.currentVersion) {
-                    self.state = .available(version: latest, notes: notes, pageURL: page, downloadURL: download)
-                } else {
-                    self.state = .upToDate(latest)
-                }
+        session.dataTask(with: request) { data, response, error in
+            if let error {
+                completion(nil, error.localizedDescription)
+                return
             }
+            if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+                if http.statusCode == 403 || http.statusCode == 429 {
+                    completion(nil, "GitHub 接口访问受限（限流），请稍后再试")
+                } else {
+                    completion(nil, "更新接口返回异常（HTTP \(http.statusCode)）")
+                }
+                return
+            }
+            guard let data,
+                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  (json["tag_name"] as? String) != nil else {
+                completion(nil, "返回内容无法解析")
+                return
+            }
+            completion(json, nil)
         }.resume()
+    }
+
+    private func handleFirstFetch(_ json: [String: Any]?, message: String?) {
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: Keys.lastCheck)
+        if let json {
+            applyLatest(json)
+            return
+        }
+        // 直连没成，回退系统代理会话再试一次
+        fetchLatest(session: .shared) { [weak self] secondJSON, secondMessage in
+            DispatchQueue.main.async { self?.handleSecondFetch(secondJSON, firstMessage: message ?? secondMessage) }
+        }
+    }
+
+    private func handleSecondFetch(_ json: [String: Any]?, firstMessage: String?) {
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: Keys.lastCheck)
+        if let json {
+            applyLatest(json)
+        } else {
+            state = .failed(firstMessage ?? "检查更新失败")
+        }
+    }
+
+    private func applyLatest(_ json: [String: Any]) {
+        let tag = json["tag_name"] as? String ?? ""
+        let latest = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
+        let notes = (json["body"] as? String) ?? ""
+        let page = (json["html_url"] as? String).flatMap(URL.init(string:))
+            ?? URL(string: "https://github.com/\(repo)/releases")!
+
+        var download: URL?
+        if let assets = json["assets"] as? [[String: Any]] {
+            let dmg = assets.first { ($0["name"] as? String)?.hasSuffix(".dmg") == true }
+            download = (dmg?["browser_download_url"] as? String).flatMap(URL.init(string:))
+        }
+
+        if Self.isNewer(latest, than: Self.currentVersion) {
+            state = .available(version: latest, notes: notes, pageURL: page, downloadURL: download)
+        } else {
+            state = .upToDate(latest)
+        }
     }
 
     /// 语义化版本比较：1.2.3 > 1.2.2，1.3.0 > 1.2.9
@@ -144,7 +180,11 @@ final class UpdateChecker: NSObject, ObservableObject {
     }
 
     func openDownloadPage() {
-        guard case .available(_, _, let page, let download) = state else { return }
+        let fallback = URL(string: "https://github.com/\(repo)/releases")!
+        guard case .available(_, _, let page, let download) = state else {
+            NSWorkspace.shared.open(fallback)
+            return
+        }
         NSWorkspace.shared.open(download ?? page)
     }
 
@@ -167,6 +207,13 @@ final class UpdateChecker: NSObject, ObservableObject {
     @Published private(set) var installError: String?
 
     private var installSession: URLSession?
+
+    /// 直连会话：禁用系统代理，用于更新检查优先直连，绕开被限流的代理出口
+    private lazy var directSession: URLSession = {
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.connectionProxyDictionary = [:]
+        return URLSession(configuration: cfg)
+    }()
     private var pendingVersion = ""
     private var candidates: [URL] = []
     private var candidateIndex = 0

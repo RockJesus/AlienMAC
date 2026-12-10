@@ -2233,9 +2233,7 @@ struct ContentView: View {
 
             HStack(spacing: 10) {
                 Button("打开发布页") { updater.openReleasePage() }
-                if case .available = updater.state {
-                    Button("下载 dmg 到浏览器") { updater.openDownloadPage() }
-                }
+                Button("下载 dmg 到浏览器") { updater.openDownloadPage() }
                 Spacer()
                 if case .available = updater.state {
                     Button("稍后") { showUpdate = false }
