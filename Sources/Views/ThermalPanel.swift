@@ -25,6 +25,21 @@ struct ThermalPanel: View {
     @State private var activityObservers: [NSObjectProtocol] = []
     /// CPU 占用 / 网速 / 进程 Top / 系统信息（SystemStatReader 两次采样差分）
     @State private var sys = SystemStat()
+    /// 进程列表排序口径：CPU 占用 或 常驻内存
+    @State private var procSort: ProcSort = .cpu
+
+    private enum ProcSort { case cpu, memory }
+
+    /// 按当前口径排序后取前 8；读取器已保留前 16 供内存口径挑选
+    private var sortedProcesses: [ProcStat] {
+        let rows = sys.topProcesses
+        switch procSort {
+        case .cpu:
+            return Array(rows.sorted { $0.cpuPercent > $1.cpuPercent }.prefix(8))
+        case .memory:
+            return Array(rows.sorted { $0.memoryMB > $1.memoryMB }.prefix(8))
+        }
+    }
 
     private var hasAnyReading: Bool {
         !snap.allTemps.isEmpty || !snap.powerRails.isEmpty || !snap.fans.isEmpty
@@ -235,8 +250,13 @@ struct ThermalPanel: View {
     }
 
     private var processSection: some View {
-        section(title: "进程占用", trailing: "Top \(sys.topProcesses.count)") {
+        section(title: "进程占用", trailing: "Top \(sortedProcesses.count)") {
             VStack(spacing: 7) {
+                HStack(spacing: 6) {
+                    Spacer()
+                    sortToggle("CPU", .cpu)
+                    sortToggle("内存", .memory)
+                }
                 HStack(spacing: 8) {
                     Text("进程").font(.system(size: 10, weight: .semibold)).foregroundColor(.secondary)
                     Spacer()
@@ -245,11 +265,27 @@ struct ThermalPanel: View {
                     Text("内存").font(.system(size: 10, weight: .semibold)).foregroundColor(.secondary)
                         .frame(width: 64, alignment: .trailing)
                 }
-                ForEach(sys.topProcesses) { proc in
+                ForEach(sortedProcesses) { proc in
                     procRow(proc)
                 }
             }
         }
+    }
+
+    private func sortToggle(_ label: String, _ mode: ProcSort) -> some View {
+        Button { procSort = mode } label: {
+            Text(label)
+                .font(.system(size: 10, weight: .medium))
+                .foregroundColor(procSort == mode ? Color.cyan : .secondary)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 3)
+                .background(Capsule(style: .continuous)
+                    .fill(procSort == mode ? Color.cyan.opacity(0.14) : Color.secondary.opacity(0.08)))
+                .overlay(Capsule(style: .continuous)
+                    .stroke(procSort == mode ? Color.cyan.opacity(0.3) : Color.clear, lineWidth: 1))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
     }
 
     private var systemInfoSection: some View {

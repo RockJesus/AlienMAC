@@ -159,17 +159,31 @@ final class SystemStatReader {
     // MARK: - 进程 Top
 
     private func fillProcesses(_ stat: inout SystemStat) {
-        let apps = NSWorkspace.shared.runningApplications
+        // sysctl KERN_PROC_ALL 遍历全部进程（不只 GUI 应用），后台高占用守护进程也能进 Top
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_ALL, 0]
+        var size: Int = 0
+        guard sysctl(&mib, 3, nil, &size, nil, 0) == 0, size > 0 else { return }
+        var data = [UInt8](repeating: 0, count: size)
+        guard sysctl(&mib, 3, &data, &size, nil, 0) == 0 else { return }
+
         var current: [Int: (user: UInt64, system: UInt64)] = [:]
         var rows: [ProcStat] = []
         let now = Date()
         let dt = prevProcTime.map { now.timeIntervalSince($0) } ?? 0
+        let stride = MemoryLayout<kinfo_proc>.stride
+        var i = 0
+        while i + stride <= size {
+            let kp = data.withUnsafeBytes {
+                $0.baseAddress!.advanced(by: i).assumingMemoryBound(to: kinfo_proc.self).pointee
+            }
+            i += stride
+            let pidT = kp.kp_proc.p_pid
+            guard pidT > 1 else { continue }
+            let pid = Int(pidT)
 
-        for app in apps {
-            let pid = Int(app.processIdentifier)
             var task = proc_taskinfo()
-            let size = Int32(MemoryLayout<proc_taskinfo>.size)
-            guard proc_pidinfo(pid_t(pid), PROC_PIDTASKINFO, 0, &task, size) == size else { continue }
+            let tsize = Int32(MemoryLayout<proc_taskinfo>.size)
+            guard proc_pidinfo(pidT, PROC_PIDTASKINFO, 0, &task, tsize) == tsize else { continue }
             let memMB = Double(task.pti_resident_size) / 1024 / 1024
             let u = task.pti_total_user
             let s = task.pti_total_system
@@ -181,17 +195,32 @@ final class SystemStatReader {
                 cpu = min(999.0, (du + ds) / 1_000_000_000 / dt * 100)
             }
             current[pid] = (u, s)
-
-            let name = app.localizedName
-                ?? app.executableURL?.lastPathComponent
-                ?? "PID \(pid)"
-            rows.append(ProcStat(pid: pid, name: name, cpuPercent: cpu, memoryMB: memMB))
+            let fallback = Self.commName(kp)
+            rows.append(ProcStat(pid: pid, name: Self.procName(pidT, fallback: fallback),
+                                 cpuPercent: cpu, memoryMB: memMB))
         }
 
         prevProc = current
         prevProcTime = now
-        // 先按 CPU 占用降序取前 8，内存高的也容易被看到；只留真有占用或占内存的
-        stat.topProcesses = Array(rows.sorted { $0.cpuPercent > $1.cpuPercent }.prefix(8))
+        // 保留 CPU 前 16，面板可在 CPU / 内存两种口径间切换排序，切内存时不至于只剩 CPU 高的那几个
+        stat.topProcesses = Array(rows.sorted { $0.cpuPercent > $1.cpuPercent }.prefix(16))
+    }
+
+    /// 取 kinfo_proc.p_comm（16 字节进程名）作为兜底显示名
+    private static func commName(_ kp: kinfo_proc) -> String {
+        withUnsafeBytes(of: kp.kp_proc.p_comm) { buf in
+            String(cString: buf.bindMemory(to: CChar.self).baseAddress!)
+        }
+    }
+
+    /// 进程显示名：优先可执行文件路径末段，兜底 p_comm，再兜底 PID
+    private static func procName(_ pid: pid_t, fallback comm: String) -> String {
+        var path = [CChar](repeating: 0, count: 4096)
+        if proc_pidpath(pid, &path, UInt32(path.count)) > 0 {
+            let p = String(cString: path)
+            if let last = p.split(separator: "/").last, !last.isEmpty { return String(last) }
+        }
+        return comm.isEmpty ? "PID \(pid)" : comm
     }
 
     // MARK: - 系统信息
