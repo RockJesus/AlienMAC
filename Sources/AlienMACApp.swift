@@ -264,6 +264,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct MenuBarContent: View {
     @ObservedObject var viewModel: LightingViewModel
     @ObservedObject private var monitor = PeripheralMonitor.shared
+    @ObservedObject private var sync = AW558Sync.shared
 
     /// 外设快捷：鼠标当前下发的颜色（改亮度时据此重发）与外设亮度档
     @State private var mouseColor: Color?
@@ -284,9 +285,12 @@ struct MenuBarContent: View {
                 Button {
                     showMainWindow()
                 } label: {
-                    Image(systemName: "macwindow")
-                        .font(.system(size: 13 * AppTheme.fontScale))
-                        .foregroundColor(.secondary)
+                    HStack(spacing: 4) {
+                        Image(systemName: "macwindow")
+                        Text("主界面")
+                    }
+                    .font(.system(size: 12 * AppTheme.fontScale))
+                    .foregroundColor(.secondary)
                 }
                 .buttonStyle(.plain)
                 Spacer()
@@ -485,6 +489,15 @@ struct MenuBarContent: View {
         }
         .padding()
         .frame(width: 310)
+        .onReceive(sync.$settings) { s in
+            // 主界面 / 远程改动外设设置后，弹窗本地状态跟随刷新（主界面 → 弹窗方向）
+            mouseColor = Self.colorFromHex(s.color1)
+            if let eff = AW558Profile.Effect(rawValue: s.effectRaw) {
+                mouseEffect = eff
+            }
+            mouseBrightness = Double(s.brightness)
+            mouseTempo = AW558Profile.tempoStep(ms: Double(s.tempoMsResolved))
+        }
     }
 
     /// 彩虹基色（红橙黄绿青蓝紫），电脑与外设共用
@@ -538,6 +551,7 @@ struct MenuBarContent: View {
         s.brightness = Int(mouseBrightness.rounded())
         s.tempoMs = AW558Profile.tempoMs[min(max(mouseTempo, 0), 2)]
         _ = AW558Console.applyLighting(s, vid: device.vendorID, pid: device.productID)
+        sync.update(from: s, vid: device.vendorID, pid: device.productID)
     }
 
     /// 主机主色与鼠标当前色互换：主机 ← 鼠标色，鼠标 ← 主机色
@@ -558,6 +572,15 @@ struct MenuBarContent: View {
         return String(format: "%02X%02X%02X", c.r, c.g, c.b)
     }
 
+    /// 6 位 hex 还原为 Color（外设设置回显用）
+    private static func colorFromHex(_ hex: String) -> Color? {
+        let v = Int(hex, radix: 16) ?? 0
+        let r = Double((v >> 16) & 0xff) / 255
+        let g = Double((v >> 8) & 0xff) / 255
+        let b = Double(v & 0xff) / 255
+        return Color(.sRGB, red: r, green: g, blue: b, opacity: 1)
+    }
+
     /// 外设亮度滑块松手后，按当前鼠标色重发一帧
     private func resendMouse(device: PeripheralDevice) {
         sendMouse(color: mouseColor ?? viewModel.currentColor, device: device)
@@ -569,6 +592,10 @@ struct MenuBarContent: View {
         let frame = FXMouseCodec.singleColor(r: rgb.r, g: rgb.g, b: rgb.b,
                                              brightness: Int(mouseBrightness.rounded()))
         _ = PeripheralLightSender.send(payload: frame, vid: device.vendorID, pid: device.productID)
+        var push = AW558ControlSettings()
+        push.color1 = hex(color)
+        push.brightness = Int(mouseBrightness.rounded())
+        sync.update(from: push, vid: device.vendorID, pid: device.productID)
     }
 
     /// 鼠标熄灯：全 0 单色帧
@@ -581,14 +608,26 @@ struct MenuBarContent: View {
     /// 只调 NSApp.activate 在主窗口被最小化或藏在其他空间时不会有可见反应。
     /// 注意：SwiftUI 主窗口的 canBecomeMain 可能为 false，不能拿它当筛选条件，
     /// 否则会把主窗口滤掉、什么都不做；这里排除 NSPanel（popover）后按标题匹配，兜底取首个普通窗口。
+    /// 主窗口被彻底关闭后 NSApp.windows 里可能已没有普通窗口，此时重建一个承载 ContentView 的窗口。
     private func showMainWindow() {
         NSApp.activate(ignoringOtherApps: true)
         let ordinary = NSApp.windows.filter { !($0 is NSPanel) }
-        let win = ordinary.first(where: { $0.title == "AlienMAC" }) ?? ordinary.first
-        guard let win = win else { return }
-        if win.isMiniaturized { win.deminiaturize(nil) }
+        if let win = ordinary.first(where: { $0.title == "AlienMAC" }) ?? ordinary.first {
+            if win.isMiniaturized { win.deminiaturize(nil) }
+            win.makeKeyAndOrderFront(nil)
+            return
+        }
+        let host = NSHostingController(rootView: ContentView().environmentObject(LightingViewModel.shared))
+        let win = NSWindow(contentViewController: host)
+        win.title = "AlienMAC"
+        win.styleMask = [.titled, .closable, .resizable, .miniaturizable]
+        win.center()
+        Self.reopenedWindow = win
         win.makeKeyAndOrderFront(nil)
     }
+
+    /// 持有兜底重建的窗口，避免被释放后立刻消失
+    private static var reopenedWindow: NSWindow?
 }
 
 /// 电脑灯效快捷行：常亮 / 脉冲 / 渐变 / 呼吸 / 光谱 / 光波 / 扫描
