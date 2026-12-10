@@ -170,6 +170,27 @@ final class FXCodecTests: XCTestCase {
         XCTAssertTrue(device.violations.contains { $0.contains("Report ID") })
     }
 
+    func testV8ShortCommandFramesAreAccepted() {
+        // ready 4B、亮度 3B 是短命令帧，不应被 65B 颜色包长度校验拦截
+        let device = FXMockDevice(family: .v8)
+        device.consume(FXPacket(transport: .setFeature, payload: FXv8Codec.ready(), note: "就绪短帧"))
+        device.consume(FXPacket(transport: .setFeature, payload: FXv8Codec.brightness(0x0A), note: "亮度短帧"))
+        XCTAssertFalse(device.hasViolation, "短命令帧不应判违规：\(device.violations)")
+        XCTAssertEqual(device.chain, 0x51)
+        XCTAssertEqual(device.brightness, 100)
+    }
+
+    func testV8ShortCommandFramesPaddedToReportLengthAreAccepted() {
+        // 真机 HID 报告定长 65B：短命令帧尾部补零，mock 应只校验有效前缀
+        let pad: ([UInt8]) -> [UInt8] = { $0 + Array(repeating: 0x00, count: FXv8Codec.payloadLength - $0.count) }
+        let device = FXMockDevice(family: .v8)
+        device.consume(FXPacket(transport: .setFeature, payload: pad(FXv8Codec.ready()), note: "就绪补零"))
+        device.consume(FXPacket(transport: .setFeature, payload: pad(FXv8Codec.brightness(0x05)), note: "亮度补零"))
+        XCTAssertFalse(device.hasViolation, "补零短帧不应判违规：\(device.violations)")
+        XCTAssertEqual(device.chain, 0x51)
+        XCTAssertEqual(device.brightness, 50)
+    }
+
     // MARK: - v4 补全的块
 
     func testV4PowerBlockBytes() {

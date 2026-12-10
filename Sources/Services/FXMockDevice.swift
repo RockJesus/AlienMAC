@@ -240,22 +240,42 @@ final class FXMockDevice {
     // MARK: v8
 
     private func decodeV8(_ bytes: [UInt8]) {
-        guard bytes.count == FXv8Codec.payloadLength else {
-            return fail("v8 包长应为 \(FXv8Codec.payloadLength)，实际 \(bytes.count)", packet: bytes)
+        guard !bytes.isEmpty else {
+            return fail("v8 空帧", packet: bytes)
         }
         guard bytes[0] == FXv8Codec.reportID else {
             return fail("v8 Report ID 应为 01，实际 \(String(format: "%02X", bytes[0]))", packet: bytes)
         }
 
         switch bytes[1] {
-        case 0x05:
+        case 0x05:      // 就绪握手：4 字节短帧，真机 HID 定长 65B，尾部允许补零
+            guard bytes.count >= 4 else {
+                return fail("v8 就绪帧至少 4 字节，实际 \(bytes.count)", packet: bytes)
+            }
             guard bytes[2] == 0x01 else {
                 return fail("v8 就绪帧第 3 字节应为 01", packet: bytes)
+            }
+            guard bytes.dropFirst(4).allSatisfy({ $0 == 0x00 }) else {
+                return fail("v8 就绪帧第 4 字节后应为补零", packet: bytes)
             }
             chain = bytes[3]
             acceptedFrames += 1
 
+        case 0x17:      // 亮度：3 字节短帧，尾部允许补零
+            guard bytes.count >= 3 else {
+                return fail("v8 亮度帧至少 3 字节，实际 \(bytes.count)", packet: bytes)
+            }
+            guard bytes.dropFirst(3).allSatisfy({ $0 == 0x00 }) else {
+                return fail("v8 亮度帧第 3 字节后应为补零", packet: bytes)
+            }
+            let value = min(bytes[2], 0x0A)
+            brightness = Int(value) * 10
+            acceptedFrames += 1
+
         case 0x0E:
+            guard bytes.count == FXv8Codec.payloadLength else {
+                return fail("v8 颜色包应为 \(FXv8Codec.payloadLength) 字节，实际 \(bytes.count)", packet: bytes)
+            }
             let count = Int(bytes[2])
             let seq = bytes[4]
             guard bytes[3] == 0x00 else {
@@ -286,11 +306,6 @@ final class FXMockDevice {
                                           color2: color2, dimming: lights[id]?.dimming ?? 0)
             }
             selectedLights = Array(lights.keys).sorted()
-            acceptedFrames += 1
-
-        case 0x17:
-            let value = min(bytes[2], 0x0A)
-            brightness = Int(value) * 10
             acceptedFrames += 1
 
         default:

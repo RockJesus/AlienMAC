@@ -51,7 +51,7 @@ enum PeripheralFrameExport {
                                       note: "外置键盘亮度 0–0x0A，不是 0–100"),
                 PeripheralExportFrame(name: "单块颜色包", reportType: "Feature", reportID: Int(FXv8Codec.reportID),
                                       bytes: FXv8Codec.colorPacket(seq: 0, blocks: [
-                                        FXv8Codec.LightBlock(id: 0x01, effect: 0x01, tempo: 0x00, duration: 0x00,
+                                        FXv8Codec.LightBlock(id: 0x01, effect: FXEffectKind.steady.v8Opcode, tempo: 0x00, duration: 0x00,
                                                              color: FXRGBA(r: UInt8(color.r), g: UInt8(color.g), b: UInt8(color.b)),
                                                              color2: FXRGBA(r: UInt8(color.r), g: UInt8(color.g), b: UInt8(color.b)))
                                       ]) ?? [],
