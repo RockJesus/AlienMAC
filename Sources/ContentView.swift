@@ -133,7 +133,6 @@ struct ContentView: View {
     @State private var showImportResult = false
     @State private var newPresetName = ""
     @State private var screenHoverPoint: CGPoint?
-    @State private var modelCenterRatio: CGFloat = 0.5
     @State private var showKeyMap = false
     @State private var showUpdate = false
     @State private var copyFlash = false
@@ -181,7 +180,6 @@ struct ContentView: View {
                 LaptopSceneView(viewModel: viewModel, lidOpen: $lidOpen, pose: pose,
                                 exploded: exploded,
                                 onScreenHover: { screenHoverPoint = $0 },
-                                onModelCenterRatio: { modelCenterRatio = $0 },
                                 onMouseTap: {
                                     page = .peripherals
                                     LaptopSceneNSView.shared?.focusPeripheral()
@@ -201,11 +199,11 @@ struct ContentView: View {
                     .frame(width: areaWidth, height: geo.size.height)
                     .overlay(alignment: .topLeading) { screenHoverCapsule(in: geo.size) }
                     .overlay(alignment: .topLeading) {
-                        // 贴着笔记本底座下缘、机身中线摆放，机位一动就跟着走
+                        // 在当前可用区域内水平居中：折叠按整窗宽居中，展开按让出侧边栏后的剩余区域居中
                         GeometryReader { proxy in
                             cameraPill
                                 .position(
-                                    x: proxy.size.width * modelCenterRatio,
+                                    x: proxy.size.width / 2,
                                     // 铺满全窗后，胶囊贴 App 底部固定边距悬浮
                                     y: proxy.size.height - 30
                                 )
