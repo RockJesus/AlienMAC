@@ -2587,6 +2587,7 @@ final class LaptopSceneNSView: SCNView {
         let rH = (needW / 2) / (tanHalf * aspect)
         baseRadius = max(rV, rH) * 1.15
         updateCamera()
+        ensureWithinFrustum()
         reportModelFrame()
 
     }
@@ -2838,6 +2839,41 @@ final class LaptopSceneNSView: SCNView {
         let height = CGFloat(hi.y - lo.y)
         let width = max(CGFloat(hi.x - lo.x), CGFloat(hi.z - lo.z))
         return (height, width)
+    }
+
+    /// 投影兜底：把机身/顶盖/鼠标包围盒角点投到视图，任一越出安全边距就把镜头再拉远一档，
+    /// 避免窄视口或斜机位下模型右缘（或侧缘）被视口边界切掉。
+    private func ensureWithinFrustum() {
+        guard bounds.width > 10, bounds.height > 10 else { return }
+        var nodes: [SCNNode] = []
+        if let db = scene?.rootNode.childNode(withName: "chassisBase", recursively: true) { nodes.append(db) }
+        if let lid = lidPivot { nodes.append(lid) }
+        if let mouse = mouseNode { nodes.append(mouse) }
+        guard !nodes.isEmpty else { return }
+        var minX = CGFloat.greatestFiniteMagnitude, maxX = -CGFloat.greatestFiniteMagnitude
+        var minY = CGFloat.greatestFiniteMagnitude, maxY = -CGFloat.greatestFiniteMagnitude
+        for n in nodes {
+            let (lo, hi) = Self.worldBounds(of: n)
+            for x in [lo.x, hi.x] {
+                for y in [lo.y, hi.y] {
+                    for z in [lo.z, hi.z] {
+                        let p = projectPoint(SCNVector3(x, y, z))
+                        minX = min(minX, CGFloat(p.x)); maxX = max(maxX, CGFloat(p.x))
+                        minY = min(minY, CGFloat(p.y)); maxY = max(maxY, CGFloat(p.y))
+                    }
+                }
+            }
+        }
+        let padX = bounds.width * 0.03
+        let padY = bounds.height * 0.05
+        var scale: CGFloat = 1
+        if minX < padX { scale = max(scale, padX / max(padX, minX)) }
+        if maxX > bounds.width - padX { scale = max(scale, (bounds.width - padX) / max(1, maxX)) }
+        if minY < padY { scale = max(scale, padY / max(padY, minY)) }
+        if maxY > bounds.height - padY { scale = max(scale, (bounds.height - padY) / max(1, maxY)) }
+        guard scale > 1.001 else { return }
+        baseRadius *= scale
+        updateCamera()
     }
 
     /// 键盘键帽的世界包围盒中心与跨度（未命名的非灯区键不算入，留 margin 补足）

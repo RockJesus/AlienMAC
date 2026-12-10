@@ -13,8 +13,8 @@ enum AppTheme {
     /// 字号缩放（1.0 = 原始）。当前整体放大约 15%
     static let fontScale: CGFloat = 1.15
 
-    /// 右侧控制面板宽度
-    static let panelWidth: CGFloat = 620
+    /// 右侧控制面板宽度（与 controlPanel 的 frame(width:) 对齐）
+    static let panelWidth: CGFloat = 510
 
     /// 主窗口建议尺寸
     static let defaultWindowWidth: CGFloat = 1470

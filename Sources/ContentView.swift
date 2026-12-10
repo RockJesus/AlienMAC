@@ -174,7 +174,7 @@ struct ContentView: View {
             background
 
             GeometryReader { geo in
-                // 面板展开时右侧让出面板宽度，场景只在左侧剩余区域内居中；折叠后全宽居中。
+                // 面板展开时右侧让出面板宽度 + 18pt 呼吸位，场景只在左侧剩余区域内居中；折叠后全宽居中。
                 let panelReserved: CGFloat = panelCollapsed ? 0 : AppTheme.panelWidth + 18
                 let areaWidth = geo.size.width - panelReserved
                 LaptopSceneView(viewModel: viewModel, lidOpen: $lidOpen, pose: pose,
