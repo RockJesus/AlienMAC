@@ -262,6 +262,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 struct MenuBarContent: View {
     @ObservedObject var viewModel: LightingViewModel
+    @ObservedObject private var monitor = PeripheralMonitor.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -341,6 +342,26 @@ struct MenuBarContent: View {
                     .frame(width: 38, alignment: .trailing)
             }
 
+            if let mouse = aw558 {
+                Divider()
+                Text("外设 · AW558")
+                    .font(.system(size: 13 * AppTheme.fontScale))
+                    .foregroundColor(.secondary)
+                HStack(spacing: 8) {
+                    Button { mouseFollowMainColor(mouse) } label: {
+                        Label("鼠标同色", systemImage: "paintbrush.fill")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(AlienPillButtonStyle())
+
+                    Button { mouseBlackout(mouse) } label: {
+                        Label("鼠标熄灯", systemImage: "lightbulb.slash")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(AlienPillButtonStyle())
+                }
+            }
+
             HStack {
                 Button {
                     viewModel.toggleLights()
@@ -352,7 +373,7 @@ struct MenuBarContent: View {
                 .buttonStyle(AlienPillButtonStyle())
 
                 Button {
-                    NSApp.activate(ignoringOtherApps: true)
+                    showMainWindow()
                 } label: {
                     Label("主界面", systemImage: "macwindow")
                         .frame(maxWidth: .infinity)
@@ -383,5 +404,42 @@ struct MenuBarContent: View {
             Color(red: 1.0, green: 0.0, blue: 1.0),
             .yellow, .white, .orange
         ]
+    }
+
+    /// 当前接入的 AW558 鼠标；没有就不渲染外设快捷区
+    private var aw558: PeripheralDevice? {
+        monitor.devices.first(where: { $0.product.uppercased().contains("AW558") })
+            ?? monitor.devices.first(where: { $0.vendorID == 0x04CA && $0.productID == 0x00A5 })
+    }
+
+    private func sRGB(_ color: Color) -> (r: Int, g: Int, b: Int) {
+        guard let ns = NSColor(color).usingColorSpace(.sRGB) else { return (0, 0, 0) }
+        return (Int(round(ns.redComponent * 255)),
+                Int(round(ns.greenComponent * 255)),
+                Int(round(ns.blueComponent * 255)))
+    }
+
+    /// 鼠标灯色跟随主机当前主色
+    private func mouseFollowMainColor(_ device: PeripheralDevice) {
+        let rgb = sRGB(viewModel.currentColor)
+        let frame = FXMouseCodec.singleColor(r: rgb.r, g: rgb.g, b: rgb.b,
+                                             brightness: Int(viewModel.brightness.rounded()))
+        _ = PeripheralLightSender.send(payload: frame, vid: device.vendorID, pid: device.productID)
+    }
+
+    /// 鼠标熄灯：全 0 单色帧
+    private func mouseBlackout(_ device: PeripheralDevice) {
+        let frame = FXMouseCodec.singleColor(r: 0, g: 0, b: 0, brightness: 0)
+        _ = PeripheralLightSender.send(payload: frame, vid: device.vendorID, pid: device.productID)
+    }
+
+    /// 从菜单栏弹窗回到主界面：激活 App，并把主窗口上屏 / 取消最小化。
+    /// 只调 NSApp.activate 在主窗口被最小化或藏在其他空间时不会有可见反应。
+    private func showMainWindow() {
+        NSApp.activate(ignoringOtherApps: true)
+        if let win = NSApp.windows.first(where: { $0.canBecomeMain && !($0 is NSPanel) }) {
+            if win.isMiniaturized { win.deminiaturize(nil) }
+            win.makeKeyAndOrderFront(nil)
+        }
     }
 }
