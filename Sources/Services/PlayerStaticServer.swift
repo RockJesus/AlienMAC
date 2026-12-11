@@ -87,15 +87,30 @@ final class PlayerStaticServer {
         serveFile(conn, path: rawPath)
     }
 
+    /// 资源根目录候选：优先保留 `player/` 层级的布局；打包若把资源拍平到
+    /// Resources 根，则回退根目录按文件名查找。两种布局都能命中。
+    private var resourceRoots: [URL] {
+        guard let res = Bundle.main.resourceURL else { return [] }
+        return [res.appendingPathComponent("player"), res]
+    }
+
     private func serveFile(_ conn: Conn, path: String) {
         let name = path == "/" ? "index.html" : String(path.dropFirst())
         // 禁止目录穿越：拆分量再拼回，去掉任何 ../ 段
         let segments = name.components(separatedBy: "/").filter { $0 != "" && $0 != "." && $0 != ".." }
-        guard let root = Bundle.main.resourceURL?.appendingPathComponent("player") else {
-            return notFound(conn)
+        guard let baseName = segments.last, !segments.isEmpty else { return notFound(conn) }
+
+        var fileURL: URL?
+        for root in resourceRoots {
+            // 1) 保留层级：按完整相对路径拼接
+            let full = segments.reduce(root) { $0.appendingPathComponent($1) }
+            if (try? Data(contentsOf: full)) != nil { fileURL = full; break }
+            // 2) 扁平布局：子目录被拍平到根，按文件名回退查找
+            let flat = root.appendingPathComponent(baseName)
+            if (try? Data(contentsOf: flat)) != nil { fileURL = flat; break }
         }
-        let fileURL = segments.reduce(root) { $0.appendingPathComponent($1) }
-        guard let data = try? Data(contentsOf: fileURL) else { return notFound(conn) }
+        guard let fileURL = fileURL,
+              let data = try? Data(contentsOf: fileURL) else { return notFound(conn) }
         let type = Self.mime(of: fileURL.pathExtension)
         var head = "HTTP/1.1 200 OK\r\n"
         head += "Content-Type: \(type)\r\n"
