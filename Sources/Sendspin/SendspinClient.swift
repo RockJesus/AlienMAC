@@ -280,6 +280,9 @@ final class SendspinClient: ObservableObject {
         case "server/pair-finalize":
             persistPairingRecord()
 
+        case "server/unpair":
+            handleUnpair()
+
         case "pair/abort":
             cancelPairingTimeout()
             pendingLTPSK = nil
@@ -394,6 +397,14 @@ final class SendspinClient: ObservableObject {
         cancelPairingTimeout()
         identity.storeRecord(serverID: sid, psk: psk)
         pendingLTPSK = nil
+    }
+
+    /// server/unpair：持有长期记录则删除记录、回 goodbye(unpaired) 并关闭；未配对会话忽略。
+    private func handleUnpair() {
+        guard matchedCategory == "lt", let sid = serverID else { return }
+        identity.removeRecord(serverID: sid)
+        sendGoodbye(reason: "unpaired")
+        silentClose()
     }
 
     private func sendPairAbort(_ reason: String) {

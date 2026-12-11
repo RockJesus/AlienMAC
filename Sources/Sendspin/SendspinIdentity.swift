@@ -96,6 +96,13 @@ final class SendspinIdentity {
         persistRecords()
     }
 
+    /// 删除指定服务器的配对记录（server/unpair）。
+    func removeRecord(serverID: String) {
+        records.removeValue(forKey: serverID)
+        recordAccess.removeValue(forKey: serverID)
+        persistRecords()
+    }
+
     /// 按 psk_id 与类别反查 PSK；返回 (psk, serverID 或 nil)。
     /// 类别：lt=长期记录，pr=配对 PSK；sn(Sentinel) 不入库，由调用方兜底。
     func matchPSK(pskID: String, category: String) -> (psk: Data, serverID: String?)? {

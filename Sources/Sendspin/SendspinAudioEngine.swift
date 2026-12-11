@@ -38,7 +38,7 @@ final class SendspinAudioEngine: ObservableObject {
     /// 是否有活动流。
     @Published var streaming: Bool = false
     /// 上报给服务器的输出延迟（ms）；跨重启/重连持久化（spec player/v1 output delay）。
-    @Published var outputDelayMs: Int = UserDefaults.standard.integer(forKey: Self.outputDelayKey)
+    @Published var outputDelayMs: Int = 0
 
     private static let outputDelayKey = "sendspin.outputDelayMs"
 
@@ -66,7 +66,9 @@ final class SendspinAudioEngine: ObservableObject {
         return info
     }()
 
-    private init() {}
+    private init() {
+        outputDelayMs = UserDefaults.standard.integer(forKey: Self.outputDelayKey)
+    }
 
     /// 当前本机时钟（µs），与 client.nowUS() / 时间滤波器同基准（mach 绝对时间）。
     private func nowMicros() -> Int64 {
