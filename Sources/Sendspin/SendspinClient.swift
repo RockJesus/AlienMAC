@@ -63,6 +63,9 @@ final class SendspinClient: ObservableObject {
     private var pendingMeasurements: [(m: TimeFilterMeasurement, maxError: Int64)] = []
     private var burstTimer: DispatchSourceTimer?
 
+    /// prologue / Noise 握手阶段 30s 超时（spec connection.md failure handling）。
+    private var handshakeTimer: DispatchSourceTimer?
+
     private let queue = DispatchQueue(label: "com.alienmac.sendspin.client")
 
     private let timebase: mach_timebase_info_data_t = {
@@ -121,6 +124,7 @@ final class SendspinClient: ObservableObject {
         }
 
         publishState(.connecting, "正在与 \(endpoint.name) 握手…")
+        startHandshakeTimeout()
 
         let initPayload: [String: Any] = [
             "client_id": identity.clientID,
@@ -248,6 +252,7 @@ final class SendspinClient: ObservableObject {
     private func handleEncrypted(_ msg: SendspinMessage) {
         switch msg.type {
         case "server/hello":
+            cancelHandshakeTimeout()
             serverName = msg.payload["name"] as? String
             sendClientHello()
 
@@ -317,6 +322,15 @@ final class SendspinClient: ObservableObject {
     private func applyActivate(_ payload: [String: Any]) {
         activities = payload["activities"] as? [String] ?? []
         activeRoles = payload["active_roles"] as? [String] ?? []
+
+        // admissibility：按握手匹配的 PSK 类别校验允许的活动集。
+        // LT PSK 仅允许空或 playback；pr/sn 在未配对访问开启时允许 playback/pairing 组合。
+        if !activationAdmissible(activities: activities) {
+            sendGoodbye(reason: "unauthorized")
+            silentClose()
+            return
+        }
+
         if activities.contains("pairing") {
             handlePairingActivate(payload["pairing"] as? [String: Any])
         }
@@ -324,6 +338,18 @@ final class SendspinClient: ObservableObject {
             startTimeBurst()
         }
         publishState(.awaitingActivate, "已激活角色：\(activeRoles.joined(separator: ", "))")
+    }
+
+    /// 按匹配 PSK 类别判断活动集是否可接纳（spec server/activate 允许活动集表）。
+    private func activationAdmissible(activities: [String]) -> Bool {
+        switch matchedCategory {
+        case "lt":
+            // 长期记录：仅空活动集或单独 playback。
+            return activities.isEmpty || activities == ["playback"]
+        default:
+            // pr / sn：本地未配对访问开启，允许 playback/pairing 任意组合。
+            return true
+        }
     }
 
     // MARK: - 配对（pairing_psk 流程）
@@ -360,6 +386,11 @@ final class SendspinClient: ObservableObject {
 
     private func sendPairAbort(_ reason: String) {
         sendEncryptedJSON(type: "pair/abort", payload: ["reason": reason])
+    }
+
+    /// 优雅告别：发 client/goodbye 后由调用方关闭连接。
+    private func sendGoodbye(reason: String) {
+        sendEncryptedJSON(type: "client/goodbye", payload: ["reason": reason])
     }
 
     // MARK: - 时钟同步 burst
@@ -412,6 +443,20 @@ final class SendspinClient: ObservableObject {
         timer.setEventHandler { [weak self] in self?.startTimeBurst() }
         timer.resume()
         burstTimer = timer
+    }
+
+    private func startHandshakeTimeout() {
+        handshakeTimer?.cancel()
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now() + 30)
+        timer.setEventHandler { [weak self] in self?.silentClose() }
+        timer.resume()
+        handshakeTimer = timer
+    }
+
+    private func cancelHandshakeTimeout() {
+        handshakeTimer?.cancel()
+        handshakeTimer = nil
     }
 
     // MARK: - 状态上报
@@ -526,6 +571,8 @@ final class SendspinClient: ObservableObject {
     private func teardown(notify: Bool) {
         burstTimer?.cancel()
         burstTimer = nil
+        handshakeTimer?.cancel()
+        handshakeTimer = nil
         audioEngine.stop()
         transport?.close()
         transport = nil
