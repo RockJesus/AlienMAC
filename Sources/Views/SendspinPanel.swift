@@ -1,0 +1,137 @@
+//
+//  SendspinPanel.swift
+//  AlienMAC
+//
+//  Sendspin 网络扬声器面板：服务器发现、连接/配对状态、配对 token 展示复制、直通标注。
+//  内嵌主界面，不弹独立窗口。
+//
+
+import SwiftUI
+import AppKit
+
+struct SendspinPanel: View {
+
+    @ObservedObject private var client = SendspinClient.shared
+    @ObservedObject private var discovery = SendspinDiscovery()
+    @ObservedObject private var audio = SendspinAudioEngine.shared
+
+    @State private var copiedToken = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: PanelMetrics.cardSpacing) {
+                statusCard
+                pairingCard
+                serversCard
+            }
+            .padding(PanelMetrics.pagePadding)
+        }
+        .panelScrollGutter()
+        .onAppear { discovery.start() }
+        .onDisappear { discovery.stop() }
+    }
+
+    // MARK: - 状态
+
+    private var statusCard: some View {
+        VStack(alignment: .leading, spacing: PanelMetrics.innerSpacing) {
+            HStack {
+                Text("网络扬声器").font(.system(size: 13, weight: .semibold))
+                Spacer()
+                Text(client.statusText)
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary)
+            }
+            infoRow("服务器", client.serverName ?? "—")
+            infoRow("链路", audio.bitPerfect ? "bit-perfect 直通" : "非直通（设备格式不匹配）")
+            infoRow("格式", audio.activeFormat ?? "—")
+            infoRow("时钟样本", "\(client.timeSampleCount)")
+            infoRow("角色", client.activeRoles.joined(separator: ", ").isEmpty ? "—" : client.activeRoles.joined(separator: ", "))
+
+            if client.state != .idle && client.state != .closed {
+                PanelPillButton(title: "断开", icon: "xmark", kind: .plain) {
+                    client.disconnect()
+                }
+            }
+        }
+        .panelCard()
+    }
+
+    // MARK: - 配对 token
+
+    private var pairingCard: some View {
+        VStack(alignment: .leading, spacing: PanelMetrics.innerSpacing) {
+            Text("配对 token").font(.system(size: 13, weight: .semibold))
+            Text("在 Music Assistant 服务器端录入以下 token，即可把本机与服务器配对。token 即凭据，请勿外泄。")
+                .font(.system(size: 11))
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                Text(client.pairingToken)
+                    .font(.system(size: 11, design: .monospaced))
+                    .textSelection(.enabled)
+                Spacer()
+                Button {
+                    let pb = NSPasteboard.general
+                    pb.clearContents()
+                    pb.setString(client.pairingToken, forType: .string)
+                    copiedToken = true
+                } label: {
+                    Image(systemName: copiedToken ? "checkmark" : "doc.on.doc")
+                        .font(.system(size: 11))
+                }
+                .buttonStyle(.plain)
+                .foregroundColor(copiedToken ? .green : .cyan)
+            }
+        }
+        .panelCard()
+    }
+
+    // MARK: - 服务器发现
+
+    private var serversCard: some View {
+        VStack(alignment: .leading, spacing: PanelMetrics.innerSpacing) {
+            HStack {
+                Text("发现的服务器").font(.system(size: 13, weight: .semibold))
+                Spacer()
+                if discovery.isSearching {
+                    ProgressView().controlSize(.small)
+                }
+            }
+            if discovery.endpoints.isEmpty {
+                Text("局域网暂无 Sendspin 服务器").font(.system(size: 11)).foregroundColor(.secondary)
+            } else {
+                ForEach(discovery.endpoints) { endpoint in
+                    Button {
+                        client.connect(endpoint)
+                    } label: {
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(endpoint.name).font(.system(size: 12, weight: .medium))
+                                Text("\(endpoint.host):\(endpoint.port)")
+                                    .font(.system(size: 10, design: .monospaced))
+                                    .foregroundColor(.secondary)
+                            }
+                            Spacer()
+                            if client.serverID != nil && client.endpointID == endpoint.id {
+                                Image(systemName: "checkmark.circle.fill").foregroundColor(.cyan)
+                            }
+                        }
+                        .padding(.vertical, 6)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .panelCard()
+    }
+
+    private func infoRow(_ label: String, _ value: String) -> some View {
+        HStack(spacing: 10) {
+            Text(label).font(.system(size: 11)).foregroundColor(.secondary).frame(width: 64, alignment: .leading)
+            Text(value).font(.system(size: 11))
+            Spacer()
+        }
+    }
+}

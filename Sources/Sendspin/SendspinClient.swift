@@ -53,6 +53,8 @@ final class SendspinClient: ObservableObject {
     private var remoteStatic: Curve25519.KeyAgreement.PublicKey?
     private var manualClose = false
     private var reconnectAttempt = 0
+    private var pairingIndex = 0
+    private var pendingLTPSK: Data?
 
     // 时钟 burst 状态
     private var timeBusy = false
@@ -74,6 +76,14 @@ final class SendspinClient: ObservableObject {
     private var appVersion: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
     }
+
+    /// 配对 token（SP:0）：client_key || pairing_psk，供服务器端录入配对。
+    var pairingToken: String {
+        SendspinBasics.pairingToken(clientKey: identity.publicKeyBytes, pairingPSK: identity.pairingPSK)
+    }
+
+    /// 当前连接端点 ID（面板高亮用）。
+    var endpointID: String? { endpoint?.id }
 
     // MARK: - 连接 / 断开
 
@@ -259,6 +269,12 @@ final class SendspinClient: ObservableObject {
         case "server/command":
             handleCommand(msg.payload)
 
+        case "server/pair-finalize":
+            persistPairingRecord()
+
+        case "pair/abort":
+            pendingLTPSK = nil
+
         case "group/update", "server/state":
             // M1 留桩：角色状态（#101）后续接入。
             break
@@ -301,10 +317,49 @@ final class SendspinClient: ObservableObject {
     private func applyActivate(_ payload: [String: Any]) {
         activities = payload["activities"] as? [String] ?? []
         activeRoles = payload["active_roles"] as? [String] ?? []
+        if activities.contains("pairing") {
+            handlePairingActivate(payload["pairing"] as? [String: Any])
+        }
         if activeRoles.contains(SendspinBasics.playerRole) {
             startTimeBurst()
         }
         publishState(.awaitingActivate, "已激活角色：\(activeRoles.joined(separator: ", "))")
+    }
+
+    // MARK: - 配对（pairing_psk 流程）
+
+    /// 处理 pairing 激活：校验匹配 PSK 为配对 PSK，随即 init + finalize 直传新长期 PSK。
+    private func handlePairingActivate(_ pairObj: [String: Any]?) {
+        guard let method = pairObj?["method"] as? String else { return }
+        // 仅实现 pairing_psk；其余方法回 method_not_supported，保持连接。
+        guard method == "pairing_psk" else {
+            sendPairAbort("method_not_supported")
+            return
+        }
+        // 接收侧不变量：本连接必须是用配对 PSK 完成的 Noise 握手。
+        guard matchedCategory == "pr" else {
+            sendPairAbort("method_not_supported")
+            return
+        }
+
+        pairingIndex += 1
+        let ltPSK = Data((0..<32).map { _ in UInt8.random(in: 0...255) })
+        pendingLTPSK = ltPSK
+        // pair-init 与 pair-finalize 背靠背发送，不等服务器响应。
+        sendEncryptedJSON(type: "client/pair-init", payload: ["pairing_index": pairingIndex])
+        sendEncryptedJSON(type: "client/pair-finalize",
+                          payload: ["long_term_psk": SendspinBasics.base64urlEncode(ltPSK)])
+    }
+
+    /// 收到 server/pair-finalize 后落库配对记录（LT PSK + server_id）。
+    private func persistPairingRecord() {
+        guard let sid = serverID, let psk = pendingLTPSK else { return }
+        identity.storeRecord(serverID: sid, psk: psk)
+        pendingLTPSK = nil
+    }
+
+    private func sendPairAbort(_ reason: String) {
+        sendEncryptedJSON(type: "pair/abort", payload: ["reason": reason])
     }
 
     // MARK: - 时钟同步 burst
@@ -475,6 +530,8 @@ final class SendspinClient: ObservableObject {
         timeBusy = false
         burstCount = 0
         pendingMeasurements.removeAll()
+        pendingLTPSK = nil
+        pairingIndex = 0
         if !notify {
             // 状态已由调用方发布。
         }

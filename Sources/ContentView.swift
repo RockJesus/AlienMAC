@@ -16,7 +16,7 @@ extension Notification.Name {
 
 /// 右侧竖排一级入口（原顶栏那一排按钮）
 enum SidebarPage: String, CaseIterable, Identifiable {
-    case light, touchpad, keys, presets, models, peripherals, thermal, vision, lan, settings, debug
+    case light, touchpad, keys, presets, models, peripherals, thermal, vision, lan, sendspin, settings, debug
 
     var id: String { rawValue }
 
@@ -34,6 +34,7 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .thermal: return "散热"
         case .vision: return "视觉"
         case .lan: return "局域网"
+        case .sendspin: return "扬声器"
         case .settings: return "设置"
         case .debug: return "调试"
         }
@@ -50,6 +51,7 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .thermal: return SFSymbolPick.first(["thermometer.medium", "thermometer"])
         case .vision: return "eye"
         case .lan: return "network"
+        case .sendspin: return "hifispeaker.fill"
         case .settings: return "gearshape"
         case .debug: return "waveform.path.ecg"
         }
@@ -995,6 +997,8 @@ struct ContentView: View {
                     VisionPanel()
                 case .lan:
                     LanPanel().environmentObject(viewModel)
+                case .sendspin:
+                    SendspinPanel()
                 case .settings:
                     settingsSheet
                 case .debug:
