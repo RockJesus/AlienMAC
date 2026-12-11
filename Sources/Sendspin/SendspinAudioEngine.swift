@@ -109,14 +109,30 @@ final class SendspinAudioEngine: ObservableObject {
         }
     }
 
-    /// 构造交错 PCM 格式；24-bit 位深 CoreAudio 无通用交错整型格式，留后续实现。
+    /// 构造交错 PCM 格式。
+    /// - 16-bit：用 CommonFormat Int16；
+    /// - 24-bit：CoreAudio 无通用交错整型 CommonFormat，用自定义 packed ASBD（每样本 3 B，
+    ///   小端有符号补码，符合规范「24-bit packed 3 bytes per sample」）；
+    /// - 声道仅接受 1（单声道）/ 2（立体声）。其余位深/声道不支持。
     static func makePCMFormat(sampleRate: Double, channels: AVAudioChannelCount, bitDepth: Int) -> AVAudioFormat? {
+        guard channels == 1 || channels == 2 else { return nil }
         switch bitDepth {
         case 16:
             return AVAudioFormat(commonFormat: .pcmFormatInt16,
                                  sampleRate: sampleRate,
                                  channels: channels,
                                  interleaved: true)
+        case 24:
+            var asbd = AudioStreamBasicDescription()
+            asbd.mSampleRate = sampleRate
+            asbd.mFormatID = kAudioFormatLinearPCM
+            asbd.mFormatFlags = kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked
+            asbd.mBitsPerChannel = 24
+            asbd.mFramesPerPacket = 1
+            asbd.mChannelsPerFrame = channels
+            asbd.mBytesPerFrame = 3 * UInt32(channels)
+            asbd.mBytesPerPacket = asbd.mBytesPerFrame
+            return AVAudioFormat(streamDescription: &asbd)
         default:
             return nil
         }
