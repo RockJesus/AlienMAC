@@ -38,6 +38,7 @@ final class SendspinClient: ObservableObject {
     @Published var statusText: String = "未连接"
 
     private let identity = SendspinIdentity.shared
+    private let audioEngine = SendspinAudioEngine.shared
     private var transport: SendspinTransport?
     private var handshake: SendspinNoiseHandshake?
     private var sendCipher: NoiseCipherState?
@@ -246,9 +247,20 @@ final class SendspinClient: ObservableObject {
         case "server/time":
             handleServerTime(msg.payload)
 
-        case "stream/start", "stream/clear", "stream/end",
-             "server/command", "group/update", "server/state":
-            // M1 留桩：音频管线（#100）与角色状态（#101）后续接入。
+        case "stream/start":
+            handleStreamStart(msg.payload)
+
+        case "stream/clear":
+            audioEngine.clearBuffer()
+
+        case "stream/end":
+            audioEngine.stop()
+
+        case "server/command":
+            handleCommand(msg.payload)
+
+        case "group/update", "server/state":
+            // M1 留桩：角色状态（#101）后续接入。
             break
 
         case "client/goodbye", "pair/abort":
@@ -262,12 +274,8 @@ final class SendspinClient: ObservableObject {
     // MARK: - Hello / 激活
 
     private func sendClientHello() {
-        // bit-perfect 直通链路：只协商 FLAC / PCM；Opus 有损不进直通链路。
+        // bit-perfect 直通链路：首版仅协商 PCM 16-bit；FLAC 无损解码、Opus 二期/M4。
         let formats: [[String: Any]] = [
-            ["codec": "flac", "channels": 2, "sample_rate": 48000, "bit_depth": 24],
-            ["codec": "flac", "channels": 2, "sample_rate": 44100, "bit_depth": 24],
-            ["codec": "flac", "channels": 2, "sample_rate": 48000, "bit_depth": 16],
-            ["codec": "flac", "channels": 2, "sample_rate": 44100, "bit_depth": 16],
             ["codec": "pcm", "channels": 2, "sample_rate": 48000, "bit_depth": 16],
             ["codec": "pcm", "channels": 2, "sample_rate": 44100, "bit_depth": 16]
         ]
@@ -362,7 +370,7 @@ final class SendspinClient: ObservableObject {
         ]
         if activeRoles.contains(SendspinBasics.playerRole) {
             statePayload["player"] = [
-                "output_delay_ms": 0,
+                "output_delay_ms": audioEngine.outputDelayMs,
                 "required_lead_time_ms": 120,
                 "min_buffer_ms": 120,
                 "supported_commands": []
@@ -376,11 +384,41 @@ final class SendspinClient: ObservableObject {
     private func handlePlayerChunk(_ body: Data) {
         // 协议错误：短于 13 字节必须关闭连接。
         guard body.count >= 13 else { silentClose(); return }
-        let timestamp = SendspinBasics.readBE64(body, at: 1)
-        let sendAhead = SendspinBasics.readBE32(body, at: 9)
-        _ = timestamp
-        _ = sendAhead
-        // M1：解析头部后丢弃负载；bit-perfect 直通管线在 #100 实现。
+        guard let timestamp = SendspinBasics.readBE64(body, at: 1),
+              let sendAhead = SendspinBasics.readBE32(body, at: 9) else {
+            silentClose(); return
+        }
+        let pcm = Data(body.dropFirst(13))
+        // 服务器时间戳 → 本地时钟，扣除输出延迟；迟到帧直接丢弃，不插帧/不变速。
+        let localTs = timeFilter.computeClientTime(timestamp) - Int64(audioEngine.outputDelayMs) * 1000
+        guard localTs >= nowUS() else { return }
+        audioEngine.enqueue(pcmData: pcm, localTime: localTs, sendAhead: sendAhead)
+    }
+
+    // MARK: - 流与命令
+
+    private func handleStreamStart(_ payload: [String: Any]) {
+        guard let p = payload["player"] as? [String: Any] else { return }
+        let codec = p["codec"] as? String ?? "pcm"
+        let sr = int(p["sample_rate"])
+        let ch = int(p["channels"])
+        let bd = int(p["bit_depth"])
+        audioEngine.configure(codec: codec, sampleRate: sr, channels: ch, bitDepth: bd)
+        audioEngine.start()
+    }
+
+    private func handleCommand(_ payload: [String: Any]) {
+        guard let p = payload["player"] as? [String: Any],
+              let cmd = p["command"] as? String else { return }
+        switch cmd {
+        case "mute":
+            if let muted = p["mute"] as? Bool { audioEngine.setMuted(muted) }
+        case "volume":
+            // bit-perfect：远程音量不在样本上衰减，仅记录（M2 占位）。
+            break
+        default:
+            break
+        }
     }
 
     // MARK: - 加密发送
@@ -422,6 +460,7 @@ final class SendspinClient: ObservableObject {
     private func teardown(notify: Bool) {
         burstTimer?.cancel()
         burstTimer = nil
+        audioEngine.stop()
         transport?.close()
         transport = nil
         handshake = nil
@@ -450,6 +489,10 @@ final class SendspinClient: ObservableObject {
 
     private func int64(_ value: Any?) -> Int64? {
         (value as? NSNumber)?.int64Value
+    }
+
+    private func int(_ value: Any?) -> Int {
+        (value as? NSNumber)?.intValue ?? 0
     }
 
     private func nowUS() -> Int64 {
