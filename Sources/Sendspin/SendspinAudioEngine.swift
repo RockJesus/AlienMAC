@@ -37,8 +37,10 @@ final class SendspinAudioEngine: ObservableObject {
     @Published var activeFormat: String?
     /// 是否有活动流。
     @Published var streaming: Bool = false
-    /// 上报给服务器的输出延迟（ms）。
-    @Published var outputDelayMs: Int = 0
+    /// 上报给服务器的输出延迟（ms）；跨重启/重连持久化（spec player/v1 output delay）。
+    @Published var outputDelayMs: Int = UserDefaults.standard.integer(forKey: Self.outputDelayKey)
+
+    private static let outputDelayKey = "sendspin.outputDelayMs"
 
     private let engine = AVAudioEngine()
     private var sourceNode: AVAudioSourceNode?
@@ -147,6 +149,13 @@ final class SendspinAudioEngine: ObservableObject {
     /// 硬静音：实时线程内提交全零帧，不在样本上做增益衰减。
     func setMuted(_ muted: Bool) {
         self.muted = muted
+    }
+
+    /// 设置输出延迟（ms），钳制到 0-5000 并持久化（spec：output_delay_ms 必须跨重启保留）。
+    func setOutputDelay(_ ms: Int) {
+        let clamped = max(0, min(5000, ms))
+        outputDelayMs = clamped
+        UserDefaults.standard.set(clamped, forKey: Self.outputDelayKey)
     }
 
     /// 清空空缓冲（seek / 换曲 / stream/clear）。

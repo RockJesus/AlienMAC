@@ -558,6 +558,11 @@ final class SendspinClient: ObservableObject {
         case "volume":
             // bit-perfect：远程音量不在样本上衰减，仅记录（M2 占位）。
             break
+        case "set_output_delay":
+            if let ms = (p["output_delay_ms"] as? NSNumber)?.intValue {
+                audioEngine.setOutputDelay(ms)
+                sendClientState()
+            }
         default:
             break
         }
