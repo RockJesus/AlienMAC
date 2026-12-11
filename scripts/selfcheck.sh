@@ -54,6 +54,7 @@ swiftc -O \
     -framework IOKit -framework CryptoKit \
     Sources/Services/SecretStore.swift \
     Sources/Sendspin/SendspinBasics.swift \
+    Sources/Sendspin/SendspinMessages.swift \
     Sources/Sendspin/TimeFilter.swift \
     Sources/Sendspin/SendspinIdentity.swift \
     Sources/Sendspin/NoiseCipherState.swift \

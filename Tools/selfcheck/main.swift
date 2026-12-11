@@ -553,6 +553,37 @@ let r1 = (try? cRecv.decrypt(ad: Data(), ciphertext: sealedI)) == secret
 let r2 = (try? iRecv.decrypt(ad: Data(), ciphertext: sealedC)) == secret
 check(r1 && r2, "Noise 传输双向互解")
 
+// MARK: - 消息信封 / 二进制封装 / 分片重组
+
+let envelopeData = SendspinMessage.encode(type: "client/hello", payload: ["name": "AlienMAC", "n": 3])!
+let envelope = SendspinMessage.decode(envelopeData)
+check(envelope?.type == "client/hello" && envelope?.payload["name"] as? String == "AlienMAC" && envelope?.payload["n"] as? Int == 3,
+      "JSON 信封编解码往返")
+
+let binBody = Data([0x01, 0x02, 0x03, 0x04])
+let wrapped = SendspinMessage.wrapBinary(type: SendspinBinType.playerChunk, body: binBody)
+let unwrapped = SendspinMessage.unwrapBinary(wrapped)
+check(unwrapped?.type == 4 && unwrapped?.body == binBody, "二进制类型前缀封装/解包")
+
+// 分片：首片 flags=0b10，orig_type=0；中间片 flags=0b00；末片 flags=0b01
+let reassembler = SendspinReassembler()
+let partA = Data("hello ".utf8)
+let partB = Data("send".utf8)
+let partC = Data("pin".utf8)
+var frag1 = Data([0b10, SendspinBinType.json]) + partA
+var frag2 = Data([0b00]) + partB
+var frag3 = Data([0b01]) + partC
+check(reassembler.feed(type: SendspinBinType.fragment, body: frag1) == nil, "首片未完成重组")
+check(reassembler.feed(type: SendspinBinType.fragment, body: frag2) == nil, "中间片未完成重组")
+let assembled = reassembler.feed(type: SendspinBinType.fragment, body: frag3)
+check(assembled?.type == SendspinBinType.json && assembled?.body == Data("hello sendpin".utf8),
+      "分片重组拼接完整消息")
+check(!reassembler.inFlight, "重组后清空在途状态")
+
+// 乱序：先到中间片应被拒绝
+let badReassembler = SendspinReassembler()
+check(badReassembler.feed(type: SendspinBinType.fragment, body: frag2) == nil, "缺首片的分片被丢弃")
+
 print("")
 print(failed == 0 ? "ALL \(passed) PASS" : "\(failed) FAILED / \(passed) PASS")
 exit(failed == 0 ? 0 : 1)

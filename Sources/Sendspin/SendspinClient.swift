@@ -1,0 +1,459 @@
+//
+//  SendspinClient.swift
+//  AlienMAC
+//
+//  Sendspin 客户端编排状态机（player@v1 角色）：
+//  发现 → WebSocket 连接 → init 交换 → Noise KKpsk2 握手 → hello/activate
+//  → 时钟同步 burst → client/state 上报。
+//  音频直通管线（#100）与配对闭环（#101）在此骨架上后续接入。
+//
+
+import Foundation
+import CryptoKit
+
+enum SendspinSessionState: String {
+    case idle
+    case connecting
+    case handshaking
+    case awaitingActivate
+    case synchronized
+    case active
+    case closed
+    case error
+}
+
+final class SendspinClient: ObservableObject {
+
+    static let shared = SendspinClient()
+
+    @Published var state: SendspinSessionState = .idle
+    @Published var serverName: String?
+    @Published var serverID: String?
+    /// 握手匹配的 PSK 类别：lt / pr / sn。
+    @Published var matchedCategory: String?
+    @Published var activeRoles: [String] = []
+    @Published var activities: [String] = []
+    @Published var available: Bool = true
+    @Published var timeSampleCount: Int = 0
+    @Published var statusText: String = "未连接"
+
+    private let identity = SendspinIdentity.shared
+    private var transport: SendspinTransport?
+    private var handshake: SendspinNoiseHandshake?
+    private var sendCipher: NoiseCipherState?
+    private var recvCipher: NoiseCipherState?
+    private let reassembler = SendspinReassembler()
+    private let timeFilter = SendspinTimeFilter()
+
+    private var endpoint: SendspinEndpoint?
+    private var prologueClient: Data?
+    private var prologueServer: Data?
+    private var encrypted = false
+    private var remoteStatic: Curve25519.KeyAgreement.PublicKey?
+    private var manualClose = false
+    private var reconnectAttempt = 0
+
+    // 时钟 burst 状态
+    private var timeBusy = false
+    private var pendingT1: Int64?
+    private var burstCount = 0
+    private var pendingMeasurements: [(m: TimeFilterMeasurement, maxError: Int64)] = []
+    private var burstTimer: DispatchSourceTimer?
+
+    private let queue = DispatchQueue(label: "com.alienmac.sendspin.client")
+
+    private let timebase: mach_timebase_info_data_t = {
+        var info = mach_timebase_info_data_t()
+        mach_timebase_info(&info)
+        return info
+    }()
+
+    private var localName: String { Host.current().localizedName ?? "AlienMAC" }
+
+    private var appVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
+    }
+
+    // MARK: - 连接 / 断开
+
+    func connect(_ endpoint: SendspinEndpoint) {
+        queue.async { self._connect(endpoint) }
+    }
+
+    func disconnect() {
+        manualClose = true
+        queue.async { self.teardown(notify: true) }
+    }
+
+    private func _connect(_ endpoint: SendspinEndpoint) {
+        teardown(notify: false)
+        self.endpoint = endpoint
+        manualClose = false
+
+        let transport = SendspinTransport()
+        transport.onMessage = { [weak self] msg, raw in
+            self?.queue.async { self?.handlePlaintext(msg, raw: raw) }
+        }
+        transport.onBinary = { [weak self] raw in
+            self?.queue.async { self?.handleRawBinary(raw) }
+        }
+        transport.onClose = { [weak self] err in
+            self?.queue.async { self?.handleClose(err) }
+        }
+        self.transport = transport
+
+        do {
+            try transport.connect(to: endpoint)
+        } catch {
+            publishState(.error, "连接失败：\(endpoint.host)")
+            return
+        }
+
+        publishState(.connecting, "正在与 \(endpoint.name) 握手…")
+
+        let initPayload: [String: Any] = [
+            "client_id": identity.clientID,
+            "version": 1,
+            "suite": SendspinBasics.suiteChaCha
+        ]
+        // prologue 必须是线上原始 JSON 字节，复用同一份编码结果。
+        prologueClient = transport.sendJSON(type: "client/init", payload: initPayload)
+    }
+
+    // MARK: - 明文阶段（init / Noise 握手消息）
+
+    private func handlePlaintext(_ msg: SendspinMessage, raw: Data) {
+        // 已切入加密通道后，任何明文 WS 消息都是静默失败。
+        if encrypted { silentClose(); return }
+        switch msg.type {
+        case "server/error":
+            let reason = msg.payload["reason"] as? String ?? "unknown"
+            publishState(.error, "服务器拒绝：\(reason)")
+            teardown(notify: false)
+
+        case "server/init":
+            guard let sid = msg.payload["server_id"] as? String,
+                  (msg.payload["version"] as? NSNumber)?.intValue == 1,
+                  let remote = NoiseDH.publicKey(from: sid) else {
+                silentClose()
+                return
+            }
+            serverID = sid
+            remoteStatic = remote
+            prologueServer = raw
+
+        case "noise/handshake":
+            guard let b64 = msg.payload["data"] as? String,
+                  let data = SendspinBasics.base64urlDecode(b64) else {
+                silentClose()
+                return
+            }
+            processNoiseMessage1(data)
+
+        default:
+            break
+        }
+    }
+
+    private func processNoiseMessage1(_ message1: Data) {
+        guard let remoteStatic, let prologueClient, let prologueServer else {
+            silentClose(); return
+        }
+        var prologue = Data()
+        prologue.append(prologueClient)
+        prologue.append(prologueServer)
+
+        let hs = SendspinNoiseHandshake(localStatic: identity.privateKey,
+                                        remoteStatic: remoteStatic,
+                                        prologue: prologue)
+        handshake = hs
+
+        let offer: NoiseHandshakeOffer
+        do {
+            offer = try hs.handleMessage1(message1)
+        } catch {
+            silentClose(); return
+        }
+
+        // 选 PSK：按类别 + psk_id 匹配；未命中回落 Sentinel。
+        var psk: Data
+        var category: String
+        if let matched = identity.matchPSK(pskID: offer.pskID, category: offer.pskCategory) {
+            if offer.pskCategory == "lt" {
+                // 长期记录必须与本次 server_id 绑定，mismatch 视为握手失败。
+                guard let recordServerID = matched.serverID, recordServerID == serverID else {
+                    silentClose(); return
+                }
+            }
+            psk = matched.psk
+            category = offer.pskCategory
+        } else {
+            psk = SendspinBasics.sentinelPSK
+            category = "sn"
+        }
+
+        do {
+            let msg2 = try hs.buildMessage2(psk: psk)
+            transport?.sendJSON(type: "noise/handshake",
+                                payload: ["data": SendspinBasics.base64urlEncode(msg2)])
+            let (send, recv) = try hs.transportSplit()
+            sendCipher = send
+            recvCipher = recv
+            encrypted = true
+            matchedCategory = category
+            publishState(.awaitingActivate, "加密通道已建立，等待服务器激活…")
+        } catch {
+            silentClose()
+        }
+    }
+
+    // MARK: - 加密阶段
+
+    private func handleRawBinary(_ frame: Data) {
+        guard encrypted, let recvCipher else { silentClose(); return }
+        let plaintext: Data
+        do {
+            plaintext = try recvCipher.decrypt(ad: Data(), ciphertext: frame)
+        } catch {
+            silentClose(); return
+        }
+        guard let unwrapped = SendspinMessage.unwrapBinary(plaintext) else { silentClose(); return }
+
+        switch unwrapped.type {
+        case SendspinBinType.json:
+            guard let msg = SendspinMessage.decode(unwrapped.body) else { silentClose(); return }
+            handleEncrypted(msg)
+        case SendspinBinType.fragment:
+            guard let assembled = reassembler.feed(type: SendspinBinType.fragment, body: unwrapped.body) else { return }
+            guard let msg = SendspinMessage.decode(assembled.body) else { return }
+            handleEncrypted(msg)
+        case SendspinBinType.playerChunk:
+            handlePlayerChunk(unwrapped.body)
+        default:
+            break
+        }
+    }
+
+    private func handleEncrypted(_ msg: SendspinMessage) {
+        switch msg.type {
+        case "server/hello":
+            serverName = msg.payload["name"] as? String
+            sendClientHello()
+
+        case "server/activate":
+            applyActivate(msg.payload)
+
+        case "server/time":
+            handleServerTime(msg.payload)
+
+        case "stream/start", "stream/clear", "stream/end",
+             "server/command", "group/update", "server/state":
+            // M1 留桩：音频管线（#100）与角色状态（#101）后续接入。
+            break
+
+        case "client/goodbye", "pair/abort":
+            handleClose(nil)
+
+        default:
+            break
+        }
+    }
+
+    // MARK: - Hello / 激活
+
+    private func sendClientHello() {
+        // bit-perfect 直通链路：只协商 FLAC / PCM；Opus 有损不进直通链路。
+        let formats: [[String: Any]] = [
+            ["codec": "flac", "channels": 2, "sample_rate": 48000, "bit_depth": 24],
+            ["codec": "flac", "channels": 2, "sample_rate": 44100, "bit_depth": 24],
+            ["codec": "flac", "channels": 2, "sample_rate": 48000, "bit_depth": 16],
+            ["codec": "flac", "channels": 2, "sample_rate": 44100, "bit_depth": 16],
+            ["codec": "pcm", "channels": 2, "sample_rate": 48000, "bit_depth": 16],
+            ["codec": "pcm", "channels": 2, "sample_rate": 44100, "bit_depth": 16]
+        ]
+
+        let hello: [String: Any] = [
+            "name": localName,
+            "device_info": [
+                "product_name": "AlienMAC",
+                "manufacturer": "RockJesus",
+                "software_version": appVersion
+            ],
+            "supported_roles": [SendspinBasics.playerRole],
+            "player@v1_support": [
+                "supported_formats": formats,
+                "buffer_capacity": 1024 * 1024
+            ],
+            "supported_pair_methods": ["pairing_psk": ["locations": ["device"]]],
+            "unpaired_access": ["enabled": true]
+        ]
+        sendEncryptedJSON(type: "client/hello", payload: hello)
+    }
+
+    private func applyActivate(_ payload: [String: Any]) {
+        activities = payload["activities"] as? [String] ?? []
+        activeRoles = payload["active_roles"] as? [String] ?? []
+        if activeRoles.contains(SendspinBasics.playerRole) {
+            startTimeBurst()
+        }
+        publishState(.awaitingActivate, "已激活角色：\(activeRoles.joined(separator: ", "))")
+    }
+
+    // MARK: - 时钟同步 burst
+
+    private func startTimeBurst() {
+        guard !timeBusy else { return }
+        burstCount = 0
+        sendTimeTick()
+    }
+
+    private func sendTimeTick() {
+        timeBusy = true
+        let t1 = nowUS()
+        pendingT1 = t1
+        sendEncryptedJSON(type: "client/time", payload: ["client_transmitted": t1])
+    }
+
+    private func handleServerTime(_ payload: [String: Any]) {
+        guard let t1 = pendingT1,
+              let t2 = int64(payload["server_received"]),
+              let t3 = int64(payload["server_transmitted"]),
+              let rt1 = int64(payload["client_transmitted"]), rt1 == t1 else { return }
+        let t4 = nowUS()
+        let measurement = TimeFilterMeasurement(t1: t1, t2: t2, t3: t3, t4: t4)
+        let maxError = ((t4 - t1) - (t3 - t2)) / 2
+        pendingMeasurements.append((measurement, maxError))
+        pendingT1 = nil
+        timeBusy = false
+        burstCount += 1
+
+        if burstCount < 8 {
+            queue.asyncAfter(deadline: .now() + 0.02) { self.sendTimeTick() }
+        } else {
+            // 规范：有效 burst 内只取 max_error 最低的测量喂滤波器。
+            if let best = pendingMeasurements.min(by: { $0.maxError < $1.maxError }) {
+                timeFilter.update(best.m)
+            }
+            pendingMeasurements.removeAll()
+            DispatchQueue.main.async { self.timeSampleCount = self.timeFilter.sampleCount }
+            publishState(.synchronized, "时钟已同步（\(self.timeFilter.sampleCount) 样本）")
+            sendClientState()
+            scheduleNextBurst()
+        }
+    }
+
+    private func scheduleNextBurst() {
+        burstTimer?.cancel()
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now() + 10)
+        timer.setEventHandler { [weak self] in self?.startTimeBurst() }
+        timer.resume()
+        burstTimer = timer
+    }
+
+    // MARK: - 状态上报
+
+    private func sendClientState() {
+        // player/source 激活后，滤波器 count≥1 才发首条 client/state。
+        guard timeFilter.sampleCount >= 1 else { return }
+        var statePayload: [String: Any] = [
+            "available": available,
+            "client": ["supported_commands": [], "name": localName]
+        ]
+        if activeRoles.contains(SendspinBasics.playerRole) {
+            statePayload["player"] = [
+                "output_delay_ms": 0,
+                "required_lead_time_ms": 120,
+                "min_buffer_ms": 120,
+                "supported_commands": []
+            ]
+        }
+        sendEncryptedJSON(type: "client/state", payload: statePayload)
+    }
+
+    // MARK: - 音频块（#100 接入）
+
+    private func handlePlayerChunk(_ body: Data) {
+        // 协议错误：短于 13 字节必须关闭连接。
+        guard body.count >= 13 else { silentClose(); return }
+        let timestamp = SendspinBasics.readBE64(body, at: 1)
+        let sendAhead = SendspinBasics.readBE32(body, at: 9)
+        _ = timestamp
+        _ = sendAhead
+        // M1：解析头部后丢弃负载；bit-perfect 直通管线在 #100 实现。
+    }
+
+    // MARK: - 加密发送
+
+    private func sendEncryptedJSON(type: String, payload: [String: Any]) {
+        guard let sendCipher,
+              let json = SendspinMessage.encode(type: type, payload: payload) else { return }
+        var frame = Data([SendspinBinType.json])
+        frame.append(json)
+        guard let sealed = try? sendCipher.encrypt(ad: Data(), plaintext: frame) else { return }
+        transport?.sendRawBinary(sealed)
+    }
+
+    // MARK: - 收尾
+
+    private func handleClose(_ error: Error?) {
+        let reason = error?.localizedDescription
+        publishState(.closed, reason == nil ? "连接已关闭" : "连接中断：\(reason!)")
+        let ep = endpoint
+        teardown(notify: false)
+        // 非主动断开：指数退避重连到同一服务器（封顶 30s）。
+        if !manualClose, let ep {
+            reconnectAttempt += 1
+            let delay = min(30.0, Double(1 << min(reconnectAttempt, 5)))
+            queue.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self, !self.manualClose else { return }
+                self._connect(ep)
+            }
+        }
+    }
+
+    private func silentClose() {
+        // 静默失败：不再发送任何消息，直接关闭；协议错误不自动重连。
+        manualClose = true
+        publishState(.closed, "协议错误，连接关闭")
+        teardown(notify: false)
+    }
+
+    private func teardown(notify: Bool) {
+        burstTimer?.cancel()
+        burstTimer = nil
+        transport?.close()
+        transport = nil
+        handshake = nil
+        sendCipher = nil
+        recvCipher = nil
+        reassembler.reset()
+        encrypted = false
+        remoteStatic = nil
+        prologueClient = nil
+        prologueServer = nil
+        pendingT1 = nil
+        timeBusy = false
+        burstCount = 0
+        pendingMeasurements.removeAll()
+        if !notify {
+            // 状态已由调用方发布。
+        }
+    }
+
+    private func publishState(_ state: SendspinSessionState, _ text: String) {
+        DispatchQueue.main.async {
+            self.state = state
+            self.statusText = text
+        }
+    }
+
+    private func int64(_ value: Any?) -> Int64? {
+        (value as? NSNumber)?.int64Value
+    }
+
+    private func nowUS() -> Int64 {
+        let t = mach_absolute_time()
+        return Int64(Double(t) * Double(timebase.numer) / Double(timebase.denom) / 1000)
+    }
+}

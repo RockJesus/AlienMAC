@@ -96,24 +96,30 @@ final class SendspinIdentity {
         persistRecords()
     }
 
-    /// 按 psk_id 反查 PSK 与其类别；返回 (psk, serverID 或 nil)。
-    /// 候选：pairing PSK（类别 pairing）+ 各长期 PSK（类别 lt）。
-    func matchPSK(pskID: String) -> (psk: Data, category: String, serverID: String?)? {
-        if SendspinBasics.pskID(of: pairingPSK) == pskID {
-            return (pairingPSK, "pairing", nil)
-        }
-        for (serverID, psk) in records {
-            if SendspinBasics.pskID(of: psk) == pskID {
-                recordAccess[serverID] = Date()
-                return (psk, "lt", serverID)
+    /// 按 psk_id 与类别反查 PSK；返回 (psk, serverID 或 nil)。
+    /// 类别：lt=长期记录，pr=配对 PSK；sn(Sentinel) 不入库，由调用方兜底。
+    func matchPSK(pskID: String, category: String) -> (psk: Data, serverID: String?)? {
+        switch category {
+        case "lt":
+            for (serverID, psk) in records {
+                if SendspinBasics.pskID(of: psk) == pskID {
+                    recordAccess[serverID] = Date()
+                    return (psk, serverID)
+                }
             }
+        case "pr":
+            if SendspinBasics.pskID(of: pairingPSK) == pskID {
+                return (pairingPSK, nil)
+            }
+        default:
+            break
         }
         return nil
     }
 
-    /// 当前全部候选 PSK 标识（握手第一轮需要让服务器知道本机持有哪些）。
+    /// 当前全部候选 PSK 标识（握手第一轮让服务器知道本机持有哪些）。
     var candidatePSKIDs: [(id: String, category: String)] {
-        var out: [(String, String)] = [(SendspinBasics.pskID(of: pairingPSK), "pairing")]
+        var out: [(String, String)] = [(SendspinBasics.pskID(of: pairingPSK), "pr")]
         for (serverID, psk) in records {
             out.append((SendspinBasics.pskID(of: psk), "lt"))
             _ = serverID
