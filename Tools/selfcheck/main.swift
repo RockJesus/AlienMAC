@@ -513,6 +513,7 @@ iState.mixHash(Data(serverStatic.publicKey.rawRepresentation))
 iState.mixHash(Data(clientStatic.publicKey.rawRepresentation))
 let iE = Curve25519.KeyAgreement.PrivateKey()
 iState.mixHash(Data(iE.publicKey.rawRepresentation))
+iState.mixKey(Data(iE.publicKey.rawRepresentation))
 iState.mixKey(NoiseDH.sharedSecret(local: iE, remote: clientStatic.publicKey))
 iState.mixKey(NoiseDH.sharedSecret(local: serverStatic, remote: clientStatic.publicKey))
 let noisePayload: [String: Any] = ["psk_id": noisePSKID, "psk_category": "lt"]
@@ -534,13 +535,14 @@ guard let msg2 = try? responder.buildMessage2(psk: noisePSK) else {
     check(false, "Noise msg2 生成"); exit(1)
 }
 
-iState.mixKeyAndHash(noisePSK)
 guard let rE = try? Curve25519.KeyAgreement.PublicKey(rawRepresentation: Data(msg2.prefix(32))) else {
     check(false, "Noise msg2 临时公钥解析"); exit(1)
 }
 iState.mixHash(Data(msg2.prefix(32)))
+iState.mixKey(Data(msg2.prefix(32)))
 iState.mixKey(NoiseDH.sharedSecret(local: iE, remote: rE))
 iState.mixKey(NoiseDH.sharedSecret(local: serverStatic, remote: rE))
+iState.mixKeyAndHash(noisePSK)
 let rPlain = (try? iState.decryptAndHash(Data(msg2.dropFirst(32)))) ?? Data()
 check(rPlain == Data("{}".utf8), "Noise msg2 解密为空对象")
 

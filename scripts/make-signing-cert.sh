@@ -34,7 +34,7 @@ OPENSSL_LEGACY=()
 if openssl version | grep -qE "OpenSSL 3|OpenSSL 4"; then
     OPENSSL_LEGACY=(-legacy -macalg sha1 -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES)
 fi
-openssl pkcs12 -export "${OPENSSL_LEGACY[@]}" -inkey key.pem -in cert.pem \
+openssl pkcs12 -export ${OPENSSL_LEGACY[@]+"${OPENSSL_LEGACY[@]}"} -inkey key.pem -in cert.pem \
     -out am.p12 -passout pass:amdev -name "$CN"
 
 echo "· 导入登录钥匙串"

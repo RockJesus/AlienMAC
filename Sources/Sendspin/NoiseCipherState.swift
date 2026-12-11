@@ -33,12 +33,16 @@ final class NoiseCipherState {
                                       nonce: noiseNonce(nonce),
                                       authenticating: ad)
         advanceNonce()
-        return box.combined
+        // 线上帧为 密文||tag（16B），不携带 nonce；nonce 由双方计数器派生。
+        return box.ciphertext + box.tag
     }
 
     func decrypt(ad: Data, ciphertext: Data) throws -> Data {
         guard let key else { throw NoiseError.missingKey }
-        let box = try ChaChaPoly.SealedBox(combined: ciphertext)
+        guard ciphertext.count >= 16 else { throw NoiseError.decryptFailed }
+        let tag = ciphertext.suffix(16)
+        let ct = ciphertext.dropLast(16)
+        let box = try ChaChaPoly.SealedBox(nonce: noiseNonce(nonce), ciphertext: Data(ct), tag: Data(tag))
         let plaintext = try ChaChaPoly.open(box, using: key, authenticating: ad)
         advanceNonce()
         return plaintext
@@ -65,9 +69,9 @@ final class NoiseCipherState {
 
 /// Noise SymmetricState：握手期间维护 h、链密钥 ck 与当前消息密钥。
 final class NoiseSymmetricState {
-    private var h: Data
-    private var ck: Data
-    private var key: SymmetricKey?
+    var h: Data
+    var ck: Data
+    var key: SymmetricKey?
 
     init(protocolName: String) {
         var name = Data(protocolName.utf8)
@@ -104,11 +108,14 @@ final class NoiseSymmetricState {
     /// psk2：同时混入链密钥与握手哈希。
     func mixKeyAndHash(_ psk: Data) {
         let out = hkdf(salt: ck, input: psk, count: 3)
+        // HKDF 三输出：out1=新链密钥 ck，out2=temp_h（混入握手哈希），out3=temp_k（消息密钥）。
         ck = Data(out.prefix(32))
-        key = SymmetricKey(data: Array(out.dropFirst(32).prefix(32)))
+        let tempH = Data(out.dropFirst(32).prefix(32))
+        let tempK = Data(out.dropFirst(64).prefix(32))
         var hh = h
-        hh.append(Data(out.dropFirst(64).prefix(32)))
+        hh.append(tempH)
         h = Data(SHA256.hash(data: hh).withUnsafeBytes { Data($0) })
+        key = SymmetricKey(data: Array(tempK))
     }
 
     /// 握手完成，拆出两个方向的传输 CipherState。
@@ -131,8 +138,9 @@ final class NoiseSymmetricState {
         }
         let ad = h
         let box = try ChaChaPoly.seal(plaintext, using: key, nonce: zeroNonce(), authenticating: ad)
-        mixHash(box.combined)
-        return box.combined
+        let sealed = box.ciphertext + box.tag
+        mixHash(sealed)
+        return sealed
     }
 
     func decryptAndHash(_ ciphertext: Data) throws -> Data {
@@ -140,8 +148,11 @@ final class NoiseSymmetricState {
             mixHash(ciphertext)
             return ciphertext
         }
+        guard ciphertext.count >= 16 else { throw NoiseError.decryptFailed }
         let ad = h
-        let box = try ChaChaPoly.SealedBox(combined: ciphertext)
+        let tag = ciphertext.suffix(16)
+        let ct = ciphertext.dropLast(16)
+        let box = try ChaChaPoly.SealedBox(nonce: zeroNonce(), ciphertext: Data(ct), tag: Data(tag))
         let plaintext = try ChaChaPoly.open(box, using: key, authenticating: ad)
         mixHash(ciphertext)
         return plaintext

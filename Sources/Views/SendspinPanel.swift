@@ -140,32 +140,10 @@ struct SendspinPanel: View {
     // MARK: - 手动直连
 
     private func connectManual() {
-        guard let endpoint = Self.parseManualEndpoint(manualAddress) else { return }
+        guard let endpoint = SendspinEndpoint.parse(manualAddress) else { return }
         client.connect(endpoint)
     }
 
-    /// 解析手动输入：支持 `host`、`host:port`、`ws://host:port/path`。
-    private static func parseManualEndpoint(_ input: String) -> SendspinEndpoint? {
-        var s = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !s.isEmpty else { return nil }
-        for prefix in ["wss://", "ws://", "https://", "http://"] {
-            if s.lowercased().hasPrefix(prefix) {
-                s = String(s.dropFirst(prefix.count))
-                break
-            }
-        }
-        var path = SendspinBasics.serverPath
-        if let slash = s.firstIndex(of: "/") {
-            let candidate = String(s[slash...])
-            if candidate.count > 1 { path = candidate }
-            s = String(s[..<slash])
-        }
-        let parts = s.split(separator: ":", omittingEmptySubsequences: false)
-        guard let host = parts.first, !host.isEmpty else { return nil }
-        var port = SendspinBasics.serverDefaultPort
-        if parts.count >= 2, let p = UInt16(parts[1]), p > 0 { port = p }
-        return SendspinEndpoint(name: String(host), host: String(host), port: port, path: path)
-    }
 
     private func infoRow(_ label: String, _ value: String) -> some View {
         HStack(spacing: 10) {

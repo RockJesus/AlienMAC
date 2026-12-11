@@ -312,6 +312,34 @@ final class WebBridge: ObservableObject {
             respond(conn, status: 200, type: "application/json; charset=utf-8",
                     body: Data(LocalAPI.stateJSON().utf8))
 
+        case ("GET", "/api/v1/sendspin/state"):
+            let c = SendspinClient.shared
+            let payload: [String: Any] = [
+                "state": c.state.rawValue,
+                "status": c.statusText,
+                "server_id": c.serverID ?? "",
+                "server_name": c.serverName ?? ""
+            ]
+            respond(conn, status: 200, type: "application/json; charset=utf-8",
+                    body: Data((LocalAPI.encode(payload) ?? "{}").utf8))
+
+        case ("POST", "/api/v1/sendspin/connect"):
+            let object = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:]
+            let addr = (object["address"] as? String) ?? (object["host"] as? String)
+            guard let endpoint = SendspinEndpoint.parse(addr ?? "") else {
+                respond(conn, status: 400, type: "application/json; charset=utf-8",
+                        body: Data("{\"ok\":false,\"error\":\"invalid-address\"}".utf8))
+                return
+            }
+            SendspinClient.shared.connect(endpoint)
+            respond(conn, status: 200, type: "application/json; charset=utf-8",
+                    body: Data("{\"ok\":true}".utf8))
+
+        case ("POST", "/api/v1/sendspin/disconnect"):
+            SendspinClient.shared.disconnect()
+            respond(conn, status: 200, type: "application/json; charset=utf-8",
+                    body: Data("{\"ok\":true}".utf8))
+
         default:
             guard method == "POST", path.hasPrefix("/api/v1/lights/") else {
                 respond(conn, status: 404, type: "application/json; charset=utf-8",

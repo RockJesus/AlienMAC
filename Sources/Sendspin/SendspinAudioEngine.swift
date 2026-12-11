@@ -39,8 +39,11 @@ final class SendspinAudioEngine: ObservableObject {
     @Published var streaming: Bool = false
     /// 上报给服务器的输出延迟（ms）；跨重启/重连持久化（spec player/v1 output delay）。
     @Published var outputDelayMs: Int = 0
+    /// 上报给服务器的音量（0-100，感知响度，非线性幅度）。
+    @Published var volume: Int = 100
 
     private static let outputDelayKey = "sendspin.outputDelayMs"
+    private static let volumeKey = "sendspin.volume"
 
     private let engine = AVAudioEngine()
     private var sourceNode: AVAudioSourceNode?
@@ -48,6 +51,8 @@ final class SendspinAudioEngine: ObservableObject {
     private var codec: SendspinAudioCodec = .pcm
     private var running = false
     private(set) var muted = false
+    /// 当前软件线性增益：amplitude=(volume/100)^1.5（spec player/v1）。volume=100 时为 1.0，不衰减。
+    private var amplitude: Double = 1.0
 
     private let queue = DispatchQueue(label: "com.alienmac.sendspin.audio")
     private let ringLock = NSLock()
@@ -68,6 +73,15 @@ final class SendspinAudioEngine: ObservableObject {
 
     private init() {
         outputDelayMs = UserDefaults.standard.integer(forKey: Self.outputDelayKey)
+        let storedVol = UserDefaults.standard.integer(forKey: Self.volumeKey)
+        volume = storedVol == 0 ? 100 : min(100, max(0, storedVol))
+        amplitude = Self.gain(forVolume: volume)
+    }
+
+    /// volume(0-100) → 线性幅度：`(volume/100)^1.5`（spec player/v1）。
+    private static func gain(forVolume volume: Int) -> Double {
+        let v = Double(min(100, max(0, volume))) / 100.0
+        return pow(v, 1.5)
     }
 
     /// 当前本机时钟（µs），与 client.nowUS() / 时间滤波器同基准（mach 绝对时间）。
@@ -91,6 +105,7 @@ final class SendspinAudioEngine: ObservableObject {
             guard let format = Self.makePCMFormat(sampleRate: Double(sampleRate),
                                                   channels: AVAudioChannelCount(channels),
                                                   bitDepth: bitDepth) else {
+                SendspinLog.write("configure: 格式构造失败 \(sampleRate)Hz \(channels)ch \(bitDepth)-bit")
                 self.publishFormat(codec: codec.rawValue, sampleRate: sampleRate,
                                    channels: channels, bitDepth: bitDepth, ok: false)
                 return
@@ -103,6 +118,7 @@ final class SendspinAudioEngine: ObservableObject {
             // 直通核对：输出设备当前采样率与源采样率一致才保持直通。
             let hwSampleRate = self.engine.outputNode.outputFormat(forBus: 0).sampleRate
             let match = abs(hwSampleRate - format.sampleRate) < 1.0
+            SendspinLog.write("configure: \(codec.rawValue) \(sampleRate)Hz \(channels)ch \(bitDepth)-bit 硬件=\(Int(hwSampleRate))Hz 直通=\(match)")
             self.publishFormat(codec: codec.rawValue, sampleRate: sampleRate,
                                channels: channels, bitDepth: bitDepth, ok: true)
             DispatchQueue.main.async { self.bitPerfect = match }
@@ -142,12 +158,22 @@ final class SendspinAudioEngine: ObservableObject {
 
     func start() {
         queue.async { [weak self] in
-            guard let self, self.format != nil, !self.running else { return }
+            guard let self else { return }
+            guard self.format != nil else {
+                SendspinLog.write("start: 无格式，跳过")
+                return
+            }
+            guard !self.running else {
+                SendspinLog.write("start: 已在运行")
+                return
+            }
             do {
                 try self.engine.start()
                 self.running = true
+                SendspinLog.write("start: 引擎已启动")
                 DispatchQueue.main.async { self.streaming = true }
             } catch {
+                SendspinLog.write("start: 引擎启动失败 \(error.localizedDescription)")
                 DispatchQueue.main.async { self.streaming = false }
             }
         }
@@ -165,8 +191,18 @@ final class SendspinAudioEngine: ObservableObject {
     }
 
     /// 硬静音：实时线程内提交全零帧，不在样本上做增益衰减。
+    /// mute 与 volume 相互独立：改音量不清除静音，改静音不改变音量（spec player/v1）。
     func setMuted(_ muted: Bool) {
         self.muted = muted
+    }
+
+    /// 设置远程音量（0-100，感知响度）；持久化，重连后按 spec 上报。
+    /// 仅更新线性增益，不触碰静音状态。
+    func setVolume(_ volume: Int) {
+        let clamped = min(100, max(0, volume))
+        self.volume = clamped
+        self.amplitude = Self.gain(forVolume: clamped)
+        UserDefaults.standard.set(clamped, forKey: Self.volumeKey)
     }
 
     /// 设置输出延迟（ms），钳制到 0-5000 并持久化（spec：output_delay_ms 必须跨重启保留）。
@@ -196,6 +232,7 @@ final class SendspinAudioEngine: ObservableObject {
     ///   - pcmData: 交错 PCM 样本字节。
     ///   - localTime: 经时间滤波器换算后的本地播放时刻（µs）。
     ///   - sendAhead: 服务器发送提前量（仅用于水位统计，M2 未用）。
+    private var enqueueCount = 0
     func enqueue(pcmData: Data, localTime: Int64, sendAhead: UInt32) {
         guard !pcmData.isEmpty else { return }
         ringLock.lock()
@@ -205,7 +242,14 @@ final class SendspinAudioEngine: ObservableObject {
         while total > capacity, chunks.count > 1 {
             total -= chunks.removeFirst().data.count
         }
+        let count = chunks.count
+        let now = nowMicros()
+        let aheadMs = (localTime - now) / 1000
         ringLock.unlock()
+        enqueueCount += 1
+        if enqueueCount == 1 || enqueueCount % 40 == 0 {
+            SendspinLog.write("enqueue #\(enqueueCount) pcm=\(pcmData.count)B 块=\(count) 提前=\(aheadMs)ms")
+        }
         _ = sendAhead
     }
 
@@ -224,15 +268,24 @@ final class SendspinAudioEngine: ObservableObject {
         }
         sourceNode = source
         engine.attach(source)
-        // 绕开 mainMixerNode：源节点直连输出节点。
-        engine.connect(source, to: engine.outputNode, format: format)
+        // 经主混音器连接输出：由引擎在源格式与硬件格式之间做格式转换/重采样，
+        // 避免直连 outputNode 在采样率不一致时链路不通。
+        engine.connect(source, to: engine.mainMixerNode, format: format)
     }
 
     /// 实时渲染回调：按本地时钟调度——到点块顺序拷贝，未来块等待填零，陈旧块丢弃；欠载填零。
+    private var renderCalls = 0
     private func render(frameCount: AVAudioFrameCount,
                         outputBuffer: UnsafeMutablePointer<AudioBufferList>) -> OSStatus {
         guard let format else { return noErr }
         let bytesPerFrame = Int(format.streamDescription.pointee.mBytesPerFrame)
+        renderCalls += 1
+        if renderCalls == 1 || renderCalls % 2000 == 0 {
+            ringLock.lock(); let c = chunks.count
+            let first = chunks.first?.localTime ?? 0; ringLock.unlock()
+            let diffMs = c > 0 ? (first - nowMicros()) / 1000 : 0
+            SendspinLog.write("render #\(renderCalls) 帧=\(frameCount) 块=\(c) 首块相对=\(diffMs)ms 格式=\(format.sampleRate)Hz")
+        }
         let buffers = UnsafeMutableAudioBufferListPointer(outputBuffer)
         guard let buffer = buffers.first, let dst = buffer.mData else { return noErr }
 
@@ -244,6 +297,8 @@ final class SendspinAudioEngine: ObservableObject {
         let now = nowMicros()
         var framesRemaining = Int(frameCount)
         var dstOffset = 0
+        var firstRemain = 0
+        var firstRemainFrames = 0
         ringLock.lock()
         while framesRemaining > 0 {
             guard var chunk = chunks.first else { break }
@@ -257,6 +312,7 @@ final class SendspinAudioEngine: ObservableObject {
 
             let remainBytes = chunk.data.count - chunk.offset
             let remainFrames = remainBytes / bytesPerFrame
+            firstRemain = remainBytes; firstRemainFrames = remainFrames
             if remainFrames <= 0 {
                 chunks.removeFirst()
                 continue
@@ -279,12 +335,51 @@ final class SendspinAudioEngine: ObservableObject {
         }
         ringLock.unlock()
 
+        if renderCalls == 1 || renderCalls % 2000 == 0 {
+            SendspinLog.write("render 拷贝: 剩余字节=\(firstRemain) 帧=\(firstRemainFrames) bpf=\(bytesPerFrame) dst=\(dstOffset)/\(Int(buffer.mDataByteSize))")
+        }
+
+        // 软件音量：仅当增益 <1 时对已写入样本做幅度缩放；volume=100 增益 1.0 直通不处理。
+        if dstOffset > 0, amplitude < 0.999999 {
+            applyGain(to: UnsafeMutableRawPointer(dst), bytes: dstOffset)
+        }
+
         // 欠载部分填零，不插帧/不变速。
         let zeroBytes = Int(buffer.mDataByteSize) - dstOffset
         if zeroBytes > 0 {
             memset(UnsafeMutableRawPointer(dst).advanced(by: dstOffset), 0, zeroBytes)
         }
         return noErr
+    }
+
+    /// 对已写入 PCM 样本施加线性增益（16-bit Int16 / 24-bit packed）。实时线程内调用。
+    private func applyGain(to dst: UnsafeMutableRawPointer, bytes: Int) {
+        let bits = Int(format?.streamDescription.pointee.mBitsPerChannel ?? 16)
+        if bits == 16 {
+            var ptr = dst.assumingMemoryBound(to: Int16.self)
+            let samples = bytes / 2
+            for _ in 0..<samples {
+                let scaled = Double(ptr.pointee) * amplitude
+                ptr.pointee = Int16(max(-32768, min(32767, scaled.rounded())))
+                ptr = ptr.advanced(by: 1)
+            }
+        } else if bits == 24 {
+            var off = 0
+            while off + 3 <= bytes {
+                let lo = dst.load(fromByteOffset: off, as: UInt8.self)
+                let mid = dst.load(fromByteOffset: off + 1, as: UInt8.self)
+                let hi = dst.load(fromByteOffset: off + 2, as: UInt8.self)
+                var raw = Int32(lo) | (Int32(mid) << 8) | (Int32(hi) << 16)
+                if raw & 0x800000 != 0 { raw -= 0x1000000 }
+                let scaled = Double(raw) * amplitude
+                var out = Int32(max(-8388608, min(8388607, scaled.rounded())))
+                if out < 0 { out += 0x1000000 }
+                dst.storeBytes(of: UInt8(out & 0xff), toByteOffset: off, as: UInt8.self)
+                dst.storeBytes(of: UInt8((out >> 8) & 0xff), toByteOffset: off + 1, as: UInt8.self)
+                dst.storeBytes(of: UInt8((out >> 16) & 0xff), toByteOffset: off + 2, as: UInt8.self)
+                off += 3
+            }
+        }
     }
 
     private func publishFormat(codec: String, sampleRate: Int, channels: Int, bitDepth: Int, ok: Bool) {

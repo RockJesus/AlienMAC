@@ -87,6 +87,8 @@ final class SendspinClient: ObservableObject {
 
     private init() {
         persistedName = UserDefaults.standard.string(forKey: Self.displayNameKey)
+        SendspinLog.reset()
+        SendspinLog.write("进程启动 client_id=\(identity.clientID)")
     }
 
     private var appVersion: String {
@@ -116,13 +118,15 @@ final class SendspinClient: ObservableObject {
         teardown(notify: false)
         self.endpoint = endpoint
         manualClose = false
+        SendspinLog.write("connect -> \(endpoint.host):\(endpoint.port) \(endpoint.path)")
 
         let transport = SendspinTransport()
         transport.onMessage = { [weak self] msg, raw in
             self?.queue.async { self?.handlePlaintext(msg, raw: raw) }
         }
         transport.onBinary = { [weak self] raw in
-            self?.queue.async { self?.handleRawBinary(raw) }
+            let data = Data(raw)   // 入队前独立拷贝，避免跨队列共享 URLSession 缓冲
+            self?.queue.async { self?.handleRawBinary(data) }
         }
         transport.onClose = { [weak self] err in
             self?.queue.async { self?.handleClose(err) }
@@ -153,9 +157,11 @@ final class SendspinClient: ObservableObject {
     private func handlePlaintext(_ msg: SendspinMessage, raw: Data) {
         // 已切入加密通道后，任何明文 WS 消息都是静默失败。
         if encrypted { silentClose(); return }
+        SendspinLog.write("明文消息: \(msg.type) (\(raw.count)B)")
         switch msg.type {
         case "server/error":
             let reason = msg.payload["reason"] as? String ?? "unknown"
+            SendspinLog.write("server/error: \(reason)")
             publishState(.error, "服务器拒绝：\(reason)")
             teardown(notify: false)
 
@@ -163,9 +169,11 @@ final class SendspinClient: ObservableObject {
             guard let sid = msg.payload["server_id"] as? String,
                   (msg.payload["version"] as? NSNumber)?.intValue == 1,
                   let remote = NoiseDH.publicKey(from: sid) else {
+                SendspinLog.write("server/init 解析失败")
                 silentClose()
                 return
             }
+            SendspinLog.write("server/init ok sid=\(sid)")
             serverID = sid
             remoteStatic = remote
             prologueServer = raw
@@ -173,6 +181,7 @@ final class SendspinClient: ObservableObject {
         case "noise/handshake":
             guard let b64 = msg.payload["data"] as? String,
                   let data = SendspinBasics.base64urlDecode(b64) else {
+                SendspinLog.write("noise msg1 解码失败")
                 silentClose()
                 return
             }
@@ -185,8 +194,10 @@ final class SendspinClient: ObservableObject {
 
     private func processNoiseMessage1(_ message1: Data) {
         guard let remoteStatic, let prologueClient, let prologueServer else {
+            SendspinLog.write("msg1 缺少前置静态/prologue")
             silentClose(); return
         }
+        SendspinLog.write("msg1 长度=\(message1.count)")
         var prologue = Data()
         prologue.append(prologueClient)
         prologue.append(prologueServer)
@@ -200,8 +211,10 @@ final class SendspinClient: ObservableObject {
         do {
             offer = try hs.handleMessage1(message1)
         } catch {
+            SendspinLog.write("msg1 解析失败: \(error.localizedDescription)")
             silentClose(); return
         }
+        SendspinLog.write("msg1 offer psk_id=\(offer.pskID) category=\(offer.pskCategory)")
 
         // 选 PSK：按类别 + psk_id 匹配；未命中回落 Sentinel。
         var psk: Data
@@ -210,18 +223,22 @@ final class SendspinClient: ObservableObject {
             if offer.pskCategory == "lt" {
                 // 长期记录必须与本次 server_id 绑定，mismatch 视为握手失败。
                 guard let recordServerID = matched.serverID, recordServerID == serverID else {
+                    SendspinLog.write("lt PSK 与 server_id 绑定不一致")
                     silentClose(); return
                 }
             }
             psk = matched.psk
             category = offer.pskCategory
+            SendspinLog.write("PSK 命中: \(category)")
         } else {
             psk = SendspinBasics.sentinelPSK
             category = "sn"
+            SendspinLog.write("PSK 未命中，回落 Sentinel")
         }
 
         do {
             let msg2 = try hs.buildMessage2(psk: psk)
+            SendspinLog.write("msg2 长度=\(msg2.count)，发送噪声响应")
             transport?.sendJSON(type: "noise/handshake",
                                 payload: ["data": SendspinBasics.base64urlEncode(msg2)])
             let (send, recv) = try hs.transportSplit()
@@ -229,8 +246,10 @@ final class SendspinClient: ObservableObject {
             recvCipher = recv
             encrypted = true
             matchedCategory = category
+            SendspinLog.write("加密通道已建立，等待激活")
             publishState(.awaitingActivate, "加密通道已建立，等待服务器激活…")
         } catch {
+            SendspinLog.write("msg2/派生失败: \(error.localizedDescription)")
             silentClose()
         }
     }
@@ -238,38 +257,54 @@ final class SendspinClient: ObservableObject {
     // MARK: - 加密阶段
 
     private func handleRawBinary(_ frame: Data) {
-        guard encrypted, let recvCipher else { silentClose(); return }
+        guard encrypted, let recvCipher else {
+            SendspinLog.write("二进制帧 \(frame.count)B 但未建立加密通道，关闭")
+            silentClose(); return
+        }
         let plaintext: Data
         do {
             plaintext = try recvCipher.decrypt(ad: Data(), ciphertext: frame)
         } catch {
+            SendspinLog.write("二进制帧 \(frame.count)B 解密失败: \(error.localizedDescription)")
             silentClose(); return
         }
-        guard let unwrapped = SendspinMessage.unwrapBinary(plaintext) else { silentClose(); return }
+        guard let unwrapped = SendspinMessage.unwrapBinary(plaintext) else {
+            SendspinLog.write("解密后空明文，关闭")
+            silentClose(); return
+        }
+        SendspinLog.write("二进制帧 \(frame.count)B 解密后 \(plaintext.count)B 类型=\(unwrapped.type)")
 
         switch unwrapped.type {
         case SendspinBinType.json:
-            guard let msg = SendspinMessage.decode(unwrapped.body) else { silentClose(); return }
+            guard let msg = SendspinMessage.decode(unwrapped.body) else {
+                SendspinLog.write("json 二进制体解码失败: \(unwrapped.body.count)B")
+                silentClose(); return }
             handleEncrypted(msg)
         case SendspinBinType.fragment:
             guard let assembled = reassembler.feed(type: SendspinBinType.fragment, body: unwrapped.body) else { return }
-            guard let msg = SendspinMessage.decode(assembled.body) else { return }
+            guard let msg = SendspinMessage.decode(assembled.body) else {
+                SendspinLog.write("分片重组后解码失败")
+                return }
             handleEncrypted(msg)
         case SendspinBinType.playerChunk:
             handlePlayerChunk(unwrapped.body)
         default:
+            SendspinLog.write("忽略未实现二进制类型 \(unwrapped.type)，body=\(unwrapped.body.count)B")
             break
         }
     }
 
     private func handleEncrypted(_ msg: SendspinMessage) {
+        SendspinLog.write("加密消息: \(msg.type)")
         switch msg.type {
         case "server/hello":
             cancelHandshakeTimeout()
             serverName = msg.payload["name"] as? String
+            SendspinLog.write("server/hello payload=\(msg.payload)")
             sendClientHello()
 
         case "server/activate":
+            SendspinLog.write("server/activate payload=\(msg.payload)")
             applyActivate(msg.payload)
 
         case "server/time":
@@ -285,6 +320,7 @@ final class SendspinClient: ObservableObject {
             audioEngine.stop()
 
         case "server/command":
+            SendspinLog.write("server/command payload=\(msg.payload)")
             handleCommand(msg.payload)
 
         case "server/pair-finalize":
@@ -323,17 +359,30 @@ final class SendspinClient: ObservableObject {
             ["codec": "pcm", "channels": 1, "sample_rate": 44100, "bit_depth": 16]
         ]
 
+        // player@v1 支持能力：列出本端可接受的命令（与 client/state player 段一致）。
+        let playerSupportCommands: [String] = ["mute", "volume"]
+
+        // 后端（MA 2.10.16）按启发式区分 standalone native 播放器：product_name 命中
+        // {Web Browser, Web Player, Mobile Application, PWA} 或 manufacturer=="Music Assistant"
+        // 即判为 web/app 原生播放器；其余一律降级为 PROTOCOL 协议设备、被 universal_player 包壳。
+        // 复刻官方 companion 上报 manufacturer，使其被识别为可独立播放的原生 player。
+        var deviceInfo: [String: Any] = [
+            "product_name": "AlienMAC",
+            "manufacturer": "Music Assistant",
+            "software_version": appVersion
+        ]
+        if let mac = SendspinBasics.primaryHardwareMAC() {
+            deviceInfo["mac_address"] = mac
+        }
+
         let hello: [String: Any] = [
             "name": localName,
-            "device_info": [
-                "product_name": "AlienMAC",
-                "manufacturer": "RockJesus",
-                "software_version": appVersion
-            ],
+            "device_info": deviceInfo,
             "supported_roles": [SendspinBasics.playerRole],
             "player@v1_support": [
                 "supported_formats": formats,
-                "buffer_capacity": 1024 * 1024
+                "buffer_capacity": 1024 * 1024,
+                "supported_commands": playerSupportCommands
             ],
             "supported_pair_methods": ["pairing_psk": ["locations": ["device"]]],
             "unpaired_access": ["enabled": true]
@@ -529,13 +578,14 @@ final class SendspinClient: ObservableObject {
         ]
         if activeRoles.contains(SendspinBasics.playerRole) {
             // 持有配对记录的客户端在未配对会话不得列 set_output_delay（spec player/v1 output delay）。
-            var playerCommands: [String] = ["mute"]
+            var playerCommands: [String] = ["mute", "volume"]
             if !identity.hasAnyRecord { playerCommands.append("set_output_delay") }
             statePayload["player"] = [
                 "output_delay_ms": audioEngine.outputDelayMs,
                 "required_lead_time_ms": 120,
                 "min_buffer_ms": 120,
                 "supported_commands": playerCommands,
+                "volume": audioEngine.volume,
                 "muted": audioEngine.muted
             ]
         }
@@ -545,27 +595,39 @@ final class SendspinClient: ObservableObject {
     // MARK: - 音频块（#100 接入）
 
     private func handlePlayerChunk(_ body: Data) {
-        // 协议错误：短于 13 字节必须关闭连接。
-        guard body.count >= 13 else { silentClose(); return }
-        guard let timestamp = SendspinBasics.readBE64(body, at: 1),
-              let sendAhead = SendspinBasics.readBE32(body, at: 9) else {
+        let head = body.prefix(12).map { String(format: "%02x", $0) }.joined()
+        SendspinLog.write("playerChunk 到达 body=\(body.count)B head=\(head)")
+        // 协议错误：短于 12 字节（timestamp 8 + send_ahead 4）必须关闭连接。
+        guard body.count >= 12 else {
+            SendspinLog.write("playerChunk 过短 \(body.count)B，关闭")
+            silentClose(); return }
+        guard let timestamp = SendspinBasics.readBE64(body, at: 0),
+              let sendAhead = SendspinBasics.readBE32(body, at: 8) else {
+            SendspinLog.write("playerChunk 时间戳解析失败")
             silentClose(); return
         }
-        let pcm = Data(body.dropFirst(13))
+        let pcm = Data(body.dropFirst(12))
         // 服务器时间戳 → 本地时钟，扣除输出延迟；迟到帧直接丢弃，不插帧/不变速。
         let localTs = timeFilter.computeClientTime(timestamp) - Int64(audioEngine.outputDelayMs) * 1000
-        guard localTs >= nowUS() else { return }
+        SendspinLog.write("playerChunk 解析 ts=\(timestamp) ahead=\(sendAhead) pcm=\(pcm.count)B local=\(localTs)")
+        if localTs < nowUS() {
+            SendspinLog.write("playerChunk 迟到丢弃 pcm=\(pcm.count)B")
+            return
+        }
         audioEngine.enqueue(pcmData: pcm, localTime: localTs, sendAhead: sendAhead)
     }
 
     // MARK: - 流与命令
 
     private func handleStreamStart(_ payload: [String: Any]) {
-        guard let p = payload["player"] as? [String: Any] else { return }
+        guard let p = payload["player"] as? [String: Any] else {
+            SendspinLog.write("stream/start 缺 player 段: \(payload)")
+            return }
         let codec = p["codec"] as? String ?? "pcm"
         let sr = int(p["sample_rate"])
         let ch = int(p["channels"])
         let bd = int(p["bit_depth"])
+        SendspinLog.write("stream/start codec=\(codec) \(sr)Hz \(ch)ch \(bd)-bit")
         audioEngine.configure(codec: codec, sampleRate: sr, channels: ch, bitDepth: bd)
         audioEngine.start()
     }
@@ -591,10 +653,15 @@ final class SendspinClient: ObservableObject {
               let cmd = p["command"] as? String else { return }
         switch cmd {
         case "mute":
-            if let muted = p["mute"] as? Bool { audioEngine.setMuted(muted) }
+            if let muted = p["mute"] as? Bool {
+                audioEngine.setMuted(muted)
+                sendClientState()
+            }
         case "volume":
-            // bit-perfect：远程音量不在样本上衰减，仅记录（M2 占位）。
-            break
+            if let vol = (p["volume"] as? NSNumber)?.intValue {
+                audioEngine.setVolume(vol)
+                sendClientState()
+            }
         case "set_output_delay":
             if let ms = (p["output_delay_ms"] as? NSNumber)?.intValue {
                 audioEngine.setOutputDelay(ms)
@@ -621,7 +688,10 @@ final class SendspinClient: ObservableObject {
               let json = SendspinMessage.encode(type: type, payload: payload) else { return }
         var frame = Data([SendspinBinType.json])
         frame.append(json)
-        guard let sealed = try? sendCipher.encrypt(ad: Data(), plaintext: frame) else { return }
+        guard let sealed = try? sendCipher.encrypt(ad: Data(), plaintext: frame) else {
+            SendspinLog.write("加密发送失败: \(type)"); return
+        }
+        SendspinLog.write("发送加密消息: \(type)")
         transport?.sendRawBinary(sealed)
     }
 
@@ -629,6 +699,7 @@ final class SendspinClient: ObservableObject {
 
     private func handleClose(_ error: Error?) {
         let reason = error?.localizedDescription
+        SendspinLog.write("连接关闭: \(reason ?? "无错误")")
         publishState(.closed, reason == nil ? "连接已关闭" : "连接中断：\(reason!)")
         let ep = endpoint
         teardown(notify: false)
@@ -645,6 +716,7 @@ final class SendspinClient: ObservableObject {
 
     private func silentClose() {
         // 静默失败：不再发送任何消息，直接关闭；协议错误不自动重连。
+        SendspinLog.write("静默失败关闭")
         manualClose = true
         publishState(.closed, "协议错误，连接关闭")
         teardown(notify: false)
@@ -679,6 +751,7 @@ final class SendspinClient: ObservableObject {
     }
 
     private func publishState(_ state: SendspinSessionState, _ text: String) {
+        NSLog("[Sendspin] state=\(state.rawValue) \(text)")
         DispatchQueue.main.async {
             self.state = state
             self.statusText = text

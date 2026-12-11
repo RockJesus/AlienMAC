@@ -25,6 +25,29 @@ struct SendspinEndpoint: Identifiable, Equatable {
         comp.path = path.isEmpty ? SendspinBasics.serverPath : path
         return comp.url
     }
+
+    /// 解析手动输入：支持 `host`、`host:port`、`ws://host:port/path`。
+    static func parse(_ input: String) -> SendspinEndpoint? {
+        var s = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !s.isEmpty else { return nil }
+        for prefix in ["wss://", "ws://", "https://", "http://"] {
+            if s.lowercased().hasPrefix(prefix) {
+                s = String(s.dropFirst(prefix.count))
+                break
+            }
+        }
+        var path = SendspinBasics.serverPath
+        if let slash = s.firstIndex(of: "/") {
+            let candidate = String(s[slash...])
+            if candidate.count > 1 { path = candidate }
+            s = String(s[..<slash])
+        }
+        let parts = s.split(separator: ":", omittingEmptySubsequences: false)
+        guard let host = parts.first, !host.isEmpty else { return nil }
+        var port = SendspinBasics.serverDefaultPort
+        if parts.count >= 2, let p = UInt16(parts[1]), p > 0 { port = p }
+        return SendspinEndpoint(name: String(host), host: String(host), port: port, path: path)
+    }
 }
 
 /// Bonjour 浏览局域网内的 Sendspin 服务器。
@@ -35,36 +58,38 @@ final class SendspinDiscovery: NSObject, NetServiceBrowserDelegate, NetServiceDe
 
     private let browser = NetServiceBrowser()
     private var resolving: [NetService] = []
-    private let queue = DispatchQueue(label: "com.alienmac.sendspin.discovery")
 
     func start() {
         stop()
-        queue.async { [weak self] in
+        // NetServiceBrowser 必须在主线程（带 RunLoop）调度，后台 queue 无 RunLoop 会导致 delegate 不回调。
+        DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.browser.delegate = self
             self.browser.searchForServices(ofType: "_sendspin-server._tcp.", inDomain: "local.")
-            DispatchQueue.main.async { self.isSearching = true }
+            self.isSearching = true
         }
     }
 
     func stop() {
-        queue.async { [weak self] in
+        DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.browser.stop()
             self.resolving.removeAll()
-            DispatchQueue.main.async { self.isSearching = false }
+            self.isSearching = false
         }
     }
 
     // MARK: - NetServiceBrowserDelegate
 
     func netServiceBrowser(_ browser: NetServiceBrowser, didFind service: NetService, moreComing: Bool) {
+        NSLog("[Sendspin] 发现服务: \(service.name)")
         service.delegate = self
         resolving.append(service)
         service.resolve(withTimeout: 5)
     }
 
     func netServiceBrowser(_ browser: NetServiceBrowser, didRemove service: NetService, moreComing: Bool) {
+        NSLog("[Sendspin] 移除服务: \(service.name)")
         resolving.removeAll { $0.name == service.name }
         DispatchQueue.main.async { [weak self] in
             self?.endpoints.removeAll { $0.name == service.name }
@@ -72,13 +97,17 @@ final class SendspinDiscovery: NSObject, NetServiceBrowserDelegate, NetServiceDe
     }
 
     func netServiceDidResolveAddress(_ sender: NetService) {
-        guard let host = Self.ipv4(from: sender.addresses), sender.port > 0 else { return }
+        guard let host = Self.ipv4(from: sender.addresses), sender.port > 0 else {
+            NSLog("[Sendspin] 解析失败（无 IPv4 地址）: \(sender.name)")
+            return
+        }
         let txt = Self.parseTXTRecord(sender.txtRecordData())
         let endpoint = SendspinEndpoint(
             name: txt["name"] ?? sender.name,
             host: host,
             port: UInt16(sender.port),
             path: txt["path"] ?? SendspinBasics.serverPath)
+        NSLog("[Sendspin] 解析成功: \(endpoint.host):\(endpoint.port) \(endpoint.path)")
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.endpoints.removeAll { $0.id == endpoint.id }
@@ -142,6 +171,7 @@ final class SendspinTransport {
 
     func connect(to endpoint: SendspinEndpoint) throws {
         guard let url = endpoint.wsURL else { throw TransportError.invalidURL }
+        SendspinLog.write("WS 连接 \(url.absoluteString)")
         let session = URLSession(configuration: .default)
         self.session = session
         let task = session.webSocketTask(with: url)
@@ -196,11 +226,14 @@ final class SendspinTransport {
                             self.onMessage?(msg, data)
                         }
                     case .data(let data):
+                        SendspinLog.write("收到二进制帧 \(data.count)B")
                         self.onBinary?(data)
                     @unknown default:
                         break
                     }
                 } catch {
+                    let ns = error as NSError
+                    SendspinLog.write("接收循环错误: \(error.localizedDescription) [code=\(ns.code) domain=\(ns.domain)]")
                     self.onClose?(error)
                     return
                 }

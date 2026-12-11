@@ -55,6 +55,8 @@ final class SendspinNoiseHandshake {
         remoteEphemeral = remoteE
 
         state.mixHash(Data(ePubData))
+        // psk 握手：e 公钥除混入握手哈希外，还要混入链密钥（与参考 Noise 库行为一致）。
+        state.mixKey(Data(ePubData))
         // es：initiator 临时公钥 × responder 静态私钥
         let es = NoiseDH.sharedSecret(local: localStatic, remote: remoteE)
         let ss = NoiseDH.sharedSecret(local: localStatic, remote: remoteStatic)
@@ -76,22 +78,20 @@ final class SendspinNoiseHandshake {
     func buildMessage2(psk: Data) throws -> Data {
         guard offer != nil else { throw NoiseError.decryptFailed }
 
-        // psk2：在第二条消息混入 PSK。
-        state.mixKeyAndHash(psk)
-
         let localE = Curve25519.KeyAgreement.PrivateKey()
         ephemeral = localE
         let ePub = Data(localE.publicKey.rawRepresentation)
         state.mixHash(ePub)
+        // psk 握手：e 公钥除混入握手哈希外，还要混入链密钥。
+        state.mixKey(ePub)
 
-        // ee：responder 临时 × initiator 临时
-        if let remoteE = remoteEphemeral {
-            state.mixKey(NoiseDH.sharedSecret(local: localE, remote: remoteE))
-            // se：responder 临时 × initiator 静态
-            state.mixKey(NoiseDH.sharedSecret(local: localE, remote: remoteStatic))
-        } else {
-            throw NoiseError.decryptFailed
-        }
+        // ee：responder 临时 × initiator 临时；se：responder 临时 × initiator 静态
+        guard let remoteE = remoteEphemeral else { throw NoiseError.decryptFailed }
+        state.mixKey(NoiseDH.sharedSecret(local: localE, remote: remoteE))
+        state.mixKey(NoiseDH.sharedSecret(local: localE, remote: remoteStatic))
+
+        // psk2：PSK 在第二条消息末尾（se 之后）混入。
+        state.mixKeyAndHash(psk)
 
         let payload = try state.encryptAndHash(plaintext: Data("{}".utf8))
         return ePub + payload

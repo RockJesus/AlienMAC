@@ -8,6 +8,11 @@
 
 import Foundation
 import CryptoKit
+import Darwin
+#if canImport(ifaddrs)
+#endif
+#if canImport(netif)
+#endif
 
 enum SendspinBasics {
 
@@ -126,6 +131,43 @@ enum SendspinBasics {
         return (clientKey: payload.prefix(32), pairingPSK: payload.subdata(in: 32..<64))
     }
 
+    // MARK: - 本机硬件 MAC（hello device_info.mac_address）
+
+    /// 取首个处于 UP 状态的物理以太网接口（en 序列，优先 en0）的 MAC，
+    /// 返回小写冒号分隔形式（spec：`aa:bb:cc:dd:ee:ff`）。
+    /// 跳过 loopback/awdl/llw/utun/gif/stf 等非物理链路。
+    static func primaryHardwareMAC() -> String? {
+        var addrs: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&addrs) == 0, let first = addrs else { return nil }
+        defer { freeifaddrs(addrs) }
+
+        var fallback: String?
+        var ptr: UnsafeMutablePointer<ifaddrs>? = first
+        while let ifa = ptr?.pointee {
+            let name = String(cString: ifa.ifa_name)
+            if name.hasPrefix("en"), (ifa.ifa_flags & UInt32(IFF_UP)) != 0,
+               let mac = linkLayerMAC(ifa: ifa) {
+                if name == "en0" { return mac }
+                if fallback == nil { fallback = mac }
+            }
+            ptr = ifa.ifa_next
+        }
+        return fallback
+    }
+
+    private static func linkLayerMAC(ifa: ifaddrs) -> String? {
+        guard let sa = ifa.ifa_addr?.withMemoryRebound(to: sockaddr_dl.self, capacity: 1, { $0 }) else { return nil }
+        let dl = sa.pointee
+        guard dl.sdl_family == AF_LINK, dl.sdl_alen == 6 else { return nil }
+        // sockaddr_dl 头部 8 字节（len/family/index/type/nlen/alen/slen），
+        // sdl_data 先放接口名（长度 sdl_nlen），MAC 紧跟其后。
+        let base = UnsafeRawPointer(sa)
+        let dataOff = 8 + Int(dl.sdl_nlen)
+        var bytes: [UInt8] = []
+        for i in 0..<6 { bytes.append(base.load(fromByteOffset: dataOff + i, as: UInt8.self)) }
+        return bytes.map { String(format: "%02x", $0) }.joined(separator: ":")
+    }
+
     // MARK: - 大端字节序
 
     static func writeBE64(_ value: Int64, into out: inout Data) {
@@ -140,13 +182,21 @@ enum SendspinBasics {
 
     static func readBE64(_ data: Data, at offset: Int) -> Int64? {
         guard data.count >= offset + 8 else { return nil }
-        let slice = data.subdata(in: offset..<offset + 8)
-        return slice.withUnsafeBytes { $0.loadUnaligned(as: Int64.self).bigEndian }
+        return data.withUnsafeBytes { raw -> Int64? in
+            guard raw.count >= offset + 8 else { return nil }
+            var v: UInt64 = 0
+            for i in 0..<8 { v = (v << 8) | UInt64(raw[offset + i]) }
+            return Int64(bitPattern: v)
+        }
     }
 
     static func readBE32(_ data: Data, at offset: Int) -> UInt32? {
         guard data.count >= offset + 4 else { return nil }
-        let slice = data.subdata(in: offset..<offset + 4)
-        return slice.withUnsafeBytes { $0.loadUnaligned(as: UInt32.self).bigEndian }
+        return data.withUnsafeBytes { raw -> UInt32? in
+            guard raw.count >= offset + 4 else { return nil }
+            var v: UInt32 = 0
+            for i in 0..<4 { v = (v << 8) | UInt32(raw[offset + i]) }
+            return v
+        }
     }
 }

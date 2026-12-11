@@ -354,9 +354,16 @@ enum LocalAPI {
 
     // MARK: - 设备归属
 
+    /// 本机 hostname（gethostname，只取系统名，不做 DNS/反向解析，避免 NSHost 阻塞主线程）。
+    private static var rawHostName: String {
+        var buf = [CChar](repeating: 0, count: 256)
+        guard gethostname(&buf, 256) == 0 else { return "Mac" }
+        return String(cString: buf)
+    }
+
     /// 宿主电脑信息。集成拿它建「宿主」那张设备卡，别再跟 Alienware 机身混成一台。
     private static var hostInfo: [String: Any] {
-        let raw = ProcessInfo.processInfo.hostName   // iMac.local
+        let raw = rawHostName   // iMac.local
         let name = raw.hasSuffix(".local") ? String(raw.dropLast(6)) : raw
         return [
             "name": name,
