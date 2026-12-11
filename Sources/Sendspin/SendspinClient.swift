@@ -77,7 +77,17 @@ final class SendspinClient: ObservableObject {
         return info
     }()
 
-    private var localName: String { Host.current().localizedName ?? "AlienMAC" }
+    private static let displayNameKey = "sendspin.displayName"
+    private var persistedName: String?
+
+    private var localName: String {
+        if let n = persistedName, !n.isEmpty { return n }
+        return Host.current().localizedName ?? "AlienMAC"
+    }
+
+    private init() {
+        persistedName = UserDefaults.standard.string(forKey: Self.displayNameKey)
+    }
 
     private var appVersion: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
@@ -506,9 +516,11 @@ final class SendspinClient: ObservableObject {
     private func sendClientState() {
         // player/source 激活后，滤波器 count≥1 才发首条 client/state。
         guard timeFilter.sampleCount >= 1 else { return }
+        // 持有配对记录的客户端在未配对会话不得列 set_name（spec server/command set_name）。
+        let clientCommands: [String] = identity.hasAnyRecord ? [] : ["set_name"]
         var statePayload: [String: Any] = [
             "available": available,
-            "client": ["supported_commands": [], "name": localName]
+            "client": ["supported_commands": clientCommands, "name": localName]
         ]
         if activeRoles.contains(SendspinBasics.playerRole) {
             statePayload["player"] = [
@@ -561,6 +573,12 @@ final class SendspinClient: ObservableObject {
     }
 
     private func handleCommand(_ payload: [String: Any]) {
+        // client 级命令：set_name。
+        if let c = payload["client"] as? [String: Any],
+           c["command"] as? String == "set_name" {
+            if let newName = c["name"] as? String { applySetName(newName) }
+            return
+        }
         guard let p = payload["player"] as? [String: Any],
               let cmd = p["command"] as? String else { return }
         switch cmd {
@@ -577,6 +595,15 @@ final class SendspinClient: ObservableObject {
         default:
             break
         }
+    }
+
+    /// set_name：校验 ≤64 字节 UTF-8，持久化跨重启/重连，随后回 state（spec client/state name）。
+    private func applySetName(_ raw: String) {
+        let bytes = Data(raw.utf8)
+        guard !bytes.isEmpty, bytes.count <= 64 else { return }
+        persistedName = raw
+        UserDefaults.standard.set(raw, forKey: Self.displayNameKey)
+        sendClientState()
     }
 
     // MARK: - 加密发送

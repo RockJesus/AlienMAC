@@ -96,6 +96,9 @@ final class SendspinIdentity {
         persistRecords()
     }
 
+    /// 是否持有任意长期配对记录（spec：持有记录的客户端在未配对会话不得列 set_name）。
+    var hasAnyRecord: Bool { !records.isEmpty }
+
     /// 删除指定服务器的配对记录（server/unpair）。
     func removeRecord(serverID: String) {
         records.removeValue(forKey: serverID)
