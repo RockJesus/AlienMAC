@@ -31,6 +31,7 @@ find Sources -name '*.swift' -print0 \
   | xargs -0 swiftc -O -wmo \
       -target "x86_64-apple-macos13.0" \
       -framework IOKit -framework CoreFoundation -framework Carbon -framework Network -framework WebKit \
+      -framework CryptoKit -framework AudioToolbox -framework AVFoundation \
       -o "$BIN"
 
 echo "· 组装 app 包"

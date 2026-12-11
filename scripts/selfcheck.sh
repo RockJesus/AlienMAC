@@ -51,7 +51,13 @@ trap 'rm -rf "$OUT"' EXIT
 
 swiftc -O \
     -target "x86_64-apple-macos13.0" \
-    -framework IOKit \
+    -framework IOKit -framework CryptoKit \
+    Sources/Services/SecretStore.swift \
+    Sources/Sendspin/SendspinBasics.swift \
+    Sources/Sendspin/TimeFilter.swift \
+    Sources/Sendspin/SendspinIdentity.swift \
+    Sources/Sendspin/NoiseCipherState.swift \
+    Sources/Sendspin/NoiseHandshake.swift \
     Sources/Models/AlienwareModels.swift \
     Sources/Models/AlienChassisPIDs.swift \
     Sources/Models/PeripheralKnownGood.swift \

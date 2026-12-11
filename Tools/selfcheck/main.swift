@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import CryptoKit
 
 // 崩溃时也别把已跑出来的断言憋在缓冲区里
 setbuf(stdout, nil)
@@ -468,6 +469,89 @@ check(AW558Capability.summary([]) == "未体检", "空结果不冒充通过")
 check(rows[0].commandText == "17/00", "命令短名格式 17/00")
 check(AW558Capability.unsupportedNotes["21/01"]?.contains("回读") == true, "宏读回有官方解释")
 check(AW558CapabilityStatus.supported.title == "支持" && AW558CapabilityStatus.noReply.title == "无回包", "结论文案")
+
+// MARK: - Sendspin 协议（Noise KKpsk2 握手往返 + token / 时间滤波器）
+
+// 配对 token v0 编解码往返
+let tokKey = Curve25519.KeyAgreement.PrivateKey()
+let tokPSK = Data((0..<32).map { _ in UInt8.random(in: 0...255) })
+let tokPub = Data(tokKey.publicKey.rawRepresentation)
+let token = SendspinBasics.pairingToken(clientKey: tokPub, pairingPSK: tokPSK)
+let decodedToken = SendspinBasics.decodePairingToken(token)
+check(decodedToken?.clientKey == tokPub && decodedToken?.pairingPSK == tokPSK, "配对 token v0 编解码往返")
+check(SendspinBasics.pskID(of: tokPSK) == SendspinBasics.pskID(of: tokPSK), "psk_id 确定性")
+
+// 时间滤波器：两端时钟偏移稳定后换算可逆
+let timeFilter = SendspinTimeFilter()
+let fixedOffset: Int64 = 123_456
+for i in 0..<120 {
+    let t1 = Int64(i) * 1_000
+    let t4 = t1 + 250
+    let t2 = t1 + fixedOffset + 130
+    let t3 = t4 + fixedOffset + 120
+    timeFilter.update(TimeFilterMeasurement(t1: t1, t2: t2, t3: t3, t4: t4))
+}
+check(timeFilter.sampleCount >= 100, "时间滤波器累积满样本")
+let serverT: Int64 = 5_000_000
+let localT = timeFilter.computeClientTime(serverT)
+let backT = timeFilter.computeServerTime(localT)
+check(abs(backT - serverT) <= 1, "服务器↔本地时间换算往返可逆")
+
+// Noise KKpsk2：initiator（模拟 server）↔ responder（SendspinNoiseHandshake）双向互解
+let serverStatic = Curve25519.KeyAgreement.PrivateKey()
+let clientStatic = Curve25519.KeyAgreement.PrivateKey()
+let clientInit = Data(#"{"type":"client/init","payload":{"version":1}}"#.utf8)
+let serverInit = Data(#"{"type":"server/init","payload":{"version":1}}"#.utf8)
+var prologue = Data(); prologue.append(clientInit); prologue.append(serverInit)
+let noisePSK = Data((0..<32).map { _ in UInt8.random(in: 0...255) })
+let noisePSKID = SendspinBasics.pskID(of: noisePSK)
+
+// initiator 对等实现
+let iState = NoiseSymmetricState(protocolName: "Noise_KKpsk2_25519_ChaChaPoly_SHA256")
+iState.mixPrologue(prologue)
+iState.mixHash(Data(serverStatic.publicKey.rawRepresentation))
+iState.mixHash(Data(clientStatic.publicKey.rawRepresentation))
+let iE = Curve25519.KeyAgreement.PrivateKey()
+iState.mixHash(Data(iE.publicKey.rawRepresentation))
+iState.mixKey(NoiseDH.sharedSecret(local: iE, remote: clientStatic.publicKey))
+iState.mixKey(NoiseDH.sharedSecret(local: serverStatic, remote: clientStatic.publicKey))
+let noisePayload: [String: Any] = ["psk_id": noisePSKID, "psk_category": "lt"]
+let msg1Payload = (try? JSONSerialization.data(withJSONObject: noisePayload)) ?? Data()
+let msg1 = Data(iE.publicKey.rawRepresentation) +
+    ((try? iState.encryptAndHash(plaintext: msg1Payload)) ?? Data())
+
+let responder = SendspinNoiseHandshake(localStatic: clientStatic,
+                                        remoteStatic: serverStatic.publicKey,
+                                        prologue: prologue)
+var offerOK = false
+do {
+    let offer = try responder.handleMessage1(msg1)
+    offerOK = offer.pskID == noisePSKID && offer.pskCategory == "lt"
+} catch { offerOK = false }
+check(offerOK, "Noise msg1 解密并解析 PSK 标识")
+
+guard let msg2 = try? responder.buildMessage2(psk: noisePSK) else {
+    check(false, "Noise msg2 生成"); exit(1)
+}
+
+iState.mixKeyAndHash(noisePSK)
+guard let rE = try? Curve25519.KeyAgreement.PublicKey(rawRepresentation: Data(msg2.prefix(32))) else {
+    check(false, "Noise msg2 临时公钥解析"); exit(1)
+}
+iState.mixHash(Data(msg2.prefix(32)))
+iState.mixKey(NoiseDH.sharedSecret(local: iE, remote: rE))
+iState.mixKey(NoiseDH.sharedSecret(local: serverStatic, remote: rE))
+let rPlain = (try? iState.decryptAndHash(Data(msg2.dropFirst(32)))) ?? Data()
+check(rPlain == Data("{}".utf8), "Noise msg2 解密为空对象")
+
+let (iSend, iRecv) = iState.split()
+let (cSend, cRecv) = try! responder.transportSplit()
+let secret = Data("hello sendspin".utf8)
+let sealedI = (try? iSend.encrypt(ad: Data(), plaintext: secret)) ?? Data()
+let sealedC = (try? cSend.encrypt(ad: Data(), plaintext: secret)) ?? Data()
+let r1 = (try? cRecv.decrypt(ad: Data(), ciphertext: sealedI)) == secret
+let r2 = (try? iRecv.decrypt(ad: Data(), ciphertext: sealedC)) == secret
+check(r1 && r2, "Noise 传输双向互解")
 
 print("")
 print(failed == 0 ? "ALL \(passed) PASS" : "\(failed) FAILED / \(passed) PASS")
