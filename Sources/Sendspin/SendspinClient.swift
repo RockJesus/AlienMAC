@@ -523,11 +523,14 @@ final class SendspinClient: ObservableObject {
             "client": ["supported_commands": clientCommands, "name": localName]
         ]
         if activeRoles.contains(SendspinBasics.playerRole) {
+            // 持有配对记录的客户端在未配对会话不得列 set_output_delay（spec player/v1 output delay）。
+            var playerCommands: [String] = ["mute"]
+            if !identity.hasAnyRecord { playerCommands.append("set_output_delay") }
             statePayload["player"] = [
                 "output_delay_ms": audioEngine.outputDelayMs,
                 "required_lead_time_ms": 120,
                 "min_buffer_ms": 120,
-                "supported_commands": ["mute"],
+                "supported_commands": playerCommands,
                 "muted": audioEngine.muted
             ]
         }
