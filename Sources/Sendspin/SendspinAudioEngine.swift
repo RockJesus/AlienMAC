@@ -45,7 +45,7 @@ final class SendspinAudioEngine: ObservableObject {
     private var format: AVAudioFormat?
     private var codec: SendspinAudioCodec = .pcm
     private var running = false
-    private var muted = false
+    private(set) var muted = false
 
     private let queue = DispatchQueue(label: "com.alienmac.sendspin.audio")
     private let ringLock = NSLock()
@@ -53,7 +53,24 @@ final class SendspinAudioEngine: ObservableObject {
     /// 缓冲字节硬上限（与 client hello buffer_capacity 一致）。
     private let capacity = 1024 * 1024
 
+    /// 块落后本地时钟超过该阈值视为陈旧，丢弃避免播陈旧音频（µs）。
+    private let staleLimit: Int64 = 30_000
+    /// 距播放时刻不足该容差即视为到点（µs）。
+    private let futureTolerance: Int64 = 1_000
+
+    private let timebase: mach_timebase_info_data_t = {
+        var info = mach_timebase_info_data_t()
+        mach_timebase_info(&info)
+        return info
+    }()
+
     private init() {}
+
+    /// 当前本机时钟（µs），与 client.nowUS() / 时间滤波器同基准（mach 绝对时间）。
+    private func nowMicros() -> Int64 {
+        let t = mach_absolute_time()
+        return Int64(Double(t) * Double(timebase.numer) / Double(timebase.denom) / 1000)
+    }
 
     // MARK: - 格式协商
 
@@ -76,6 +93,7 @@ final class SendspinAudioEngine: ObservableObject {
             }
             self.format = format
             self.codec = codec
+            self.clearBuffer()
             self.buildSourceNode(format: format)
 
             // 直通核对：输出设备当前采样率与源采样率一致才保持直通。
@@ -139,6 +157,14 @@ final class SendspinAudioEngine: ObservableObject {
         ringLock.unlock()
     }
 
+    /// 按时间戳局部清理：保留本地播放时刻早于 threshold 的块，丢弃处于或晚于它的块
+    /// （stream/clear 带 from_timestamp；threshold 为已换算到本地、已扣输出延迟的时刻 µs）。
+    func clearBuffer(fromLocalTime threshold: Int64) {
+        ringLock.lock()
+        chunks.removeAll { $0.localTime >= threshold }
+        ringLock.unlock()
+    }
+
     /// 入队一个已解码 PCM 块。
     /// - Parameters:
     ///   - pcmData: 交错 PCM 样本字节。
@@ -177,12 +203,12 @@ final class SendspinAudioEngine: ObservableObject {
         engine.connect(source, to: engine.outputNode, format: format)
     }
 
-    /// 实时渲染回调：从块队列顺序拷贝样本，欠载/静音填零。
+    /// 实时渲染回调：按本地时钟调度——到点块顺序拷贝，未来块等待填零，陈旧块丢弃；欠载填零。
     private func render(frameCount: AVAudioFrameCount,
                         outputBuffer: UnsafeMutablePointer<AudioBufferList>) -> OSStatus {
         guard let format else { return noErr }
         let channels = Int(format.channelCount)
-        let bytesPerFrame = channels * 2  // 16-bit 整型
+        let bytesPerFrame = Int(format.streamDescription.pointee.mBytesPerFrame)
         let buffers = UnsafeMutableAudioBufferListPointer(outputBuffer)
         guard let buffer = buffers.first, let dst = buffer.mData else { return noErr }
 
@@ -191,11 +217,20 @@ final class SendspinAudioEngine: ObservableObject {
             return noErr
         }
 
+        let now = nowMicros()
         var framesRemaining = Int(frameCount)
         var dstOffset = 0
         ringLock.lock()
         while framesRemaining > 0 {
             guard var chunk = chunks.first else { break }
+            // 陈旧块：已错过播放时刻，丢弃，避免把陈旧音频播出去。
+            if chunk.localTime < now - staleLimit {
+                chunks.removeFirst()
+                continue
+            }
+            // 未来块：尚未到点，等待，本段填零不消费。
+            if chunk.localTime > now + futureTolerance { break }
+
             let remainBytes = chunk.data.count - chunk.offset
             let remainFrames = remainBytes / bytesPerFrame
             if remainFrames <= 0 {

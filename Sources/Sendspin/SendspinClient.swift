@@ -261,7 +261,7 @@ final class SendspinClient: ObservableObject {
             handleStreamStart(msg.payload)
 
         case "stream/clear":
-            audioEngine.clearBuffer()
+            handleStreamClear(msg.payload)
 
         case "stream/end":
             audioEngine.stop()
@@ -428,7 +428,8 @@ final class SendspinClient: ObservableObject {
                 "output_delay_ms": audioEngine.outputDelayMs,
                 "required_lead_time_ms": 120,
                 "min_buffer_ms": 120,
-                "supported_commands": []
+                "supported_commands": ["mute"],
+                "muted": audioEngine.muted
             ]
         }
         sendEncryptedJSON(type: "client/state", payload: statePayload)
@@ -460,6 +461,16 @@ final class SendspinClient: ObservableObject {
         let bd = int(p["bit_depth"])
         audioEngine.configure(codec: codec, sampleRate: sr, channels: ch, bitDepth: bd)
         audioEngine.start()
+    }
+
+    private func handleStreamClear(_ payload: [String: Any]) {
+        if let ft = int64(payload["from_timestamp"]) {
+            // 服务器时钟 → 本地时钟，同样扣除输出延迟，与音频块调度口径一致。
+            let localFrom = timeFilter.computeClientTime(ft) - Int64(audioEngine.outputDelayMs) * 1000
+            audioEngine.clearBuffer(fromLocalTime: localFrom)
+        } else {
+            audioEngine.clearBuffer()
+        }
     }
 
     private func handleCommand(_ payload: [String: Any]) {
