@@ -66,6 +66,9 @@ final class SendspinClient: ObservableObject {
     /// prologue / Noise 握手阶段 30s 超时（spec connection.md failure handling）。
     private var handshakeTimer: DispatchSourceTimer?
 
+    /// 配对尝试超时：从首条 pair-init 起 2 分钟（spec pairing.md entering/leaving pairing）。
+    private var pairingTimer: DispatchSourceTimer?
+
     private let queue = DispatchQueue(label: "com.alienmac.sendspin.client")
 
     private let timebase: mach_timebase_info_data_t = {
@@ -278,6 +281,7 @@ final class SendspinClient: ObservableObject {
             persistPairingRecord()
 
         case "pair/abort":
+            cancelPairingTimeout()
             pendingLTPSK = nil
 
         case "group/update", "server/state":
@@ -331,6 +335,12 @@ final class SendspinClient: ObservableObject {
             return
         }
 
+        // 新 activate 结束配对尝试：替代 pair-finalize，丢弃未落库的 PSK（spec pairing.md 39 行）。
+        if !activities.contains("pairing"), pendingLTPSK != nil {
+            cancelPairingTimeout()
+            pendingLTPSK = nil
+        }
+
         if activities.contains("pairing") {
             handlePairingActivate(payload["pairing"] as? [String: Any])
         }
@@ -375,17 +385,38 @@ final class SendspinClient: ObservableObject {
         sendEncryptedJSON(type: "client/pair-init", payload: ["pairing_index": pairingIndex])
         sendEncryptedJSON(type: "client/pair-finalize",
                           payload: ["long_term_psk": SendspinBasics.base64urlEncode(ltPSK)])
+        startPairingTimeout()
     }
 
     /// 收到 server/pair-finalize 后落库配对记录（LT PSK + server_id）。
     private func persistPairingRecord() {
         guard let sid = serverID, let psk = pendingLTPSK else { return }
+        cancelPairingTimeout()
         identity.storeRecord(serverID: sid, psk: psk)
         pendingLTPSK = nil
     }
 
     private func sendPairAbort(_ reason: String) {
+        cancelPairingTimeout()
+        pendingLTPSK = nil
         sendEncryptedJSON(type: "pair/abort", payload: ["reason": reason])
+    }
+
+    private func startPairingTimeout() {
+        cancelPairingTimeout()
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now() + 120)
+        timer.setEventHandler { [weak self] in
+            guard let self, self.pendingLTPSK != nil else { return }
+            self.sendPairAbort("attempt_timeout")
+        }
+        timer.resume()
+        pairingTimer = timer
+    }
+
+    private func cancelPairingTimeout() {
+        pairingTimer?.cancel()
+        pairingTimer = nil
     }
 
     /// 优雅告别：发 client/goodbye 后由调用方关闭连接。
@@ -573,6 +604,7 @@ final class SendspinClient: ObservableObject {
         burstTimer = nil
         handshakeTimer?.cancel()
         handshakeTimer = nil
+        cancelPairingTimeout()
         audioEngine.stop()
         transport?.close()
         transport = nil
