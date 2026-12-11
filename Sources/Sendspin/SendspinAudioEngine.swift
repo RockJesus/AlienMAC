@@ -74,8 +74,8 @@ final class SendspinAudioEngine: ObservableObject {
 
     // MARK: - 格式协商
 
-    /// 按流格式配置直通链路。返回是否成功建立该格式。
-    func configure(codec codecRaw: String, sampleRate: Int, channels: Int, bitDepth: Int) -> Bool {
+    /// 按流格式配置直通链路。
+    func configure(codec codecRaw: String, sampleRate: Int, channels: Int, bitDepth: Int) {
         queue.async { [weak self] in
             guard let self else { return }
             guard let codec = SendspinAudioCodec(rawValue: codecRaw), codec == .pcm else {
@@ -103,7 +103,6 @@ final class SendspinAudioEngine: ObservableObject {
                                channels: channels, bitDepth: bitDepth, ok: true)
             DispatchQueue.main.async { self.bitPerfect = match }
         }
-        return true
     }
 
     /// 构造交错 PCM 格式；24-bit 位深 CoreAudio 无通用交错整型格式，留后续实现。
@@ -195,7 +194,6 @@ final class SendspinAudioEngine: ObservableObject {
         let engineRef = self
         let source = AVAudioSourceNode(format: format) { _, _, frameCount, outputBuffer in
             engineRef.render(frameCount: frameCount, outputBuffer: outputBuffer)
-            return noErr
         }
         sourceNode = source
         engine.attach(source)
@@ -207,7 +205,6 @@ final class SendspinAudioEngine: ObservableObject {
     private func render(frameCount: AVAudioFrameCount,
                         outputBuffer: UnsafeMutablePointer<AudioBufferList>) -> OSStatus {
         guard let format else { return noErr }
-        let channels = Int(format.channelCount)
         let bytesPerFrame = Int(format.streamDescription.pointee.mBytesPerFrame)
         let buffers = UnsafeMutableAudioBufferListPointer(outputBuffer)
         guard let buffer = buffers.first, let dst = buffer.mData else { return noErr }

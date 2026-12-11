@@ -284,7 +284,7 @@ final class SendspinClient: ObservableObject {
             // M1 留桩：角色状态（#101）后续接入。
             break
 
-        case "client/goodbye", "pair/abort":
+        case "client/goodbye":
             handleClose(nil)
 
         default:
