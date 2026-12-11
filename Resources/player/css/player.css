@@ -100,6 +100,7 @@
 /* —— 折叠态：完全透明的圆形唱片（只留封面本身，背景/描边/模糊底全部去掉） —— */
 .aplayer.aplayer-fixed.rj-pl-collapsed {
   width: 66px !important;
+  left: 26px !important;
 }
 .aplayer.aplayer-fixed.rj-pl-collapsed .aplayer-body {
   width: 100% !important;
@@ -869,6 +870,9 @@
   }
   .aplayer.aplayer-fixed.rj-pl-collapsed {
     width: 58px !important;
+    /* 频谱环 92px 比圆盘 58px 左右各外溢 17px；贴左会让左半环被 body 边界裁掉，
+       这里把折叠卡片右移，给左侧环留出辉光余量（右侧视口空间充足） */
+    left: 28px !important;
   }
   .aplayer.aplayer-fixed.rj-pl-collapsed .aplayer-body {
     width: 100% !important;
@@ -943,9 +947,10 @@
   .aplayer.aplayer-fixed.rj-pl-collapsed .aplayer-body:focus-within {
     opacity: 1;
   }
-  /* 贴边停靠：left 16 → 8，圆盘左缘几乎贴住屏沿 */
+  /* 折叠卡片左移到留出频谱环外溢的位置：环 92px 比圆盘 58px 左右各伸出 17px，
+     贴 8px 屏沿会把左半环裁进 body 边界；留到 28px 让整圈环完整显示 */
   .aplayer.aplayer-fixed.rj-pl-collapsed {
-    left: 8px !important;
+    left: 28px !important;
   }
   /* 展开态完整可交互，歌词条恢复信息职责 */
   .aplayer.aplayer-fixed:not(.rj-pl-collapsed),
