@@ -25,14 +25,29 @@ echo "=== 免 Xcode 构建 AlienMAC $VERSION ==="
 
 mkdir -p build
 
-echo "· 编译 $(find Sources -name '*.swift' | wc -l | tr -d ' ') 个源文件"
-# -wmo 全模块优化；--target 固定到本机架构，Intel 机也照编
-find Sources -name '*.swift' -print0 \
-  | xargs -0 swiftc -O -wmo \
-      -target "x86_64-apple-macos13.0" \
-      -framework IOKit -framework CoreFoundation -framework Carbon -framework Network -framework WebKit \
-      -framework CryptoKit -framework AudioToolbox -framework AVFoundation \
-      -o "$BIN"
+SWIFT_FILE_COUNT=$(find Sources -name '*.swift' | wc -l | tr -d ' ')
+echo "· 编译 ${SWIFT_FILE_COUNT} 个源文件（universal: arm64 + x86_64, macOS 12.0）"
+
+# 通用二进制：分别为每个架构编译，再用 lipo 合并；部署目标与 project.yml 一致为 macOS 12.0。
+ARCHS=("arm64" "x86_64")
+TARGET_MIN="macos12.0"
+FRAMEWORKS=(-framework IOKit -framework CoreFoundation -framework Carbon -framework Network -framework WebKit \
+  -framework CryptoKit -framework AudioToolbox -framework AVFoundation)
+ARCH_BINS=()
+for arch in "${ARCHS[@]}"; do
+  echo "· 编译 $arch"
+  arch_bin="build/bin-${arch}"
+  find Sources -name '*.swift' -print0 \
+    | xargs -0 swiftc -O -wmo \
+        -target "${arch}-apple-${TARGET_MIN}" \
+        "${FRAMEWORKS[@]}" \
+        -o "$arch_bin"
+  ARCH_BINS+=("$arch_bin")
+done
+
+echo "· 合并 universal 二进制"
+lipo -create "${ARCH_BINS[@]}" -o "$BIN"
+rm -f "${ARCH_BINS[@]}"
 
 echo "· 组装 app 包"
 rm -rf "$APP"
