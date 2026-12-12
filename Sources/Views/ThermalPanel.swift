@@ -28,6 +28,11 @@ struct ThermalPanel: View {
     /// 进程列表排序口径：CPU 占用 或 常驻内存
     @State private var procSort: ProcSort = .cpu
 
+    // 17R4 功能：风扇受控 / GPU 模式标记 / Fn 键旁听（共享单例）
+    @ObservedObject private var fan = FanController.shared
+    @ObservedObject private var gpu = GpuModeController.shared
+    @ObservedObject private var fnKeys = FnKeyMonitor.shared
+
     private enum ProcSort { case cpu, memory }
 
     /// 按当前口径排序后取前 8；读取器已保留前 16 供内存口径挑选
@@ -124,10 +129,16 @@ struct ThermalPanel: View {
 
                 chartSection
 
+                fanControlSection
+
+                gpuModeSection
+
+                fnKeySection
+
                 VStack(alignment: .leading, spacing: 6) {
                     Text("AWCC 三段曲线口径")
                         .font(.system(size: 12.5 * AppTheme.fontScale, weight: .semibold))
-                    Text("初始温度→初始转速、中段温度→中段转速、终止温度→终止转速，另可固定 RPM。AlienMAC 只读取并展示，不写 EC——写风扇会与 SMC/固件抢同一路通道。")
+                    Text("初始温度→初始转速、中段温度→中段转速、终止温度→终止转速，另可固定 RPM。默认情况下 AlienMAC 只读取并展示；主动接管风扇需在上方「风扇受控」区块手动选档，受 20 秒间隔与回读校验门控，异常即停写。")
                         .font(.system(size: 11.5 * AppTheme.fontScale))
                         .foregroundColor(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -541,6 +552,175 @@ struct ThermalPanel: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    // MARK: - 风扇受控（17R4）
+
+    private var fanCapabilityTitle: String {
+        switch fan.capability {
+        case .unknown:        return "探测中"
+        case .unsupported:    return "只读"
+        case .available:      return "可写"
+        }
+    }
+
+    private var fanStatusLine: String {
+        switch fan.state {
+        case .idle:     return "未接管，风扇由固件自动控制"
+        case .cooling:  return "已下发，正在回读校验…"
+        case .active:   return "已接管 · \(fan.tier?.title ?? "—")"
+        case .degraded: return "通道异常，需人工复位"
+        }
+    }
+
+    private var fanControlSection: some View {
+        section(title: "风扇受控", trailing: fanCapabilityTitle) {
+            VStack(alignment: .leading, spacing: 8) {
+                if !fan.isWritable {
+                    Text("本机未暴露可写风扇键，仅支持只读转速。")
+                        .font(.system(size: 11.5 * AppTheme.fontScale))
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    HStack(spacing: 8) {
+                        ForEach(FanController.Tier.allCases) { tier in
+                            Button {
+                                _ = fan.request(tier, currentTemp: snap.cpuTemp)
+                            } label: {
+                                Text(tier.title)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 6)
+                                    .background(Capsule()
+                                        .fill(fan.tier == tier ? Color.accentColor.opacity(0.25) : Color.secondary.opacity(0.12)))
+                                    .foregroundColor(fan.tier == tier ? .accentColor : .primary)
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(fan.state == .degraded || fan.state == .cooling)
+                        }
+                    }
+
+                    Text(fanStatusLine)
+                        .font(.system(size: 11 * AppTheme.fontScale, weight: .medium))
+                        .foregroundColor(fan.state == .degraded ? .red : .primary)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    if let msg = fan.lastMessage {
+                        Text(msg)
+                            .font(.system(size: 10.5 * AppTheme.fontScale))
+                            .foregroundColor(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    if fan.state == .degraded {
+                        Button { fan.reset() } label: {
+                            Label("复位软件侧状态", systemImage: "arrow.counterclockwise")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(AlienPillButtonStyle())
+                    }
+
+                    Text("三档离散：停 / 低 ~1700 / 高 ~4300 RPM；两次写档间隔 ≥20 秒，写后回读校验，异常不重试。交回 BIOS 自动在本机实测无效，唯一真正恢复自动是重启。")
+                        .font(.system(size: 10.5 * AppTheme.fontScale))
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+
+    // MARK: - 显卡模式标记（17R4 骨架）
+
+    private func gpuModeShort(_ mode: GpuMode) -> String {
+        switch mode {
+        case .integrated: return "省电 · 核显"
+        case .discrete:   return "性能 · 独显"
+        }
+    }
+
+    private var gpuModeSection: some View {
+        section(title: "显卡模式", trailing: gpu.marked.map { gpuModeShort($0) } ?? "未标记") {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    ForEach(GpuMode.allCases) { mode in
+                        Button {
+                            _ = gpu.persist(mode)
+                        } label: {
+                            Text(gpuModeShort(mode))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 6)
+                                .background(Capsule()
+                                    .fill(gpu.marked == mode ? Color.accentColor.opacity(0.25) : Color.secondary.opacity(0.12)))
+                                .foregroundColor(gpu.marked == mode ? .accentColor : .primary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                if let msg = gpu.lastMessage {
+                    Text(msg)
+                        .font(.system(size: 10.5 * AppTheme.fontScale))
+                        .foregroundColor(gpu.needsPrivilege ? .orange : .secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Button { gpu.clear() } label: {
+                    Label("清除标记（回到固件默认）", systemImage: "clear")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(AlienPillButtonStyle())
+
+                Text("macOS 没有 mux 控制 API，运行中不能热切换；标记在下次启动由 OpenCore 加载对应配置生效。本机 GTX1060 在 macOS 26 无可用驱动，独显直连点不亮，本区块为占位骨架，不产生真实显示切换。")
+                    .font(.system(size: 10.5 * AppTheme.fontScale))
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    // MARK: - Fn 功能键监听（17R4）
+
+    private var fnKeySection: some View {
+        section(title: "功能键监听", trailing: fnKeys.isRunning ? "运行中" : "已停") {
+            VStack(alignment: .leading, spacing: 8) {
+                if let event = fnKeys.lastEvent {
+                    HStack(spacing: 8) {
+                        Text(event.action?.title ?? "未识别标识")
+                            .font(.system(size: 12 * AppTheme.fontScale, weight: .medium))
+                        Spacer()
+                        Text(event.code)
+                            .font(.system(size: 10 * AppTheme.fontScale, design: .monospaced))
+                            .foregroundColor(.secondary)
+                    }
+                } else {
+                    Text("按下 Fn+F1…F12，这里会显示识别到的功能。")
+                        .font(.system(size: 11.5 * AppTheme.fontScale))
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                if !fnKeys.recentUnknown.isEmpty {
+                    Text("待登记标识（真机采集后回填映射）：")
+                        .font(.system(size: 10.5 * AppTheme.fontScale))
+                        .foregroundColor(.secondary)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(fnKeys.recentUnknown, id: \.self) { code in
+                                Text(code)
+                                    .font(.system(size: 10 * AppTheme.fontScale, design: .monospaced))
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
+                                    .background(Capsule().fill(Color.orange.opacity(0.15)))
+                                    .foregroundColor(.orange)
+                            }
+                        }
+                    }
+                }
+
+                Text("只监听、不吞键，不改动系统音量 / 亮度。")
+                    .font(.system(size: 10.5 * AppTheme.fontScale))
+                    .foregroundColor(.secondary)
+            }
         }
     }
 

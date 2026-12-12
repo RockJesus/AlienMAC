@@ -414,6 +414,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         MenuBarController.shared.install()
+        // Fn 功能键双通道旁听（只监听不吞键）；GPU 标记开机自检回滚
+        FnKeyMonitor.shared.start()
+        GpuModeController.shared.selfHealIfNeeded(actualIsDiscrete: GpuModeController.detectActualIsDiscrete())
         // SwiftUI 懒加载出来的滚动区要等布局完成后再补刷一次
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
             ScrollBarStyle.applyPersistentToAllWindows()

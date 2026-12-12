@@ -636,8 +636,8 @@ final class SMCReader {
         s.fanRightRPM = s.fans.dropFirst().first?.rpm
         s.fanRightMax = s.fans.dropFirst().first?.maxRPM
 
-        // ---- 功耗：PC* 全收，按瓦特排序 ----
-        for meta in keys where meta.key.hasPrefix("PC") {
+        // ---- 功耗：PC*（CPU/封装/整机）与 PG*（独显）全收，按瓦特排序 ----
+        for meta in keys where meta.key.hasPrefix("PC") || meta.key.hasPrefix("PG") {
             guard let v = watts(meta.key) else { continue }
             s.powerRails.append(Sensor(key: meta.key, label: SMCReader.powerLabel(meta.key),
                                        value: v, unit: "W", kind: .power))
@@ -718,6 +718,7 @@ final class SMCReader {
         case "PCPT": return "封装合计功耗"
         case "PCPC", "PC0R": return "CPU 功耗"
         case "PCPG": return "GPU 功耗"
+        case "PG0C", "PG0R", "PG1C", "PG1R": return "独显功耗"
         case "PCPR", "PCTR": return "整机功耗"
         case "PCAM": return "内存功耗"
         case "PCEC": return "供电输入"
