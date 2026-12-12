@@ -80,7 +80,7 @@ final class SendspinAudioEngine: ObservableObject {
     /// 块落后本地时钟超过该阈值视为陈旧，丢弃避免播陈旧音频（µs）。
     private let staleLimit: Int64 = 30_000
     /// 距播放时刻不足该容差即视为到点（µs）。
-    private let futureTolerance: Int64 = 35_000
+    private let futureTolerance: Int64 = 50_000
     /// 本地管线估算延迟：render 回调把样本写入缓冲到实际从硬件端口出声之间，
     /// 引擎/设备安全缓冲排队所占时间（µs）。调度判定基准叠加该值，使本地
     /// "现在"对齐到计划出声时刻，避免厚缓冲下把未到点块误判为等待而填零。
@@ -144,8 +144,8 @@ final class SendspinAudioEngine: ObservableObject {
             let hwSR = hwOut.sampleRate > 0 ? hwOut.sampleRate : 48000.0
             let match = abs(hwSR - Double(sampleRate)) < 1.0
             // 重采样链路的内置转换器/非交错布局额外占用一段输入缓冲，调度基准需
-            // 再多补偿约 20ms；直通链路沿用 30ms 基线。
-            self.pipelineLatencyUs = match ? 30_000 : 50_000
+            // 再多补偿约 40ms；直通链路沿用 30ms 基线。
+            self.pipelineLatencyUs = match ? 30_000 : 70_000
             // 直通（源/硬件同 SR）：沿用硬件 SR、交错布局，走引擎默认协商；
             // 非直通：源节点按流采样率、非交错输出，由主混音器内置转换器重采样，
             // 避免把高采样率样本按硬件速率直接输出造成速率错配。
