@@ -349,12 +349,10 @@ final class SendspinClient: ObservableObject {
 
     private func sendClientHello() {
         // bit-perfect 直通链路：首版仅协商 PCM；FLAC 无损解码、Opus 二期/M4。
-        // 优先级从高到低：立体声 → 单声道，16-bit → 24-bit；服务器只在自身能生产的条目里选。
+        // 优先级从高到低：立体声 → 单声道；PCM 标准位深 16-bit（24-bit 留待引擎稳定后再声明）。
         let formats: [[String: Any]] = [
             ["codec": "pcm", "channels": 2, "sample_rate": 48000, "bit_depth": 16],
             ["codec": "pcm", "channels": 2, "sample_rate": 44100, "bit_depth": 16],
-            ["codec": "pcm", "channels": 2, "sample_rate": 48000, "bit_depth": 24],
-            ["codec": "pcm", "channels": 2, "sample_rate": 44100, "bit_depth": 24],
             ["codec": "pcm", "channels": 1, "sample_rate": 48000, "bit_depth": 16],
             ["codec": "pcm", "channels": 1, "sample_rate": 44100, "bit_depth": 16]
         ]

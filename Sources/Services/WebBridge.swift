@@ -314,11 +314,17 @@ final class WebBridge: ObservableObject {
 
         case ("GET", "/api/v1/sendspin/state"):
             let c = SendspinClient.shared
+            let audio = SendspinAudioEngine.shared
+            let devices = SendspinAudioEngine.listOutputDevices().map { d -> [String: Any] in
+                ["id": Int(d.id), "name": d.name, "sample_rate": Int(d.sampleRate)]
+            }
             let payload: [String: Any] = [
                 "state": c.state.rawValue,
                 "status": c.statusText,
                 "server_id": c.serverID ?? "",
-                "server_name": c.serverName ?? ""
+                "server_name": c.serverName ?? "",
+                "audio_device_id": Int(audio.outputDeviceID),
+                "audio_devices": devices
             ]
             respond(conn, status: 200, type: "application/json; charset=utf-8",
                     body: Data((LocalAPI.encode(payload) ?? "{}").utf8))
@@ -337,6 +343,14 @@ final class WebBridge: ObservableObject {
 
         case ("POST", "/api/v1/sendspin/disconnect"):
             SendspinClient.shared.disconnect()
+            respond(conn, status: 200, type: "application/json; charset=utf-8",
+                    body: Data("{\"ok\":true}".utf8))
+
+        case ("POST", "/api/v1/sendspin/audio-device"):
+            let object = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:]
+            let devID = object["device_id"] as? Int ?? 0
+            SendspinAudioEngine.shared.setOutputDeviceID(devID)
+            SendspinAudioEngine.shared.rebindIfRunning()
             respond(conn, status: 200, type: "application/json; charset=utf-8",
                     body: Data("{\"ok\":true}".utf8))
 

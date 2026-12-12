@@ -8,6 +8,7 @@
 
 import SwiftUI
 import AppKit
+import CoreAudio
 
 struct SendspinPanel: View {
 
@@ -48,6 +49,42 @@ struct SendspinPanel: View {
             infoRow("格式", audio.activeFormat ?? "—")
             infoRow("时钟样本", "\(client.timeSampleCount)")
             infoRow("角色", client.activeRoles.joined(separator: ", ").isEmpty ? "—" : client.activeRoles.joined(separator: ", "))
+
+            HStack(spacing: 10) {
+                Text("输出设备").font(.system(size: 11)).foregroundColor(.secondary).frame(width: 64, alignment: .leading)
+                Picker("", selection: $audio.outputDeviceID) {
+                    Text("跟随系统默认").tag(AudioDeviceID(0))
+                    ForEach(SendspinAudioEngine.listOutputDevices()) { d in
+                        Text("\(d.name) · \(Int(d.sampleRate))Hz").tag(d.id)
+                    }
+                }
+                .pickerStyle(.menu)
+                .font(.system(size: 11))
+                Spacer()
+            }
+            .onChange(of: audio.outputDeviceID) { newID in
+                audio.setOutputDevice(newID)
+                audio.rebindIfRunning()
+            }
+
+            HStack(spacing: 10) {
+                Button {
+                    audio.setMuted(!audio.muted)
+                } label: {
+                    Image(systemName: audio.muted ? "speaker.slash.fill" : "speaker.fill")
+                        .font(.system(size: 12))
+                }
+                .buttonStyle(.plain)
+                .foregroundColor(audio.muted ? .secondary : .cyan)
+                Slider(value: Binding(
+                    get: { Double(audio.volume) },
+                    set: { audio.setVolume(Int($0.rounded())) }
+                ), in: 0...100)
+                Text("\(audio.volume)")
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundColor(.secondary)
+                    .frame(width: 28, alignment: .trailing)
+            }
 
             if client.state != .idle && client.state != .closed {
                 PanelPillButton(title: "断开", icon: "xmark", kind: .plain) {
