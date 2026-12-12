@@ -80,7 +80,11 @@ final class SendspinAudioEngine: ObservableObject {
     /// 块落后本地时钟超过该阈值视为陈旧，丢弃避免播陈旧音频（µs）。
     private let staleLimit: Int64 = 30_000
     /// 距播放时刻不足该容差即视为到点（µs）。
-    private let futureTolerance: Int64 = 1_000
+    private let futureTolerance: Int64 = 35_000
+    /// 本地管线估算延迟：render 回调把样本写入缓冲到实际从硬件端口出声之间，
+    /// 引擎/设备安全缓冲排队所占时间（µs）。调度判定基准叠加该值，使本地
+    /// "现在"对齐到计划出声时刻，避免厚缓冲下把未到点块误判为等待而填零。
+    private var pipelineLatencyUs: Int64 = 30_000
 
     private var timebase: mach_timebase_info_data_t = {
         var info = mach_timebase_info_data_t()
@@ -138,31 +142,34 @@ final class SendspinAudioEngine: ObservableObject {
             self.engine.prepare()
             let hwOut = self.engine.outputNode.outputFormat(forBus: 0)
             let hwSR = hwOut.sampleRate > 0 ? hwOut.sampleRate : 48000.0
-            // 节点连接格式的采样率必须与硬件输出一致（AVAudioEngine 硬条件
-            // format.sampleRate == hwFormat.sampleRate）；声道沿用流声道。
-            guard let engineFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32,
-                                                   sampleRate: hwSR,
-                                                   channels: AVAudioChannelCount(channels),
-                                                   interleaved: true) else {
-                SendspinLog.write("configure: Float32 格式构造失败 \(Int(hwSR))Hz")
+            let match = abs(hwSR - Double(sampleRate)) < 1.0
+            // 重采样链路的内置转换器/非交错布局额外占用一段输入缓冲，调度基准需
+            // 再多补偿约 20ms；直通链路沿用 30ms 基线。
+            self.pipelineLatencyUs = match ? 30_000 : 50_000
+            // 直通（源/硬件同 SR）：沿用硬件 SR、交错布局，走引擎默认协商；
+            // 非直通：源节点按流采样率、非交错输出，由主混音器内置转换器重采样，
+            // 避免把高采样率样本按硬件速率直接输出造成速率错配。
+            guard let engineFormat = AVAudioFormat(
+                commonFormat: .pcmFormatFloat32,
+                sampleRate: match ? hwSR : Double(sampleRate),
+                channels: AVAudioChannelCount(channels),
+                interleaved: match) else {
+                SendspinLog.write("configure: Float32 格式构造失败 \(sampleRate)Hz")
                 self.publishFormat(codec: codec.rawValue, sampleRate: sampleRate,
                                    channels: channels, bitDepth: bitDepth, ok: false)
                 return
             }
-            SendspinLog.write("configure: 链路 Float32 \(engineFormat.sampleRate)Hz \(engineFormat.channelCount)ch 线路=\(bitDepth)-bit 流=\(sampleRate)Hz")
+            SendspinLog.write("configure: 链路 Float32 \(engineFormat.sampleRate)Hz \(engineFormat.channelCount)ch 交错=\(engineFormat.isInterleaved) 线路=\(bitDepth)-bit 流=\(sampleRate)Hz 直通=\(match)")
             self.sourceBitDepth = bitDepth
             self.sourceChannels = channels
             self.sourceSampleRate = sampleRate
             self.format = engineFormat
             self.codec = codec
             self.clearBuffer()
-            self.buildSourceNode(format: engineFormat)
+            self.buildSourceNode(format: engineFormat, explicitFormat: !match)
             SendspinLog.write("configure: sourceNode 已 attach/connect")
 
-            // 直通核对：输出设备当前采样率与源采样率一致才保持直通。
-            let hwSampleRate = self.engine.outputNode.outputFormat(forBus: 0).sampleRate
-            let match = abs(hwSampleRate - Double(sampleRate)) < 1.0
-            SendspinLog.write("configure: \(codec.rawValue) \(sampleRate)Hz \(channels)ch \(bitDepth)-bit 硬件=\(Int(hwSampleRate))Hz 直通=\(match)")
+            SendspinLog.write("configure: \(codec.rawValue) \(sampleRate)Hz \(channels)ch \(bitDepth)-bit 硬件=\(Int(hwSR))Hz 直通=\(match)")
             self.publishFormat(codec: codec.rawValue, sampleRate: sampleRate,
                                channels: channels, bitDepth: bitDepth, ok: true)
             DispatchQueue.main.async { self.bitPerfect = match }
@@ -444,7 +451,7 @@ final class SendspinAudioEngine: ObservableObject {
 
     // MARK: - 内部
 
-    private func buildSourceNode(format: AVAudioFormat) {
+    private func buildSourceNode(format: AVAudioFormat, explicitFormat: Bool) {
         // 拆掉旧节点与连接。
         if let old = sourceNode {
             engine.disconnectNodeOutput(old)
@@ -452,16 +459,23 @@ final class SendspinAudioEngine: ObservableObject {
         }
 
         let engineRef = self
-        // 节点输出总线格式由引擎连接协商决定（不传固定 format，避免与混音器 canonical
-        // non-interleaved Float32 冲突导致 SetFormat 抛异常）。
-        let source = AVAudioSourceNode { _, _, frameCount, outputBuffer in
-            engineRef.render(frameCount: frameCount, outputBuffer: outputBuffer)
+        // 直通链路用默认便利构造（格式由引擎协商）；非直通按源采样率格式初始化，
+        // 并在连接时显式指定，由主混音器内置转换器重采样。
+        let source: AVAudioSourceNode
+        if explicitFormat {
+            source = AVAudioSourceNode(format: format) { _, _, frameCount, outputBuffer in
+                engineRef.render(frameCount: frameCount, outputBuffer: outputBuffer)
+            }
+        } else {
+            source = AVAudioSourceNode { _, _, frameCount, outputBuffer in
+                engineRef.render(frameCount: frameCount, outputBuffer: outputBuffer)
+            }
         }
         sourceNode = source
         let setup: () -> Void = { [self] in
             self.engine.attach(source)
-            // 连接格式传 nil：由引擎在源节点与主混音器之间协商公共 LPCM 格式。
-            self.engine.connect(source, to: self.engine.mainMixerNode, format: nil)
+            let linkFormat = explicitFormat ? format : nil
+            self.engine.connect(source, to: self.engine.mainMixerNode, format: linkFormat)
         }
         if Thread.isMainThread {
             setup()
@@ -501,7 +515,7 @@ final class SendspinAudioEngine: ObservableObject {
             return noErr
         }
 
-        let now = nowMicros()
+        let now = nowMicros() + pipelineLatencyUs
         var framesRemaining = Int(frameCount)
         var dstFrames = 0
         ringLock.lock()

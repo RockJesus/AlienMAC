@@ -62,6 +62,7 @@ final class SendspinClient: ObservableObject {
     private var burstCount = 0
     private var pendingMeasurements: [(m: TimeFilterMeasurement, maxError: Int64)] = []
     private var burstTimer: DispatchSourceTimer?
+    private var burstsCompleted = 0
 
     /// prologue / Noise 握手阶段 30s 超时（spec connection.md failure handling）。
     private var handshakeTimer: DispatchSourceTimer?
@@ -533,6 +534,7 @@ final class SendspinClient: ObservableObject {
                 timeFilter.update(best.m)
             }
             pendingMeasurements.removeAll()
+            burstsCompleted += 1
             DispatchQueue.main.async { self.timeSampleCount = self.timeFilter.sampleCount }
             publishState(.synchronized, "时钟已同步（\(self.timeFilter.sampleCount) 样本）")
             sendClientState()
@@ -543,7 +545,10 @@ final class SendspinClient: ObservableObject {
     private func scheduleNextBurst() {
         burstTimer?.cancel()
         let timer = DispatchSource.makeTimerSource(queue: queue)
-        timer.schedule(deadline: .now() + 10)
+        // 规范只限制 burst 间隔上限 10s；连接初期密集采样（1.5s）让 offset/drift
+        // 快速收敛，稳定后回到 10s 常规间隔。
+        let delay = burstsCompleted < 10 ? 1.5 : 10.0
+        timer.schedule(deadline: .now() + delay)
         timer.setEventHandler { [weak self] in self?.startTimeBurst() }
         timer.resume()
         burstTimer = timer
@@ -741,6 +746,7 @@ final class SendspinClient: ObservableObject {
         timeBusy = false
         burstCount = 0
         pendingMeasurements.removeAll()
+        burstsCompleted = 0
         pendingLTPSK = nil
         pairingIndex = 0
         if !notify {
