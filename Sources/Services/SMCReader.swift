@@ -93,14 +93,24 @@ final class SMCReader {
 
     private func fourCC(_ string: String) -> UInt32 {
         var result: UInt32 = 0
-        for scalar in string.unicodeScalars { result = (result << 8) + (scalar.value & 0xFF) }
+        var count = 0
+        for scalar in string.unicodeScalars {
+            result = (result << 8) + (scalar.value & 0xFF)
+            count += 1
+        }
+        // `FS!` 这类短键内部第四字节是空格，补空格才能按四字符 fourCC 查到。
+        while count < 4 {
+            result = (result << 8) + 0x20
+            count += 1
+        }
         return result
     }
 
     private func text(_ raw: UInt32) -> String {
         let bytes = [UInt8((raw >> 24) & 0xFF), UInt8((raw >> 16) & 0xFF),
                      UInt8((raw >> 8) & 0xFF), UInt8(raw & 0xFF)]
-        return String(bytes: bytes, encoding: .ascii) ?? "????"
+        let rawText = String(bytes: bytes, encoding: .ascii) ?? "????"
+        return rawText.trimmingCharacters(in: .whitespaces)
     }
 
     private func call(_ input: inout KeyData, output: inout KeyData) -> kern_return_t {
@@ -166,7 +176,8 @@ final class SMCReader {
             input.data32 = UInt32(index)
             guard call(&input, output: &output) == KERN_SUCCESS else { continue }
             let name = text(output.key)
-            guard name.count == 4, let info = keyInfo(name) else { continue }
+            // SMC 键名通常是 4 字符；`FS!` 这类三字符键末尾字节为 0，不能按长度 4 过滤掉。
+            guard (3...4).contains(name.count), let info = keyInfo(name) else { continue }
             metas.append(KeyMeta(key: name, type: info.type, size: info.size))
         }
         if !metas.isEmpty {

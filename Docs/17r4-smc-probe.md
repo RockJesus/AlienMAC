@@ -34,12 +34,12 @@ SMC 栈：VirtualSMC（含 SMCProcessor / SMCSuperIO / SMCDellSensors / SMCBatte
 3. **目标转速走 `F0Tg` / `F1Tg`（fpe2）**，当前转速走 `F0Ac` / `F1Ac`；初版写通路完全没写 `F0Tg`。
 4. 真机风扇呈三态（停 / 低 ≈1700 / 高 ≈4300~4400 RPM），未见连续占空比档位，UI 不做滑杆。
 
-### 尚未真机写回读确认（验证前 UI 不得宣称可写档）
+### 真机写回读结果（2026-12-13）
 
-- `F0Tg` / `F1Tg` 到底是「固件自动目标转速」还是「手动设定转速」；
-- `FS!` 置位 / 复位的两字节编码（0x0001 使能？0x0000 交回？）；
-- VirtualSMC / SMCSuperIO 是否真的开放风扇写通道（只读探针无法判断写回是否生效）；
-- 交回 BIOS 自动在本机实测是否无效（转速不回落，需重启才恢复）。
+- 探针按标准 SMC `ParamStruct` 写 `FS!`(ui16)、`F0Md`(ui8)、`F0Tg`(fpe2)，内核方法返回 `kIOReturnNotPrivileged (0xE00002C1)`；写后 2.5 秒回读，`F0Tg/F0Ac` 均保持原值，未落档。
+- 结论：这台 17R4 的 VirtualSMC/SMCSuperIO 用户态写通道未开放；当前 App 只能只读展示风扇转速，不开放受控档位。
+- 短键 `FS!` 的 fourCC 第四字节是空格；写参数结构必须保留 Vers/PLimit/KeyInfo/padding，不能用精简占位字段。
+- 交回 BIOS 自动在本机实测仍需重启；未验证前 UI 不得宣称可写档。
 
 ## 二、温度键（sp78，°C）
 

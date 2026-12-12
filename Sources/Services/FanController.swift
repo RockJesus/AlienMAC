@@ -93,7 +93,7 @@ final class FanController: ObservableObject {
     enum Capability: Equatable {
         case unknown
         case unsupported          // 无写键，只读
-        case unverified(writeKeys: [String])  // 键位在，但尚未真机写档回读
+        case unverified(writeKeys: [String])  // 键位在，但写通道未开放 / 未完成回读验证
         case available(writeKeys: [String])
     }
 
@@ -113,8 +113,8 @@ final class FanController: ObservableObject {
     private static let targetKey = "F0Tg"
 
     /// 真机写通道是否已回读验证通过。
-    /// 17R4 黑苹果 VirtualSMC 是否开放风扇写通道、各键写后是否生效尚未真机写入回读确认；
-    /// 在 #119 完成真机写一档并回读转速校验前保持 false，界面一律按只读处理，不开放受控档。
+    /// 17R4 真机标准 ParamStruct 写入 `FS!`/`F0Md`/`F0Tg` 返回 `kIOReturnNotPrivileged`，
+    /// 回读未落档；该结论见 Docs/17r4-smc-probe.md。保持 false，界面一律按只读处理，不开放受控档。
     private static let writeChannelVerified = false
 
     private init() {
@@ -157,7 +157,7 @@ final class FanController: ObservableObject {
 
             guard isWritable else {
                 if case .unverified = capability {
-                    lastMessage = "风扇键位已探测到，但尚未完成真机写档回读；当前只读"
+                    lastMessage = "风扇键位已探测到，但写通道未开放或未完成回读；当前只读"
                 } else {
                     lastMessage = "本机未暴露风扇写键，仅支持只读转速"
                 }
@@ -256,14 +256,34 @@ final class FanController: ObservableObject {
 
     // MARK: - SMC 写通路（自建连接，隔离只读 SMCReader）
 
-    private struct WriteKeyData {
-        var key: UInt32 = 0
-        var pad0: UInt32 = 0
-        var pad1: UInt32 = 0
-        var pad2: UInt32 = 0
+    private struct Vers {
+        var major: UInt8 = 0
+        var minor: UInt8 = 0
+        var build: UInt8 = 0
+        var reserved: UInt8 = 0
+        var release: UInt16 = 0
+    }
+
+    private struct PLimit {
+        var version: UInt16 = 0
+        var length: UInt16 = 0
+        var cpuPLimit: UInt32 = 0
+        var gpuPLimit: UInt32 = 0
+        var memPLimit: UInt32 = 0
+    }
+
+    private struct KeyInfo {
         var dataSize: UInt32 = 0
         var dataType: UInt32 = 0
         var dataAttributes: UInt8 = 0
+    }
+
+    private struct WriteKeyData {
+        var key: UInt32 = 0
+        var vers = Vers()
+        var pLimitData = PLimit()
+        var keyInfo = KeyInfo()
+        var padding: UInt16 = 0
         var result: UInt8 = 0
         var status: UInt8 = 0
         var data8: UInt8 = 0
@@ -288,7 +308,15 @@ final class FanController: ObservableObject {
 
     private func fourCC(_ string: String) -> UInt32 {
         var result: UInt32 = 0
-        for scalar in string.unicodeScalars { result = (result << 8) + (scalar.value & 0xFF) }
+        var count = 0
+        for scalar in string.unicodeScalars {
+            result = (result << 8) + (scalar.value & 0xFF)
+            count += 1
+        }
+        while count < 4 {
+            result = (result << 8) + 0x20
+            count += 1
+        }
         return result
     }
 
@@ -323,10 +351,10 @@ final class FanController: ObservableObject {
         var input = WriteKeyData()
         var output = WriteKeyData()
         input.key = fourCC(key)
-        input.dataSize = UInt32(bytes.count)
+        input.keyInfo.dataSize = UInt32(bytes.count)
         input.data8 = cmdWriteBytes
         if let meta = SMCReader.shared.keyMeta(key) {
-            input.dataType = fourCC(meta.type)
+            input.keyInfo.dataType = fourCC(meta.type)
         }
         for (index, byte) in bytes.enumerated() {
             switch index {

@@ -561,7 +561,7 @@ struct ThermalPanel: View {
         switch fan.capability {
         case .unknown:          return "探测中"
         case .unsupported:      return "只读"
-        case .unverified:      return "待验证"
+        case .unverified:      return "未开放"
         case .available:        return "可写"
         }
     }
@@ -581,7 +581,7 @@ struct ThermalPanel: View {
                 if !fan.isWritable {
                     switch fan.capability {
                     case .unverified:
-                        Text("风扇键位已探测到，但尚未完成真机写档回读；当前只显示转速，不开放受控档位。")
+                        Text("风扇键位已探测到，但写通道未开放或未完成回读；当前只显示转速，不开放受控档位。")
                             .font(.system(size: 11.5 * AppTheme.fontScale))
                             .foregroundColor(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -734,7 +734,7 @@ struct ThermalPanel: View {
                             .foregroundColor(.secondary)
                     }
                 } else {
-                    Text("按下 Fn+F1…F12，这里会显示识别到的功能。")
+                    Text("依次按一下 Fn+F6、Fn+F7；未识别项会同时留下 HID 元素码或 raw 报文码，便于回填映射表。")
                         .font(.system(size: 11.5 * AppTheme.fontScale))
                         .foregroundColor(.secondary)
                         .fixedSize(horizontal: false, vertical: true)

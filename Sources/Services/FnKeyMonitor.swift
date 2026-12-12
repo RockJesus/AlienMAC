@@ -149,6 +149,7 @@ final class FnKeyMonitor: ObservableObject {
     private func startHID() {
         let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
         let matches: [[String: Any]] = [
+            [kIOHIDVendorIDKey: 0x187C, kIOHIDProductIDKey: 0x0530],           // AW1517 机身灯/私有键
             [kIOHIDDeviceUsagePageKey: 0x01,   kIOHIDDeviceUsageKey: 0x06],  // Keyboard
             [kIOHIDDeviceUsagePageKey: 0x0C,   kIOHIDDeviceUsageKey: 0x01],  // Consumer Control
             [kIOHIDDeviceUsagePageKey: 0xFF00, kIOHIDDeviceUsageKey: 0x01],  // Vendor (Alienware)
@@ -157,6 +158,8 @@ final class FnKeyMonitor: ObservableObject {
 
         IOHIDManagerRegisterInputValueCallback(manager, alienmacHIDValueCallback,
                                                Unmanaged.passUnretained(self).toOpaque())
+        IOHIDManagerRegisterInputReportCallback(manager, alienmacHIDReportCallback,
+                                                 Unmanaged.passUnretained(self).toOpaque())
         IOHIDManagerScheduleWithRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
         let result = IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeNone))
         guard result == kIOReturnSuccess else {
@@ -204,6 +207,16 @@ final class FnKeyMonitor: ObservableObject {
         recentUnknown.insert(code, at: 0)
         if recentUnknown.count > unknownCap { recentUnknown.removeLast() }
     }
+
+    /// 原始报文兜底：私有 EC 键若没有被 HID 元素树拆成 value，仍可按报文字节采集。
+    fileprivate func ingestRawReport(reportID: UInt32, report: UnsafeMutablePointer<UInt8>?, length: CFIndex) {
+        guard let report, length > 0 else { return }
+        let bytes = (0..<Int(length)).map { report[$0] }
+        guard bytes.contains(where: { $0 != 0 }) else { return }
+        let hex = bytes.map { String(format: "%02X", $0) }.joined(separator: " ")
+        let code = String(format: "raw:%02X:%@", reportID, hex)
+        ingest(source: .hid, code: code, action: nil)
+    }
 }
 
 /// 文件级 C 回调：IOHID 输入值事件。闭包无法作为 C 函数指针，故落到顶层函数。
@@ -219,4 +232,14 @@ private func alienmacHIDValueCallback(context: UnsafeMutableRawPointer?, _ resul
     let code = String(format: "hid:%04X:%04X", usagePage, usage)
     let action = FnKeyMonitor.hidAction(usagePage: usagePage, usage: usage)
     me.ingest(source: .hid, code: code, action: action)
+}
+
+/// 文件级 C 回调：原始输入报文兜底采集。
+private func alienmacHIDReportCallback(context: UnsafeMutableRawPointer?, result: IOReturn,
+                                       sender: UnsafeMutableRawPointer?, type: IOHIDReportType,
+                                       reportID: UInt32, report: UnsafeMutablePointer<UInt8>,
+                                       length: CFIndex) {
+    guard let context, result == kIOReturnSuccess else { return }
+    let me = Unmanaged<FnKeyMonitor>.fromOpaque(context).takeUnretainedValue()
+    me.ingestRawReport(reportID: reportID, report: report, length: length)
 }
