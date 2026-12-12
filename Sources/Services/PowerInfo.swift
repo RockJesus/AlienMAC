@@ -66,9 +66,19 @@ struct PowerInfo: Equatable {
         task.arguments = args
         let pipe = Pipe()
         task.standardOutput = pipe
+        task.standardError = FileHandle.nullDevice
+
+        let exited = DispatchSemaphore(value: 0)
+        task.terminationHandler = { _ in exited.signal() }
         do { try task.run() } catch { return nil }
+
+        // 不用 waitUntilExit：它会在主线程驱动嵌套 RunLoop，定时器重入持锁代码时可能死锁。
+        // 信号量只阻塞当前线程；3 秒上限避免 pmset 异常时无限等待。
+        guard exited.wait(timeout: .now() + 3) == .success else {
+            task.terminate()
+            return nil
+        }
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        task.waitUntilExit()
         return String(data: data, encoding: .utf8)
     }
 }

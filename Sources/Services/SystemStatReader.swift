@@ -70,8 +70,12 @@ final class SystemStatReader {
     private var prevProc: [Int: (user: UInt64, system: UInt64)] = [:]
     private var prevProcTime: Date?
 
-    /// 电池走 pmset 子进程，15 秒缓存一次，避免菜单栏 2.5s 轮询反复 fork
+    /// 电池走 pmset 子进程，15 秒缓存一次，避免菜单栏 2.5s 轮询反复 fork。
+    /// 缓存由独立锁保护；子进程在后台队列执行，绝不在采样锁内等待。
+    private let batteryLock = NSLock()
     private var cachedBattery: (percent: Int?, charging: Bool, at: Date)?
+    private var batteryRefreshInFlight = false
+    private let batteryQueue = DispatchQueue(label: "com.alienmac.systemstat.battery", qos: .utility)
 
     /// 取一次快照。面板与菜单栏都会调，内部加锁避免基线互相污染。
     func snapshot() -> SystemStat {
@@ -298,15 +302,27 @@ final class SystemStatReader {
     }
 
     private func fillBattery(_ stat: inout SystemStat) {
-        if let cached = cachedBattery, Date().timeIntervalSince(cached.at) < 15 {
+        batteryLock.lock()
+        let cached = cachedBattery
+        let stale = cached.map { Date().timeIntervalSince($0.at) >= 15 } ?? true
+        let shouldRefresh = stale && !batteryRefreshInFlight
+        if shouldRefresh { batteryRefreshInFlight = true }
+        batteryLock.unlock()
+
+        // 刷新期间继续显示上一次的值；首次读取完成前留空，不阻塞菜单栏。
+        if let cached {
             stat.batteryPercent = cached.percent
             stat.batteryCharging = cached.charging
-            return
         }
-        let info = PowerInfo.read()
-        cachedBattery = (info.batteryPercent, info.batteryCharging, Date())
-        stat.batteryPercent = info.batteryPercent
-        stat.batteryCharging = info.batteryCharging
+        guard shouldRefresh else { return }
+
+        batteryQueue.async { [weak self] in
+            let info = PowerInfo.read()
+            self?.batteryLock.lock()
+            self?.cachedBattery = (info.batteryPercent, info.batteryCharging, Date())
+            self?.batteryRefreshInFlight = false
+            self?.batteryLock.unlock()
+        }
     }
 
     private static func formatUptime(_ seconds: Double) -> String {
