@@ -94,10 +94,18 @@ final class FanController: ObservableObject {
     private var verifyWorkItem: DispatchWorkItem?
     private let queue = DispatchQueue(label: "com.alienmac.fancontrol", qos: .userInitiated)
 
-    /// SMC 写键候选（macOS 常见风扇接管键；17R4 黑苹果以实际键表为准）
+    /// SMC 写键候选（17R4 真机实测见 Docs/17r4-smc-probe.md §一）：
+    /// `FS!` ui16 手动接管使能；`F0Md`/`F1Md` ui8 手动模式标志（1=手动 / 0=自动）；
+    /// `F0Tg`/`F1Tg` fpe2 目标转速（RPM*4 定点），当前转速 `F0Ac`/`F1Ac`。
+    /// 注意：下方写通路编码仍是初版假设，待 #119 真机写一档回读校验后订正。
     private static let manualEnableKey = "FS!"
     private static let dutyKey = "F0Md"
     private static let autoToggleKey = "F0Tg"
+
+    /// 真机写通道是否已回读验证通过。
+    /// 17R4 黑苹果 VirtualSMC 是否开放风扇写通道、各键写后是否生效尚未真机写入回读确认；
+    /// 在 #119 完成真机写一档并回读转速校验前保持 false，界面一律按只读处理，不开放受控档。
+    private static let writeChannelVerified = false
 
     private init() {
         probeCapability()
@@ -106,9 +114,14 @@ final class FanController: ObservableObject {
     // MARK: - 能力探测
 
     private func probeCapability() {
+        // 保守闸门：真机写回读验证未通过前，不判定为可写，避免在编码/通道未确认时下发。
+        guard Self.writeChannelVerified else {
+            capability = .unsupported
+            return
+        }
         let present = SMCReader.shared.allKeys().map(\.key)
         let writeKeys = [Self.manualEnableKey, Self.dutyKey, Self.autoToggleKey].filter { present.contains($0) }
-        // 至少要有手动使能 + 占空比两条，才认为可写；只有切换键不足以接管
+        // 至少要有手动使能 + 模式标志两条，才认为可写；只有目标转速键不足以接管
         if present.contains(Self.manualEnableKey) && present.contains(Self.dutyKey) {
             capability = .available(writeKeys: writeKeys)
         } else {
