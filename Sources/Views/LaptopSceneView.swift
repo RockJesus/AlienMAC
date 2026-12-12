@@ -159,10 +159,13 @@ struct LaptopSceneView: NSViewRepresentable {
                 }
                 view.resumeIfSuspended()
                 self.frameTick += 1
-                // 动效运行时 30fps 跟随；静态灯效降到 5fps，事件驱动时立即补一帧
-                if view.needsFastTick {
+                // 描边淡入 / 镜头飞行：满帧；持续软件动画：15fps 分频（每 2 个 30fps 节拍出 1 帧）；
+                // 静态灯效：5fps。分频只降低主线程 refreshLighting 调用频率与渲染线程 buffer 上传次数，不改灯色算法。
+                if view.needsHighFrameRate {
                     if view.preferredFramesPerSecond < 30 { view.preferredFramesPerSecond = 30 }
                     view.tick()
+                } else if view.needsFastTick {
+                    if self.frameTick % 2 == 0 { view.tick() }
                 } else if self.frameTick % 6 == 0 {
                     view.tick()
                 }
@@ -297,6 +300,8 @@ final class LaptopSceneNSView: SCNView {
     private static let deepIdleThreshold: TimeInterval = 8
 
     private var zoneMaterialKeys: [LightZone: ZoneMaterialKey] = [:]
+    /// 单键材质上次写入的颜色/强度/选中态：未变就跳过该键，避免 SceneKit 重复标脏
+    private var keyMaterialKeys: [String: ZoneMaterialKey] = [:]
     /// 描边结点的 opacity / isHidden 上次写入值：写重复值也会把结点标脏，触发整场景重绘
     private var outlineAppliedOpacity: [LightZone: CGFloat] = [:]
     private var outlineAppliedHidden: [LightZone: Bool] = [:]
@@ -360,6 +365,12 @@ final class LaptopSceneNSView: SCNView {
             }
         }
         return false
+    }
+
+    /// 仅短暂持续、必须满帧才顺滑的阶段：描边淡入 / 镜头飞行。
+    /// 其余持续软件动画（光谱、呼吸、脉冲…）走分频节拍，压低主线程材质提交与颜色转换压力。
+    var needsHighFrameRate: Bool {
+        outlineFadeActive || cameraFlight != nil
     }
 
     private var isWindowHidden: Bool {
@@ -803,15 +814,14 @@ final class LaptopSceneNSView: SCNView {
         if win.isKeyWindow && recentlyActive {
             preferredFramesPerSecond = 60
         } else if isFocused {
-            // 焦点态稳定 30fps：屏内视频本来就 25fps、灯效动画也是 30fps 采样，
-            // 申请 60 会让 SceneKit 白多渲 40% 帧（实测 iMac 42fps / CPU 90%）。
-            // 单帧现在约 5ms，距 30fps 的 33ms 预算还有 6 倍余量，不会再掉到 20fps。
-            preferredFramesPerSecond = 30
+            // 焦点态：临时高帧率阶段（描边/飞行）30fps；持续软件动画 15fps，
+            // 核显机器上少渲一半帧，渲染线程材质 buffer 上传与主线程颜色转换同步下降。
+            preferredFramesPerSecond = needsHighFrameRate ? 30 : 15
         } else if !needsFastTick && now - lastInteraction > 2.0 {
             // 常亮 / 纯色 / 静态预设：画面上什么都不动，8fps 就够，CPU 降到原来的四分之一
             preferredFramesPerSecond = Self.idleFramesPerSecond
         } else {
-            preferredFramesPerSecond = 30
+            preferredFramesPerSecond = needsHighFrameRate ? 30 : 15
         }
     }
 
@@ -3148,6 +3158,13 @@ final class LaptopSceneNSView: SCNView {
         var brightness: Float
     }
 
+    /// 取 SwiftUI Color 的 sRGB 三分量。只做一次色彩空间归一，避免在材质提交处反复
+    /// `usingColorSpace` / `blended(withFraction:)` 往返（采样里这部分占主线程颜色转换的大头）。
+    private static func sRGBComponents(_ color: Color) -> (r: CGFloat, g: CGFloat, b: CGFloat) {
+        let ns = NSColor(color).usingColorSpace(.sRGB) ?? .white
+        return (ns.redComponent, ns.greenComponent, ns.blueComponent)
+    }
+
     /// 深静置低画质：HDR + bloom + 抗锯齿 + 地面反射全关。
     /// 这台机器 Metal 走软件渲染时，单帧成本主要就砸在这几项上，画面本来就静止，
     /// 关掉看不出差别，却能省掉大半 CPU。
@@ -3294,6 +3311,7 @@ final class LaptopSceneNSView: SCNView {
         freezeImageView?.removeFromSuperview()
         freezeImageView = nil
         zoneMaterialKeys.removeAll()
+        keyMaterialKeys.removeAll()
         outlineApplied.removeAll()
         outlineAppliedOpacity.removeAll()
         outlineAppliedHidden.removeAll()
@@ -3376,11 +3394,12 @@ final class LaptopSceneNSView: SCNView {
             if lidIsOpen, wallpaperTimer == nil { setWallpaperPlaying(true) }
             setPlaybackQuality(true)
             idleRenderingStopped = false
-            if !rendersContinuously || !isPlaying || preferredFramesPerSecond < 30 {
+            if !rendersContinuously || !isPlaying {
                 rendersContinuously = true
                 isPlaying = true
-                preferredFramesPerSecond = 30
             }
+            // 不再强拉回 30fps，交回 updateFrameRate 按档位（满帧 / 15fps / 静置）决定
+            updateFrameRate()
             PerfProbe.shared.hit("focusPlayback")
             return
         }
@@ -3591,6 +3610,7 @@ final class LaptopSceneNSView: SCNView {
         }
 
         PerfProbe.shared.since(tSeam, "seams")
+        let tMouse = PerfProbe.shared.mark()
         // 鼠标 AlienFX 灯条：实时跟随「外设」页 AW558 控制台的颜色 / 亮度 / 光效
         if !mouseGlowMaterials.isEmpty {
             if time - lastAW558Poll > 0.1 {
@@ -3655,6 +3675,7 @@ final class LaptopSceneNSView: SCNView {
                 material.emission.intensity = k
             }
         }
+        PerfProbe.shared.since(tMouse, "mouse")
 
         outlineFadeActive = fadeMoving
 
@@ -3666,13 +3687,14 @@ final class LaptopSceneNSView: SCNView {
         if keyBucket != lastKeyBucket || keyStateChanged {
             lastKeyBucket = keyBucket
             keyStateSignature = currentKeyStateSignature(vm)
+            let tKeys = PerfProbe.shared.mark()
             for entry in keyMaterials {
             let zone = entry.zone
             let color = vm.keyColors[entry.id]
                 ?? vm.animatedColor(for: zone, at: time)
                 ?? vm.zoneColors[zone]
                 ?? Color(red: 0.9, green: 0.2, blue: 0.9)
-            var ns = NSColor(color).usingColorSpace(.sRGB) ?? .magenta
+            var comp = Self.sRGBComponents(color)
             var intensity: CGFloat = vm.isLightsOff ? 0 : 1.0
             switch vm.effect(for: zone) {
             case .spectrum, .wave, .scanner:
@@ -3684,16 +3706,22 @@ final class LaptopSceneNSView: SCNView {
             case .breathing:
                 intensity *= 0.35 + 0.65 * ((CGFloat(sin(time * 0.9)) + 1) / 2)
             case .morph:
-                let secondary = NSColor(vm.secondaryColor).usingColorSpace(.sRGB) ?? .black
+                let sec = Self.sRGBComponents(vm.secondaryColor)
                 let t = CGFloat((sin(time * 0.55) + 1) / 2)
-                ns = NSColor(red: ns.redComponent + (secondary.redComponent - ns.redComponent) * t,
-                             green: ns.greenComponent + (secondary.greenComponent - ns.greenComponent) * t,
-                             blue: ns.blueComponent + (secondary.blueComponent - ns.blueComponent) * t,
-                             alpha: 1)
+                comp.r += (sec.r - comp.r) * t
+                comp.g += (sec.g - comp.g) * t
+                comp.b += (sec.b - comp.b) * t
             }
             var boost: CGFloat = vm.selectedZones.contains(zone) ? 1.15 : 1
             if vm.selectedKeys.contains(entry.id) { boost *= 1.5 }
             if vm.hoveredKey == entry.id { boost *= 1.3 }
+            // 颜色 / 强度 / 选中态 / 亮度都没变就跳过该键：避免 200+ 键每帧重复标脏材质
+            let matKey = ZoneMaterialKey(
+                r: Float(comp.r), g: Float(comp.g), b: Float(comp.b),
+                intensity: Float(intensity), boost: Float(boost), brightness: Float(brightness))
+            if keyMaterialKeys[entry.id] == matKey { continue }
+            keyMaterialKeys[entry.id] = matKey
+            let ns = NSColor(calibratedRed: comp.r, green: comp.g, blue: comp.b, alpha: 1)
             // 字标：贴图是透明底白字，用 multiply 把白字直接乘成当前主题色；
             // 自发光只留不到一半强度做余辉，否则白光会盖过主题色、字永远看着发灰白。
             if entry.material.name == "keyLegend" {
@@ -3704,12 +3732,14 @@ final class LaptopSceneNSView: SCNView {
             } else {
                 entry.material.emission.contents = ns
                 entry.material.emission.intensity = intensity * 1.15 * brightness * boost
-                entry.material.diffuse.contents = ns.blended(withFraction: 0.72, of: .black) ?? ns
+                entry.material.diffuse.contents = NSColor(calibratedRed: comp.r * 0.72, green: comp.g * 0.72, blue: comp.b * 0.72, alpha: 1)
             }
             }
+            PerfProbe.shared.since(tKeys, "keys")
             touchedMaterial = true
         }
 
+        let tPad = PerfProbe.shared.mark()
         // 触摸板：整面背光与边光各自跟随「触摸板细调」
         let touchpadEffect = vm.effect(for: .touchpad)
         var touchpadEnvelope: CGFloat = 1
@@ -3765,6 +3795,8 @@ final class LaptopSceneNSView: SCNView {
                     : (color.blended(withFraction: 0.6, of: .black) ?? color)
             }
         }
+        PerfProbe.shared.since(tPad, "touchpad")
+        let tPower = PerfProbe.shared.mark()
 
         // 电源键：跟随灯区色或使用独立颜色 / 亮度
         if !powerButtonMaterials.isEmpty {
@@ -3809,6 +3841,7 @@ final class LaptopSceneNSView: SCNView {
                     : (base.blended(withFraction: 0.78, of: .black) ?? base)
             }
         }
+        PerfProbe.shared.since(tPower, "power")
     }
 
     // MARK: 交互
