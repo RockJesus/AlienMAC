@@ -28,6 +28,10 @@ enum GpuMode: String, CaseIterable, Identifiable {
         case .discrete:   return "性能模式（独显常开）"
         }
     }
+
+    var inverted: GpuMode {
+        self == .integrated ? .discrete : .integrated
+    }
 }
 
 final class GpuModeController: ObservableObject {
@@ -38,6 +42,8 @@ final class GpuModeController: ObservableObject {
 
     /// 当前 NVRAM 里保存的期望模式；nil = 未设置（跟随固件默认）
     @Published private(set) var marked: GpuMode?
+    /// F7 触发后等待用户在面板确认的目标模式；确认前不写 NVRAM
+    @Published private(set) var pendingTarget: GpuMode?
     /// 上次写入 / 自检的人读说明
     @Published private(set) var lastMessage: String?
     /// 写入是否需要提权（普通用户态下为 true）
@@ -61,7 +67,7 @@ final class GpuModeController: ObservableObject {
         p.arguments = ["-p"]
         p.standardOutput = pipe
         p.standardError = Pipe()
-        do { try p.run(); p.waitUntilExit() } catch { return nil }
+        guard runProcess(p) == 0 else { return nil }
         let out = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
         for line in out.split(separator: "\n") where line.hasPrefix(nvramKey) {
             let parts = line.split(separator: "\t")
@@ -72,12 +78,41 @@ final class GpuModeController: ObservableObject {
 
     // MARK: - 写入
 
+    /// F7 命中后只挂起待确认目标；确认前不写 NVRAM，避免误触 toggle 两次。
+    func armPendingToggle() {
+        let target = marked?.inverted ?? .integrated
+        DispatchQueue.main.async {
+            self.pendingTarget = target
+            self.lastMessage = "已捕获 F7，下次启动可切换到 \(target.title)；请在面板确认。"
+        }
+    }
+
+    /// 确认待处理目标并写入 NVRAM 标记。
+    @discardableResult
+    func confirmPendingToggle() -> Bool {
+        guard let target = pendingTarget else { return false }
+        let ok = persist(target)
+        if ok {
+            DispatchQueue.main.async { self.pendingTarget = nil }
+        }
+        return ok
+    }
+
+    /// 取消本次 F7 触发，不改动已有标记。
+    func dismissPendingToggle() {
+        DispatchQueue.main.async {
+            self.pendingTarget = nil
+            self.lastMessage = "已取消本次 F7 切换；当前标记未变更"
+        }
+    }
+
     /// 写入期望模式标记（需 root）。返回是否成功。
     @discardableResult
     func persist(_ mode: GpuMode) -> Bool {
         let rc = Self.runNvram(arguments: ["\(Self.nvramKey)=\(mode.rawValue)"])
         if rc == 0 {
             marked = mode
+            pendingTarget = nil
             lastMessage = "已标记为 \(mode.title)，下次启动生效"
             needsPrivilege = false
             return true
@@ -106,7 +141,20 @@ final class GpuModeController: ObservableObject {
         p.arguments = arguments
         p.standardOutput = Pipe()
         p.standardError = Pipe()
-        do { try p.run(); p.waitUntilExit() } catch { return -1 }
+        return runProcess(p)
+    }
+
+    /// 带 3 秒超时的子进程等待，避免 nvram 卡住主线程。
+    private static func runProcess(_ p: Process) -> Int32 {
+        do { try p.run() } catch { return -1 }
+        let deadline = Date().addingTimeInterval(3)
+        while p.isRunning, Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+        if p.isRunning {
+            p.terminate()
+            return -2
+        }
         return p.terminationStatus
     }
 

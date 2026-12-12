@@ -176,6 +176,11 @@ final class SMCReader {
         return keyCache
     }
 
+    /// 按键名读取缓存中的元类型；未枚举到返回 nil。
+    func keyMeta(_ key: String) -> KeyMeta? {
+        allKeys().first { $0.key == key }
+    }
+
     // MARK: - 解码
 
     /// 按 SMC 声明的 dataType 解码；温度/功耗/转速/电压共用这一条通路

@@ -559,9 +559,10 @@ struct ThermalPanel: View {
 
     private var fanCapabilityTitle: String {
         switch fan.capability {
-        case .unknown:        return "探测中"
-        case .unsupported:    return "只读"
-        case .available:      return "可写"
+        case .unknown:          return "探测中"
+        case .unsupported:      return "只读"
+        case .unverified:      return "待验证"
+        case .available:        return "可写"
         }
     }
 
@@ -578,10 +579,18 @@ struct ThermalPanel: View {
         section(title: "风扇受控", trailing: fanCapabilityTitle) {
             VStack(alignment: .leading, spacing: 8) {
                 if !fan.isWritable {
-                    Text("本机未暴露可写风扇键，仅支持只读转速。")
-                        .font(.system(size: 11.5 * AppTheme.fontScale))
-                        .foregroundColor(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    switch fan.capability {
+                    case .unverified:
+                        Text("风扇键位已探测到，但尚未完成真机写档回读；当前只显示转速，不开放受控档位。")
+                            .font(.system(size: 11.5 * AppTheme.fontScale))
+                            .foregroundColor(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    default:
+                        Text("本机未暴露可写风扇键，仅支持只读转速。")
+                            .font(.system(size: 11.5 * AppTheme.fontScale))
+                            .foregroundColor(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 } else {
                     HStack(spacing: 8) {
                         ForEach(FanController.Tier.allCases) { tier in
@@ -641,6 +650,38 @@ struct ThermalPanel: View {
     private var gpuModeSection: some View {
         section(title: "显卡模式", trailing: gpu.marked.map { gpuModeShort($0) } ?? "未标记") {
             VStack(alignment: .leading, spacing: 8) {
+                if let pending = gpu.pendingTarget {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("F7 已捕获：下次启动切换到 \(gpuModeShort(pending))")
+                            .font(.system(size: 12.5 * AppTheme.fontScale, weight: .semibold))
+                        HStack(spacing: 8) {
+                            Button {
+                                _ = gpu.confirmPendingToggle()
+                            } label: {
+                                Text("确认标记")
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 6)
+                                    .background(Capsule().fill(Color.accentColor.opacity(0.25)))
+                                    .foregroundColor(.accentColor)
+                            }
+                            .buttonStyle(.plain)
+
+                            Button {
+                                gpu.dismissPendingToggle()
+                            } label: {
+                                Text("取消")
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 6)
+                                    .background(Capsule().fill(Color.secondary.opacity(0.12)))
+                                    .foregroundColor(.primary)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(8)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.accentColor.opacity(0.08)))
+                }
+
                 HStack(spacing: 8) {
                     ForEach(GpuMode.allCases) { mode in
                         Button {
@@ -670,7 +711,7 @@ struct ThermalPanel: View {
                 }
                 .buttonStyle(AlienPillButtonStyle())
 
-                Text("macOS 没有 mux 控制 API，运行中不能热切换；标记在下次启动由 OpenCore 加载对应配置生效。本机 GTX1060 在 macOS 26 无可用驱动，独显直连点不亮，本区块为占位骨架，不产生真实显示切换。")
+                Text("F7 只触发本面板确认条；macOS 没有 mux 控制 API，运行中不能热切换内屏显卡。确认后写入 NVRAM 标记，由 OpenCore 在下次启动加载对应配置。本机 GTX1060 在 macOS 26 无可用驱动，独显直连点不亮，当前流程为占位骨架，不产生真实显示切换。")
                     .font(.system(size: 10.5 * AppTheme.fontScale))
                     .foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

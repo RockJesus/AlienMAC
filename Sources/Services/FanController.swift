@@ -52,6 +52,15 @@ final class FanController: ObservableObject {
             case .high: return 3001...99999
             }
         }
+
+        /// SMC fpe2 目标转速（RPM*4 定点）写入值
+        var targetRPM: Int {
+            switch self {
+            case .off:  return 0
+            case .low:  return 1700
+            case .high: return 4300
+            }
+        }
     }
 
     /// 状态机
@@ -84,6 +93,7 @@ final class FanController: ObservableObject {
     enum Capability: Equatable {
         case unknown
         case unsupported          // 无写键，只读
+        case unverified(writeKeys: [String])  // 键位在，但尚未真机写档回读
         case available(writeKeys: [String])
     }
 
@@ -97,10 +107,10 @@ final class FanController: ObservableObject {
     /// SMC 写键候选（17R4 真机实测见 Docs/17r4-smc-probe.md §一）：
     /// `FS!` ui16 手动接管使能；`F0Md`/`F1Md` ui8 手动模式标志（1=手动 / 0=自动）；
     /// `F0Tg`/`F1Tg` fpe2 目标转速（RPM*4 定点），当前转速 `F0Ac`/`F1Ac`。
-    /// 注意：下方写通路编码仍是初版假设，待 #119 真机写一档回读校验后订正。
+    /// 注意：写通路编码仍待 #119 真机写一档回读校验后才开放。
     private static let manualEnableKey = "FS!"
-    private static let dutyKey = "F0Md"
-    private static let autoToggleKey = "F0Tg"
+    private static let modeKey = "F0Md"
+    private static let targetKey = "F0Tg"
 
     /// 真机写通道是否已回读验证通过。
     /// 17R4 黑苹果 VirtualSMC 是否开放风扇写通道、各键写后是否生效尚未真机写入回读确认；
@@ -114,19 +124,17 @@ final class FanController: ObservableObject {
     // MARK: - 能力探测
 
     private func probeCapability() {
-        // 保守闸门：真机写回读验证未通过前，不判定为可写，避免在编码/通道未确认时下发。
-        guard Self.writeChannelVerified else {
+        let present = Set(SMCReader.shared.allKeys().map(\.key))
+        let writeKeys = [Self.manualEnableKey, Self.modeKey, Self.targetKey].filter { present.contains($0) }
+        // 至少要有手动使能 + 模式标志两条，才认为存在写通路；目标转速键不足以接管
+        guard present.contains(Self.manualEnableKey), present.contains(Self.modeKey) else {
             capability = .unsupported
             return
         }
-        let present = SMCReader.shared.allKeys().map(\.key)
-        let writeKeys = [Self.manualEnableKey, Self.dutyKey, Self.autoToggleKey].filter { present.contains($0) }
-        // 至少要有手动使能 + 模式标志两条，才认为可写；只有目标转速键不足以接管
-        if present.contains(Self.manualEnableKey) && present.contains(Self.dutyKey) {
-            capability = .available(writeKeys: writeKeys)
-        } else {
-            capability = .unsupported
-        }
+        // 保守闸门：真机写回读验证未通过前，不判定为可写，避免在编码/通道未确认时下发。
+        capability = Self.writeChannelVerified
+            ? .available(writeKeys: writeKeys)
+            : .unverified(writeKeys: writeKeys)
     }
 
     var isWritable: Bool {
@@ -148,7 +156,11 @@ final class FanController: ObservableObject {
             }
 
             guard isWritable else {
-                lastMessage = "本机未暴露风扇写键，仅支持只读转速"
+                if case .unverified = capability {
+                    lastMessage = "风扇键位已探测到，但尚未完成真机写档回读；当前只读"
+                } else {
+                    lastMessage = "本机未暴露风扇写键，仅支持只读转速"
+                }
                 return .failure(.unsupported)
             }
             guard state != .degraded else {
@@ -185,9 +197,9 @@ final class FanController: ObservableObject {
 
         let ok: Bool
         switch target {
-        case .off:  ok = writeDuty(0)
-        case .low:  ok = writeDuty(33)
-        case .high: ok = writeDuty(100)
+        case .off:  ok = writeChannel(target: .off)
+        case .low:  ok = writeChannel(target: .low)
+        case .high: ok = writeChannel(target: .high)
         }
 
         guard ok else {
@@ -280,29 +292,43 @@ final class FanController: ObservableObject {
         return result
     }
 
-    /// 写手动占空比（0–100%）。先使能手动，再写占空比；键缺失即失败。
-    private func writeDuty(_ percent: Int) -> Bool {
-        guard open() else { return false }
-        // 手动使能
-        if !writeFlag(Self.manualEnableKey, value: 1) { return false }
-        // 占空比：fpe2 编码 = value/4 的定点；写两字节大端
-        let scaled = UInt16(clamping: percent * 4)
-        let bytes: [UInt8] = [UInt8((scaled >> 8) & 0xFF), UInt8(scaled & 0xFF)]
-        return writeBytes(Self.dutyKey, bytes: bytes)
+    /// 按 SMC 三档下发：先使能手动接管，再写手动模式标志和目标转速。
+    private func writeChannel(target: Tier) -> Bool {
+        guard writeManualEnable(true) else { return false }
+        guard writeManualMode(true) else { return false }
+        return writeTargetRPM(target.targetRPM)
     }
 
-    private func writeFlag(_ key: String, value: UInt8) -> Bool {
-        writeBytes(key, bytes: [value])
+    private func writeManualEnable(_ enabled: Bool) -> Bool {
+        // FS! 为 ui16：大端两字节；1=接管，0=交回自动（本机交回自动实测无效）
+        let value = UInt16(enabled ? 1 : 0)
+        let bytes: [UInt8] = [UInt8((value >> 8) & 0xFF), UInt8(value & 0xFF)]
+        return writeBytes(Self.manualEnableKey, bytes: bytes)
+    }
+
+    private func writeManualMode(_ enabled: Bool) -> Bool {
+        // F0Md 为 ui8：1=手动 / 0=自动
+        return writeBytes(Self.modeKey, bytes: [enabled ? 1 : 0])
+    }
+
+    private func writeTargetRPM(_ rpm: Int) -> Bool {
+        // F0Tg 为 fpe2：RPM*4 的大端两字节定点值
+        let scaled = UInt16(clamping: max(0, rpm) * 4)
+        let bytes: [UInt8] = [UInt8((scaled >> 8) & 0xFF), UInt8(scaled & 0xFF)]
+        return writeBytes(Self.targetKey, bytes: bytes)
     }
 
     private func writeBytes(_ key: String, bytes: [UInt8]) -> Bool {
-        guard open() else { return false }
+        guard open(), !bytes.isEmpty, bytes.count <= 32 else { return false }
         var input = WriteKeyData()
         var output = WriteKeyData()
         input.key = fourCC(key)
         input.dataSize = UInt32(bytes.count)
         input.data8 = cmdWriteBytes
-        for (index, byte) in bytes.prefix(32).enumerated() {
+        if let meta = SMCReader.shared.keyMeta(key) {
+            input.dataType = fourCC(meta.type)
+        }
+        for (index, byte) in bytes.enumerated() {
             switch index {
             case 0: input.bytes.0 = byte
             case 1: input.bytes.1 = byte
@@ -312,6 +338,30 @@ final class FanController: ObservableObject {
             case 5: input.bytes.5 = byte
             case 6: input.bytes.6 = byte
             case 7: input.bytes.7 = byte
+            case 8: input.bytes.8 = byte
+            case 9: input.bytes.9 = byte
+            case 10: input.bytes.10 = byte
+            case 11: input.bytes.11 = byte
+            case 12: input.bytes.12 = byte
+            case 13: input.bytes.13 = byte
+            case 14: input.bytes.14 = byte
+            case 15: input.bytes.15 = byte
+            case 16: input.bytes.16 = byte
+            case 17: input.bytes.17 = byte
+            case 18: input.bytes.18 = byte
+            case 19: input.bytes.19 = byte
+            case 20: input.bytes.20 = byte
+            case 21: input.bytes.21 = byte
+            case 22: input.bytes.22 = byte
+            case 23: input.bytes.23 = byte
+            case 24: input.bytes.24 = byte
+            case 25: input.bytes.25 = byte
+            case 26: input.bytes.26 = byte
+            case 27: input.bytes.27 = byte
+            case 28: input.bytes.28 = byte
+            case 29: input.bytes.29 = byte
+            case 30: input.bytes.30 = byte
+            case 31: input.bytes.31 = byte
             default: break
             }
         }
