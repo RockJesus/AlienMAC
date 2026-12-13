@@ -6,7 +6,7 @@
 
 ## 一、当前范围（刻意收窄）
 
-- 匹配 `IOACPIPlane` 下节点 `EMSC`（`_HID`/`name = CPL0004`）；`IONameMatch` 与 `IOPropertyMatch` 均按 HID `CPL0004` 命中。
+- 匹配 `IOACPIPlane` 下节点 `EMSC`（`_HID`/`name = CPL0004`）；仅用 `IONameMatch = CPL0004` 命中（对齐苹果 `AppleHPET` 范例，不对保留键 `name` 再做 `IOPropertyMatch` 等值比较）。
 - `start()` 内只调用固件**只读**方法 `GOPS(0)`，读取 CDSP 输出位图，作为 registry property 回写。
 - **不暴露 `IOUserClient`、不接 App、不调用 `SWUV()`**。后续若要做切换，先把本探针的只读链路在真机验证通过，再单独加 UserClient 与 `SWUV` 调用。
 

@@ -38,11 +38,6 @@
 			<string>IOACPIPlatformDevice</string>
 			<key>IONameMatch</key>
 			<string>CPL0004</string>
-			<key>IOPropertyMatch</key>
-			<dict>
-				<key>name</key>
-				<string>CPL0004</string>
-			</dict>
 		</dict>
 	</dict>
 	<key>LSMinimumSystemVersion</key>
