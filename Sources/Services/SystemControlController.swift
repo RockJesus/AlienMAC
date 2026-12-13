@@ -79,10 +79,11 @@ final class SystemControlController: ObservableObject {
             mSelector: kAudioDevicePropertyDeviceNameCFString,
             mScope: kAudioObjectPropertyScopeGlobal,
             mElement: kAudioObjectPropertyElementMain)
-        var nameSize = UInt32(MemoryLayout<CFString?>.size)
-        var cfName: CFString?
-        if AudioObjectGetPropertyData(devID, &nameAddr, 0, nil, &nameSize, &cfName) == noErr, let cfName {
-            volumeDeviceName = cfName as String
+        var nameSize = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        var cfName: Unmanaged<CFString>?
+        if AudioObjectGetPropertyData(devID, &nameAddr, 0, nil, &nameSize, &cfName) == noErr,
+           let cfName {
+            volumeDeviceName = cfName.takeUnretainedValue() as String
         } else {
             volumeDeviceName = nil
         }
