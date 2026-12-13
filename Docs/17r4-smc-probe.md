@@ -34,12 +34,16 @@ SMC 栈：VirtualSMC（含 SMCProcessor / SMCSuperIO / SMCDellSensors / SMCBatte
 3. **目标转速走 `F0Tg` / `F1Tg`（fpe2）**，当前转速走 `F0Ac` / `F1Ac`；初版写通路完全没写 `F0Tg`。
 4. 真机风扇呈三态（停 / 低 ≈1700 / 高 ≈4300~4400 RPM），未见连续占空比档位，UI 不做滑杆。
 
-### 真机写回读结果（2026-12-13）
+### 真机写回读结果（2026-12-13，提权 root helper 通路）
 
-- 探针按标准 SMC `ParamStruct` 写 `FS!`(ui16)、`F0Md`(ui8)、`F0Tg`(fpe2)，内核方法返回 `kIOReturnNotPrivileged (0xE00002C1)`；写后 2.5 秒回读，`F0Tg/F0Ac` 均保持原值，未落档。
-- 结论：这台 17R4 的 VirtualSMC/SMCSuperIO 用户态写通道未开放；当前 App 只能只读展示风扇转速，不开放受控档位。
+- 普通用户态写 `FS!`(ui16)、`F0Md`(ui8)、`F0Tg`(fpe2) 仍返回 `kIOReturnNotPrivileged (0xE00002C1)`；用户态直写不可用。
+- 受控写档改由随包提权 helper（`AlienMACFanHelper`，root）执行：主 App 经 osascript `with administrator privileges` 拉起，helper 写 `FS!`/`F0Md`/`F0Tg`，等待 2.5s 稳态后回读转速落档校验，结果 JSON 回传。
+- 真机两档回读验证通过：
+  - `low`：helper 回读 1900 RPM，探针直读 `F0Ac/F0Tg=1700`（区间 301…3000）；
+  - `high`：helper 回读 4000 RPM，探针直读 `F0Ac=4000`、`F0Tg=4300`（区间 3001…99999）。
+- 写口径：method 2；写字节 data8=6；读键元信息 data8=9、读字节 data8=5；`fpe2` 解码 = 大端两字节 raw / 4。method 0 在 VirtualSMC 返回 rc=0 但字节全 0，不可用于读取/键存在判定。
 - 短键 `FS!` 的 fourCC 第四字节是空格；写参数结构必须保留 Vers/PLimit/KeyInfo/padding，不能用精简占位字段。
-- 交回 BIOS 自动在本机实测仍需重启；未验证前 UI 不得宣称可写档。
+- helper 目前只有 off/low/high 三档；「交回 BIOS 自动」写标志位在本机实测不回落，唯一真正恢复自动的方式是重启。off 档 = 停转，有散热风险，不主动使用。
 
 ## 二、温度键（sp78，°C）
 
