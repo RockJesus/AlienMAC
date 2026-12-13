@@ -111,6 +111,19 @@ SMC 栈：VirtualSMC（含 SMCProcessor / SMCSuperIO / SMCDellSensors / SMCBatte
 - `IOHIDManagerOpen` 整体返回 `0xE00002E2`（NotPermitted）是被受保护的内置 PS2 键盘拖累，不影响 AW1517 单设备可达性。
 - 观测时段内标准媒体键只走 `sysdef` 通道（keyCode 0 音量加 / 1 音量减 / 7 静音）；AW1517 的 HID value 回调**未捕获到私有 Fn 键事件**。私有 F1/F6/F7/F8/F9/F10/F11/F12 被 EC 直接转成系统事件，或落在更底层的 VoodooPS2Keyboard 输入栈，用户态 HID / NSEvent 钩子够不到。
 
+### 元素表离线转储（2026-12-13，无需按键）
+
+App 启动即遍历 AW1517 的 215 个元素并落探针流水，实测分组：
+
+| 页 | type 编码 | 方向 | usage 范围 | 说明 |
+| --- | --- | --- | --- | --- |
+| `0x0C` | 1（Input） | 输入 | 0x00 … 0x66 | Consumer 按键位图，标准媒体键 / 待识别私有键落点 |
+| `0x14` | 129（Output，0x81） | 输出 | 0x01 … 0x66，外加 0x2C | LED / 控制器输出项，非按键 |
+| `0x00` | 5（Collection） | 集合占位 | usage `FFFFFFFF` / `0000` | 集合节点，无按键含义 |
+
+- 元素 `type` 编码：1 = Input、129 = Output、5 = Collection。
+- 下次真机逐键按下时，对照 0x0C Consumer 的 usage 回填映射表；0x14 输出项不参与按键识别。
+
 ### 授权区分（避免误判）
 
 - **App 进程**：已获「输入监控」授权，AW1517 可 Open、元素树可遍历。
