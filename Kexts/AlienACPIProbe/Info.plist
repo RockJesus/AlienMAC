@@ -37,11 +37,12 @@
 			<key>IOProviderClass</key>
 			<string>IOACPIPlatformDevice</string>
 			<key>IONameMatch</key>
-			<string>EMSC</string>
-			<key>name</key>
 			<string>CPL0004</string>
-			<key>IOACPIPlane</key>
-			<string>/</string>
+			<key>IOPropertyMatch</key>
+			<dict>
+				<key>name</key>
+				<string>CPL0004</string>
+			</dict>
 		</dict>
 	</dict>
 	<key>LSMinimumSystemVersion</key>
