@@ -1,7 +1,7 @@
 # AW17R4 显卡切换（Fn+F7）与 OpenCore 勘察记录
 
-> 结论先行：macOS 这套引导上，**复刻不了 Windows 下的 F7 显卡热切换**。App 侧只做「写 NVRAM 标记 → 重启提示」，
-> OpenCore 侧本轮**不改 EFI config**，现有核显配置作为唯一可引导配置。
+> 结论先行：macOS 用户态没有 mux 控制 API，**运行中不能热切内屏显卡**；本链路改下次启动加载的 OpenCore 配置，重启生效。
+> 底层 AML 方法经薄 kext 理论可达（内核内调用），可达性与 kext 架构见 [17r4-acpi-emsc.md](17r4-acpi-emsc.md)。
 
 ## 一、Windows 侧已实测的机制（参照系）
 
@@ -16,7 +16,7 @@ Fn+F7 → EC 事件（合成键盘 vk=0xFF / scan=0x39，仅是影子）
 
 - `SWUV` 是 **toggle 语义**：Hybrid→Discrete 再发一次回 Hybrid；返回 rc=1 只代表 IOCTL 送达，不判成败。
 - 判据看 DISPLAYCONFIG 活动路径：内屏 AUO109D 挂 Intel = Hybrid；挂 NVIDIA GTX1060 = Discrete。
-- **这条链只在 Windows 存在**：macOS 没有 EMSC.dll / EMSC.sys 驱动，也没有 mux 控制 API。
+- **Windows 封装层只在 Windows 存在**：macOS 没有 EMSC.dll / EMSC.sys 驱动；底层 AML 方法 `SWUV` 对应设备已被 macOS 枚举（`CPL0004`），但用户态无公开 API 调用，须经薄 kext 在内核内 `evaluateObject`（详见 [17r4-acpi-emsc.md](17r4-acpi-emsc.md)）。
 
 ## 二、17R4 EFI / OpenCore 现状（2026-12-13 实测）
 
@@ -60,8 +60,8 @@ amfi=0x80 amfi_get_out_of_my_way=0x1
 
 ## 四、落地链路（改 OC config.plist，重启生效，可一键回滚）
 
-> 对应方案 A：在 iMac 开发、17R4 仅测试。macOS 无 mux API，运行中不能热切内屏显卡；
-> 本链路只改下次启动加载的 OpenCore 配置，重启后生效。
+> 对应方案 A：在 iMac 开发、17R4 仅测试。macOS 用户态无 mux 控制 API，运行中不能热切内屏显卡；
+> 本链路只改下次启动加载的 OpenCore 配置，重启后生效。经薄 kext 在内核内触发固件 mux toggle 是另一条路线，仍需重启生效，见 [17r4-acpi-emsc.md](17r4-acpi-emsc.md)。
 
 ### 4.1 提权 helper 子命令（root 身份，一次性进程）
 
