@@ -14,9 +14,13 @@
 
 ```
 Kexts/AlienACPIProbe/
-  Info.plist        # kext bundle 元信息 + 匹配键 + KPI 依赖
-  src/AlienACPIProbe.cpp
-  build.sh          # 编译 x86_64 kext 到 build/kexts/AlienACPIProbe.kext
+  AlienACPIProbe.xcodeproj/  # 标准 kernel-extension 工程（xcodebuild 驱动）
+  Sources/
+    AlienACPIProbe.cpp       # IOService 子类 + GOPS 只读求值
+    AlienACPIProbe.h
+  kmod/                      # 内核模块入口桩（c_start/c_stop/cplus_*）
+  Info.plist                 # kext bundle 元信息 + 匹配键 + KPI 依赖
+  build.sh                   # 调 xcodebuild 产出 build/kexts/AlienACPIProbe.kext
   README.md
 ```
 
@@ -28,8 +32,8 @@ Kexts/AlienACPIProbe/
 Kexts/AlienACPIProbe/build.sh
 ```
 
-- 目标架构：`x86_64`（17R4 为 Intel）。
-- 内核头取 macOS SDK 的 `Kernel.framework/Headers`；C++ 运行时由内核提供。
+- 目标架构：`x86_64`（17R4 为 Intel）；部署目标 macOS 10.13。
+- 内核头取 macOS SDK 的 `Kernel.framework/Headers`；链接 SDK 自带 `libkmod`/`libkmodc++` 与内核 C++ 运行时。
 - 产物：`build/kexts/AlienACPIProbe.kext`，ad-hoc 签名。
 - 校验项：`plutil -lint`、`file` 确认 `Mach-O 64-bit kext bundle`、`kextlibs` 核对 KPI 依赖。
 
@@ -48,7 +52,7 @@ Kexts/AlienACPIProbe/build.sh
 sudo kextutil build/kexts/AlienACPIProbe.kext
 ```
 
-> 未签名 kext 能加载的前提：boot-args 已含 `amfi=0x80 amfi_get_out_of_my_way=0x1`（17R4 当前 OC 配置已具备）。
+> 实测：17R4 上临时 `kextutil` 会被 kernelmanagerd 的用户批准关卡拦截（退出码 27，提示在系统设置批准），非交互环境无法绕过；未签名 kext 放行前提是 boot-args 已含 `amfi=0x80 amfi_get_out_of_my_way=0x1`（当前 OC 配置已具备）。**常驻验证以 4.1 的 OC 注入为准**，临时加载仅在已完成一次用户批准后可用。
 
 ### 4.3 回读结果
 
