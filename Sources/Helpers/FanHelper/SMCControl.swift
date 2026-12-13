@@ -106,6 +106,10 @@ enum SMCControl {
         let targetOK = writeTargetRPM(conn, targetRPM)
         guard targetOK.ok else { return targetOK }
 
+        // 写档后等待 EC / 虚拟 SMC 把转速落到新档位，再回读稳态值做落档校验；
+        // 立即回读会拿到过渡拍，高档可能误判为未跟上。
+        Thread.sleep(forTimeInterval: 2.5)
+
         // 回读转速（root 下也可能被 EC 拒绝；如实回报，不假装成功）
         let rpm = readRPM(conn)
         return WriteResult(ok: true, rc: 0, rpm: rpm, note: "")
@@ -224,28 +228,51 @@ enum SMCControl {
         return nil
     }
 
-    private static func keyExists(_ conn: io_connect_t, _ key: String) -> Bool {
+    /// 读键元信息（对齐主侧 SMCReader：method 2, data8=9）
+    private static func readKeyInfo(_ conn: io_connect_t, _ key: String) -> (type: String, size: Int)? {
         var input = WriteKeyData()
         var output = WriteKeyData()
         input.key = fourCC(key)
+        input.data8 = 9
         let inputSize = MemoryLayout<WriteKeyData>.stride
         var outputSize = inputSize
-        let rc = IOConnectCallStructMethod(conn, 0, &input, inputSize, &output, &outputSize)
-        return rc == KERN_SUCCESS
+        let rc = IOConnectCallStructMethod(conn, 2, &input, inputSize, &output, &outputSize)
+        guard rc == KERN_SUCCESS, output.keyInfo.dataSize > 0 else { return nil }
+        return (fourCCText(output.keyInfo.dataType), Int(output.keyInfo.dataSize))
+    }
+
+    /// 读键字节（对齐主侧 SMCReader：method 2, data8=5）
+    private static func readBytes(_ conn: io_connect_t, _ key: String, size: Int) -> [UInt8]? {
+        var input = WriteKeyData()
+        var output = WriteKeyData()
+        input.key = fourCC(key)
+        input.keyInfo.dataSize = UInt32(size)
+        input.data8 = 5
+        let inputSize = MemoryLayout<WriteKeyData>.stride
+        var outputSize = inputSize
+        let rc = IOConnectCallStructMethod(conn, 2, &input, inputSize, &output, &outputSize)
+        guard rc == KERN_SUCCESS else { return nil }
+        let mirror = Mirror(reflecting: output.bytes)
+        var bytes: [UInt8] = []
+        for child in mirror.children { if let v = child.value as? UInt8 { bytes.append(v) } }
+        return Array(bytes.prefix(size))
+    }
+
+    private static func keyExists(_ conn: io_connect_t, _ key: String) -> Bool {
+        readKeyInfo(conn, key) != nil
     }
 
     private static func fanRPM(_ conn: io_connect_t, _ key: String) -> Int? {
-        var input = WriteKeyData()
-        var output = WriteKeyData()
-        input.key = fourCC(key)
-        let inputSize = MemoryLayout<WriteKeyData>.stride
-        var outputSize = inputSize
-        let rc = IOConnectCallStructMethod(conn, 0, &input, inputSize, &output, &outputSize)
-        guard rc == KERN_SUCCESS else { return nil }
-        let size = Int(output.keyInfo.dataSize)
-        guard size >= 2 else { return nil }
-        // fpe2 / fpe1 定点：大端两字节，转速 = raw / 4（fpe2 定点位）
-        let raw = (UInt16(output.bytes.0) << 8) | UInt16(output.bytes.1)
-        return Int(raw) / 4
+        guard let meta = readKeyInfo(conn, key), meta.size >= 2 else { return nil }
+        guard let bytes = readBytes(conn, key, size: meta.size), bytes.count >= 2 else { return nil }
+        let raw = (UInt16(bytes[0]) << 8) | UInt16(bytes[1])
+        // fpe2 定点：转速 = raw / 4；其余类型按 ui16 直读兜底
+        return meta.type == "fpe2" ? Int(raw) / 4 : Int(raw)
+    }
+
+    private static func fourCCText(_ raw: UInt32) -> String {
+        let b = [UInt8((raw >> 24) & 0xFF), UInt8((raw >> 16) & 0xFF),
+                 UInt8((raw >> 8) & 0xFF), UInt8(raw & 0xFF)]
+        return String(bytes: b, encoding: .ascii)?.trimmingCharacters(in: .whitespaces) ?? ""
     }
 }
