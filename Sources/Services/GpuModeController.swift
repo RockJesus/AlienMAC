@@ -52,12 +52,19 @@ final class GpuModeController: ObservableObject {
     @Published private(set) var lastMessage: String?
     /// 写入是否需要提权（普通用户态下为 true）
     @Published private(set) var needsPrivilege = false
+    /// OC 当前是否屏蔽独显（true=核显态）；nil=未检测到 OC / 未知
+    @Published private(set) var ocShielded: Bool?
+    /// OC 是否存在 alienmac 基线备份
+    @Published private(set) var ocHasBackup: Bool?
+    /// 是否检测到 OpenCore EFI
+    @Published private(set) var ocDetected: Bool = false
 
     private init() {
         refresh()
         // 启动时若 NVRAM 已有标记，视为「待重启由 OC 加载」状态回显；
         // macOS 26 读不出独显拓扑，不做方向回滚（见 detectActualIsDiscrete）。
         if let marked { pendingReboot = marked }
+        refreshOcStatus()
     }
 
     // MARK: - 读取
@@ -97,6 +104,21 @@ final class GpuModeController: ObservableObject {
         return p.terminationStatus
     }
 
+    /// 异步回读 OC 配置状态：是否屏蔽独显、是否有基线备份。
+    func refreshOcStatus() {
+        AdminPrivilegeBridge.shared.ocStatus { [weak self] reply in
+            guard let self else { return }
+            DispatchQueue.main.async {
+                self.ocDetected = reply.ok
+                self.ocShielded = reply.shielded
+                self.ocHasBackup = reply.hasBackup
+                if !reply.ok && reply.rc == -1 {
+                    self.lastMessage = reply.note
+                }
+            }
+        }
+    }
+
     // MARK: - 写入
 
     /// F7 命中后只挂起待确认目标；确认前不写 NVRAM，避免误触 toggle 两次。
@@ -127,49 +149,57 @@ final class GpuModeController: ObservableObject {
         }
     }
 
-    /// 写入期望模式标记（需 root）。经提权 helper 写 NVRAM，结果异步回填。
+    /// 写入期望模式标记（需 root）。先改 OC 配置（重启生效），成功后写 NVRAM 记录期望。
     /// 写入进行中禁用重复下发；成功后置位 pendingReboot（待重启由 OC 加载）。
     @discardableResult
     func persist(_ mode: GpuMode) -> Bool {
         guard !applying else { return false }
         applying = true
         needsPrivilege = false
-        AdminPrivilegeBridge.shared.markGpu(mode: mode.rawValue) { [weak self] ok, _, _, note in
+        AdminPrivilegeBridge.shared.setOc(mode: mode.rawValue) { [weak self] reply in
             guard let self else { return }
             DispatchQueue.main.async {
-                self.applying = false
-                if ok {
+                if reply.ok {
+                    self.ocShielded = reply.shielded
+                    self.ocHasBackup = reply.hasBackup
+                    self.ocDetected = true
+                    // OC 配置已落盘；NVRAM 标记作为 App 内期望记录跟随写入
                     self.marked = mode
                     self.pendingTarget = nil
                     self.pendingReboot = mode
                     self.needsPrivilege = false
-                    self.lastMessage = "已标记为 \(mode.title)，重启后由 OpenCore 加载对应配置"
+                    self.lastMessage = "已写入 \(mode.title)，重启后由 OpenCore 加载对应配置"
+                    AdminPrivilegeBridge.shared.markGpu(mode: mode.rawValue) { _, _, _, _ in }
                 } else {
                     self.needsPrivilege = true
-                    self.lastMessage = "写入 NVRAM 失败（需要管理员权限）：\(note)"
+                    self.lastMessage = "写入 OC 配置失败（需要管理员权限）：\(reply.note)"
                 }
+                self.applying = false
             }
         }
         return true
     }
 
-    /// 清除标记，回到固件默认。经提权 helper 写 NVRAM。
+    /// 恢复 OC 基线并清除期望标记，回到固件默认。经提权 helper 完成。
     func clear() {
         guard !applying else { return }
         applying = true
-        AdminPrivilegeBridge.shared.clearGpu { [weak self] ok, _, _, note in
+        AdminPrivilegeBridge.shared.restoreOc { [weak self] reply in
             guard let self else { return }
             DispatchQueue.main.async {
-                self.applying = false
-                if ok {
+                if reply.ok {
+                    self.ocShielded = reply.shielded
+                    self.ocHasBackup = reply.hasBackup
+                    AdminPrivilegeBridge.shared.clearGpu { _, _, _, _ in }
                     self.marked = nil
                     self.pendingReboot = nil
                     self.needsPrivilege = false
-                    self.lastMessage = "已清除标记，回到固件默认"
+                    self.lastMessage = "已恢复 OC 基线配置并清除标记"
                 } else {
                     self.needsPrivilege = true
-                    self.lastMessage = "清除 NVRAM 标记失败（需要管理员权限）：\(note)"
+                    self.lastMessage = "恢复 OC 基线失败（需要管理员权限）：\(reply.note)"
                 }
+                self.applying = false
             }
         }
     }

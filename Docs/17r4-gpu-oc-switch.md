@@ -58,14 +58,38 @@ amfi=0x80 amfi_get_out_of_my_way=0x1
 4. **独显在当前系统点不亮**：GTX1060 的 NVIDIA Web Driver 只到 10.13.6，本机跑 macOS 26（Darwin 25.6.0），无可用驱动；
    无论 OC 怎么配，独显直连内屏都无法显示。
 
-## 四、本轮决定（保守固化，低风险可逆）
+## 四、落地链路（改 OC config.plist，重启生效，可一键回滚）
 
-- **不改 disk1s1/EFI/OC/config.plist**，现有核显配置作为唯一可引导配置。
-- App 内 GPU 切换闭环：选档 → 提权 helper 写 NVRAM 标记 → 回显「待重启由 OC 加载」→ 清除标记；
-  写入进行中禁用重复下发（防 toggle 连点）。App 不落地自动重启命令。
-- NVRAM 标记键：`alienmac-gpu-mode`，取值 `integrated` / `discrete`；helper 子命令 `nvram set <mode>` / `nvram clear`。
-- **标记与 OC 不自动联动**：OC 读不到这个键，重启后不会据此切换显卡；标记当前仅作记录与重启提示。
-- 自检回滚：`detectActualIsDiscrete()` 在 macOS 26 读不出独显拓扑时返回 nil，不做方向误判、不回滚。
+> 对应方案 A：在 iMac 开发、17R4 仅测试。macOS 无 mux API，运行中不能热切内屏显卡；
+> 本链路只改下次启动加载的 OpenCore 配置，重启后生效。
+
+### 4.1 提权 helper 子命令（root 身份，一次性进程）
+
+| 子命令 | 作用 |
+|---|---|
+| `oc set integrated` | 核显态：boot-args 追加 `-wegnoegpu`（WG 屏蔽除 iGPU 外所有 GPU） |
+| `oc set discrete` | 独显方向：移除 `-wegnoegpu`（当前 macOS 26 独显点不亮，仅占位） |
+| `oc restore` | 恢复改动前基线备份（`config.plist.bak-alienmac`） |
+| `oc status` | 只读回读：当前是否屏蔽独显、是否存在基线备份 |
+
+### 4.2 安全与回滚
+
+- **定位**：遍历 `/Volumes/*/EFI/OC`，必须同时存在 `config.plist` 与 `OpenCore.efi` 才命中；
+  未挂载时解析 `diskutil list` 挂载候选 EFI 分区。不硬编码磁盘号。
+- **备份**：首次改写前把当前 `config.plist` 复制为 `config.plist.bak-alienmac`；已有基线不覆盖，
+  保留改动前原始配置。`oc restore` 把基线拷回并 `plutil -lint` 校验。
+- **最小改动**：只增删 boot-args 里的 `-wegnoegpu`；不碰核显注入、PlatformInfo、其他 kext / SSDT。
+- **写后回读校验**：写回并 lint 通过后重新解析 config.plist，确认磁盘上的标记与目标一致；
+  不一致或 lint 失败则如实报错，不覆盖原配置。
+- **不落地自动重启命令**：App 只改配置，重启由用户自行执行。
+
+### 4.3 仍存在的硬边界（UI 已如实标注）
+
+- **独显在 macOS 26 点不亮**：GTX1060 Web Driver 只到 10.13.6，本机 macOS 26 无可用驱动；
+  即便切到「性能 · 独显」，内屏仍由核显输出，独显不会被驱动。独显方向是占位，等未来支持独显的系统版本。
+- **`-wegnoegpu` 不依赖独显 PCI 路径**：第一版不做 DeviceProperties `disable-gpu` 保险项
+  （独显精确 PCI 路径尚未在真机用 gfxutil/device-path 取到，路径写错会误屏蔽）。
+- NVRAM 标记键 `alienmac-gpu-mode`（`nvram set/clear`）保留作为 App 内期望记录；真正生效的是 OC 配置。
 
 ## 五、未来方向（换支持独显的系统版本后再做）
 

@@ -8,6 +8,9 @@
 //    AlienMACFanHelper fan <off|low|high>      写风扇档并回读转速
 //    AlienMACFanHelper nvram set <mode>        写 GPU 模式标记（integrated|discrete）
 //    AlienMACFanHelper nvram clear             清除 GPU 模式标记
+//    AlienMACFanHelper oc set <mode>           改 OC 配置：integrated 屏蔽独显 / discrete 解除屏蔽
+//    AlienMACFanHelper oc restore              恢复 OC 基线备份
+//    AlienMACFanHelper oc status               只读 OC 屏蔽状态与备份情况
 //    AlienMACFanHelper probe                   只读探测写键是否存在
 //
 //  本文件不进主 App 二进制；主 App 不直接调用，全部经提权 bridge 拉起本 helper。
@@ -20,6 +23,8 @@ struct HelperReply: Codable {
     var rc: Int32
     var rpm: Int?
     var note: String
+    var shielded: Bool? = nil
+    var hasBackup: Bool? = nil
 }
 
 func printReply(_ reply: HelperReply) -> Never {
@@ -28,7 +33,9 @@ func printReply(_ reply: HelperReply) -> Never {
         print(text)
     } else {
         let rpmText = reply.rpm.map { String($0) } ?? "null"
-        print("{\"ok\":\(reply.ok),\"rc\":\(reply.rc),\"rpm\":\(rpmText),\"note\":\"\(reply.note)\"}")
+        let shieldText = reply.shielded.map { $0 ? "true" : "false" } ?? "null"
+        let backupText = reply.hasBackup.map { $0 ? "true" : "false" } ?? "null"
+        print("{\"ok\":\(reply.ok),\"rc\":\(reply.rc),\"rpm\":\(rpmText),\"note\":\"\(reply.note)\",\"shielded\":\(shieldText),\"hasBackup\":\(backupText)}")
     }
     exit(reply.ok ? 0 : 1)
 }
@@ -84,12 +91,39 @@ func runNVRAM(_ args: [String]) {
 
 func runProbe() {
     let present = SMCControl.writeKeysPresent()
-    printReply(HelperReply(ok: true, rc: 0, rpm: nil, note: present.joined(separator: ",")))
+    printReply(HelperReply(ok: true, rc: 0, rpm: nil, note: present.joined(separator: ","),
+                           shielded: nil, hasBackup: nil))
+}
+
+func runOc(_ args: [String]) {
+    guard let action = args.first else {
+        printReply(HelperReply(ok: false, rc: -1, rpm: nil, note: "缺少 oc 动作（set / restore / status）",
+                               shielded: nil, hasBackup: nil))
+    }
+    let result: OcResult
+    switch action {
+    case "set":
+        guard let mode = args.dropFirst().first else {
+            printReply(HelperReply(ok: false, rc: -2, rpm: nil, note: "缺少 OC 模式",
+                                   shielded: nil, hasBackup: nil))
+        }
+        result = OcConfig.apply(mode: mode)
+    case "restore":
+        result = OcConfig.restore()
+    case "status":
+        result = OcConfig.status()
+    default:
+        printReply(HelperReply(ok: false, rc: -3, rpm: nil, note: "未知 oc 动作 \(action)",
+                               shielded: nil, hasBackup: nil))
+    }
+    printReply(HelperReply(ok: result.ok, rc: result.rc, rpm: nil, note: result.note,
+                           shielded: result.shielded, hasBackup: result.hasBackup))
 }
 
 let arguments = CommandLine.arguments.dropFirst()
 guard let command = arguments.first else {
-    printReply(HelperReply(ok: false, rc: -1, rpm: nil, note: "缺少子命令（fan / nvram / probe）"))
+    printReply(HelperReply(ok: false, rc: -1, rpm: nil, note: "缺少子命令（fan / nvram / oc / probe）",
+                           shielded: nil, hasBackup: nil))
 }
 
 switch command {
@@ -97,8 +131,11 @@ case "fan":
     runFan(Array(arguments.dropFirst()))
 case "nvram":
     runNVRAM(Array(arguments.dropFirst()))
+case "oc":
+    runOc(Array(arguments.dropFirst()))
 case "probe":
     runProbe()
 default:
-    printReply(HelperReply(ok: false, rc: -1, rpm: nil, note: "未知命令 \(command)"))
+    printReply(HelperReply(ok: false, rc: -1, rpm: nil, note: "未知命令 \(command)",
+                           shielded: nil, hasBackup: nil))
 }

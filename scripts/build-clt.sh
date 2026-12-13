@@ -57,7 +57,7 @@ cp "$BIN" "$APP/Contents/MacOS/AlienMAC"
 # 提权 root helper（AlienMACFanHelper）：独立 universal 二进制，随包放进 Contents/MacOS。
 # 主 App 经 osascript 提权拉起它执行 SMC 写档 / NVRAM 标记；不进主二进制 target。
 HELPER_NAME="AlienMACFanHelper"
-HELPER_SRC=("Sources/Helpers/FanHelper/SMCControl.swift" "Sources/Helpers/FanHelper/main.swift")
+HELPER_SRC=("Sources/Helpers/FanHelper/SMCControl.swift" "Sources/Helpers/FanHelper/OcConfigController.swift" "Sources/Helpers/FanHelper/main.swift")
 HELPER_ARCH_BINS=()
 for arch in "${ARCHS[@]}"; do
   echo "· 编译 helper $arch"

@@ -714,7 +714,7 @@ struct ThermalPanel: View {
         }
     }
 
-    // MARK: - 显卡模式标记（17R4 骨架）
+    // MARK: - 显卡模式（17R4 OC 配置切换）
 
     private func gpuModeShort(_ mode: GpuMode) -> String {
         switch mode {
@@ -723,8 +723,17 @@ struct ThermalPanel: View {
         }
     }
 
+    /// OC 实测态：优先用配置文件回读，其次 NVRAM 标记。
+    private var ocStateDescription: String {
+        guard gpu.ocDetected else { return "未检测到 OpenCore" }
+        if let shielded = gpu.ocShielded {
+            return shielded ? "核显态（屏蔽独显）" : "独显未屏蔽"
+        }
+        return gpu.marked.map { gpuModeShort($0) } ?? "未设置"
+    }
+
     private var gpuModeSection: some View {
-        section(title: "显卡模式", trailing: gpu.marked.map { gpuModeShort($0) } ?? "未标记") {
+        section(title: "显卡模式", trailing: ocStateDescription) {
             VStack(alignment: .leading, spacing: 8) {
                 if let pending = gpu.pendingTarget {
                     VStack(alignment: .leading, spacing: 6) {
@@ -760,7 +769,7 @@ struct ThermalPanel: View {
                 }
 
                 if let reboot = gpu.pendingReboot {
-                    Text("标记已写入：\(gpuModeShort(reboot))，重启后由 OpenCore 加载对应配置")
+                    Text("配置已写入：\(gpuModeShort(reboot))，重启后由 OpenCore 加载")
                         .font(.system(size: 11 * AppTheme.fontScale, weight: .medium))
                         .foregroundColor(.accentColor)
                         .fixedSize(horizontal: false, vertical: true)
@@ -768,6 +777,7 @@ struct ThermalPanel: View {
 
                 HStack(spacing: 8) {
                     ForEach(GpuMode.allCases) { mode in
+                        let active = gpu.ocShielded.map { (mode == .integrated) == $0 } ?? (gpu.marked == mode)
                         Button {
                             _ = gpu.persist(mode)
                         } label: {
@@ -775,13 +785,20 @@ struct ThermalPanel: View {
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 6)
                                 .background(Capsule()
-                                    .fill(gpu.marked == mode ? Color.accentColor.opacity(0.25) : Color.secondary.opacity(0.12)))
-                                .foregroundColor(gpu.marked == mode ? .accentColor : .primary)
+                                    .fill(active ? Color.accentColor.opacity(0.25) : Color.secondary.opacity(0.12)))
+                                .foregroundColor(active ? .accentColor : .primary)
                                 .opacity(gpu.applying ? 0.5 : 1)
                         }
                         .buttonStyle(.plain)
                         .disabled(gpu.applying)
                     }
+                }
+
+                if let backup = gpu.ocHasBackup {
+                    Text(backup ? "已留存基线备份，可一键恢复到改动前配置" : "尚无基线备份")
+                        .font(.system(size: 10.5 * AppTheme.fontScale))
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
                 if let msg = gpu.lastMessage {
@@ -792,13 +809,13 @@ struct ThermalPanel: View {
                 }
 
                 Button { gpu.clear() } label: {
-                    Label("清除标记（回到固件默认）", systemImage: "clear")
+                    Label("恢复基线（回到改动前配置）", systemImage: "arrow.uturn.backward")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(AlienPillButtonStyle())
                 .disabled(gpu.applying)
 
-                Text("运行中不能热切换内屏显卡：macOS 没有 mux 控制 API，写入标记后需重启，由 OpenCore 按标记加载对应配置。本机 GTX1060 在 macOS 26 无可用驱动，独显直连在当前系统上点不亮；这里只决定下次启动加载哪套 OC 配置，不代表独显会被驱动。")
+                Text("运行中不能热切换内屏显卡：macOS 没有 mux 控制 API，本面板只改下次启动加载的 OpenCore 配置，重启后生效。本机 GTX1060 在 macOS 26 无可用驱动，独显直连在当前系统上点不亮；「性能 · 独显」方向仅为占位，不代表独显会被驱动。切到「省电 · 核显」会在 boot-args 追加 -wegnoegpu 屏蔽独显以省电降温。")
                     .font(.system(size: 10.5 * AppTheme.fontScale))
                     .foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
