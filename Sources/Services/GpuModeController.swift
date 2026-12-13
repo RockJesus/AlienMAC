@@ -8,7 +8,7 @@
 //  · macOS 没有 mux 控制 API，运行中不能热切换内屏显卡；本控制器只写一个 NVRAM 标记，
 //    由 OpenCore 在下次启动时按标记加载对应配置，重启后才生效。
 //  · 本机 GTX1060 在 macOS 26 没有可用驱动（Web Driver 只到 10.13.6），即便标记为 discrete，
-//    独显直连也点不亮；当前这套流程是占位骨架，不产生真实显示切换。
+//    独显直连在当前系统上也点不亮；标记只决定下次启动加载哪套 OC 配置，不代表独显会被驱动。
 //  · 写 NVRAM 需要 root；无权限时只读取、不写入，并把原因报给 UI。
 //
 
@@ -44,6 +44,10 @@ final class GpuModeController: ObservableObject {
     @Published private(set) var marked: GpuMode?
     /// F7 触发后等待用户在面板确认的目标模式；确认前不写 NVRAM
     @Published private(set) var pendingTarget: GpuMode?
+    /// 已写入标记、等待下次启动由 OpenCore 加载的模式；nil = 无待重启项
+    @Published private(set) var pendingReboot: GpuMode?
+    /// 写入（提权 helper）进行中；期间禁用档位按钮，避免 toggle 连点
+    @Published private(set) var applying: Bool = false
     /// 上次写入 / 自检的人读说明
     @Published private(set) var lastMessage: String?
     /// 写入是否需要提权（普通用户态下为 true）
@@ -51,6 +55,9 @@ final class GpuModeController: ObservableObject {
 
     private init() {
         refresh()
+        // 启动时若 NVRAM 已有标记，视为「待重启由 OC 加载」状态回显；
+        // macOS 26 读不出独显拓扑，不做方向回滚（见 detectActualIsDiscrete）。
+        if let marked { pendingReboot = marked }
     }
 
     // MARK: - 读取
@@ -121,18 +128,26 @@ final class GpuModeController: ObservableObject {
     }
 
     /// 写入期望模式标记（需 root）。经提权 helper 写 NVRAM，结果异步回填。
+    /// 写入进行中禁用重复下发；成功后置位 pendingReboot（待重启由 OC 加载）。
     @discardableResult
     func persist(_ mode: GpuMode) -> Bool {
+        guard !applying else { return false }
+        applying = true
+        needsPrivilege = false
         AdminPrivilegeBridge.shared.markGpu(mode: mode.rawValue) { [weak self] ok, _, _, note in
             guard let self else { return }
-            if ok {
-                self.marked = mode
-                self.pendingTarget = nil
-                self.needsPrivilege = false
-                self.lastMessage = "已标记为 \(mode.title)，下次启动生效"
-            } else {
-                self.needsPrivilege = true
-                self.lastMessage = "写入 NVRAM 失败（需要管理员权限）：\(note)"
+            DispatchQueue.main.async {
+                self.applying = false
+                if ok {
+                    self.marked = mode
+                    self.pendingTarget = nil
+                    self.pendingReboot = mode
+                    self.needsPrivilege = false
+                    self.lastMessage = "已标记为 \(mode.title)，重启后由 OpenCore 加载对应配置"
+                } else {
+                    self.needsPrivilege = true
+                    self.lastMessage = "写入 NVRAM 失败（需要管理员权限）：\(note)"
+                }
             }
         }
         return true
@@ -140,15 +155,21 @@ final class GpuModeController: ObservableObject {
 
     /// 清除标记，回到固件默认。经提权 helper 写 NVRAM。
     func clear() {
+        guard !applying else { return }
+        applying = true
         AdminPrivilegeBridge.shared.clearGpu { [weak self] ok, _, _, note in
             guard let self else { return }
-            if ok {
-                self.marked = nil
-                self.needsPrivilege = false
-                self.lastMessage = "已清除标记，回到固件默认"
-            } else {
-                self.needsPrivilege = true
-                self.lastMessage = "清除 NVRAM 标记失败（需要管理员权限）：\(note)"
+            DispatchQueue.main.async {
+                self.applying = false
+                if ok {
+                    self.marked = nil
+                    self.pendingReboot = nil
+                    self.needsPrivilege = false
+                    self.lastMessage = "已清除标记，回到固件默认"
+                } else {
+                    self.needsPrivilege = true
+                    self.lastMessage = "清除 NVRAM 标记失败（需要管理员权限）：\(note)"
+                }
             }
         }
     }
@@ -164,11 +185,14 @@ final class GpuModeController: ObservableObject {
             let fallback: GpuMode = actual ? .discrete : .integrated
             AdminPrivilegeBridge.shared.markGpu(mode: fallback.rawValue) { [weak self] ok, _, _, note in
                 guard let self else { return }
-                if ok {
-                    self.marked = fallback
-                    self.lastMessage = "自检发现标记与实际不符，已回滚到 \(fallback.title)"
-                } else {
-                    self.lastMessage = "自检发现标记与实际不符，但无权限回滚，请在 BIOS/OpenCore 检查：\(note)"
+                DispatchQueue.main.async {
+                    if ok {
+                        self.marked = fallback
+                        self.pendingReboot = fallback
+                        self.lastMessage = "自检发现标记与实际不符，已回滚到 \(fallback.title)"
+                    } else {
+                        self.lastMessage = "自检发现标记与实际不符，但无权限回滚，请在 BIOS/OpenCore 检查：\(note)"
+                    }
                 }
             }
         }

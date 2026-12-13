@@ -741,6 +741,7 @@ struct ThermalPanel: View {
                                     .foregroundColor(.accentColor)
                             }
                             .buttonStyle(.plain)
+                            .disabled(gpu.applying)
 
                             Button {
                                 gpu.dismissPendingToggle()
@@ -758,6 +759,13 @@ struct ThermalPanel: View {
                     .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.accentColor.opacity(0.08)))
                 }
 
+                if let reboot = gpu.pendingReboot {
+                    Text("标记已写入：\(gpuModeShort(reboot))，重启后由 OpenCore 加载对应配置")
+                        .font(.system(size: 11 * AppTheme.fontScale, weight: .medium))
+                        .foregroundColor(.accentColor)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
                 HStack(spacing: 8) {
                     ForEach(GpuMode.allCases) { mode in
                         Button {
@@ -769,8 +777,10 @@ struct ThermalPanel: View {
                                 .background(Capsule()
                                     .fill(gpu.marked == mode ? Color.accentColor.opacity(0.25) : Color.secondary.opacity(0.12)))
                                 .foregroundColor(gpu.marked == mode ? .accentColor : .primary)
+                                .opacity(gpu.applying ? 0.5 : 1)
                         }
                         .buttonStyle(.plain)
+                        .disabled(gpu.applying)
                     }
                 }
 
@@ -786,8 +796,9 @@ struct ThermalPanel: View {
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(AlienPillButtonStyle())
+                .disabled(gpu.applying)
 
-                Text("F7 只触发本面板确认条；macOS 没有 mux 控制 API，运行中不能热切换内屏显卡。确认后写入 NVRAM 标记，由 OpenCore 在下次启动加载对应配置。本机 GTX1060 在 macOS 26 无可用驱动，独显直连点不亮，当前流程为占位骨架，不产生真实显示切换。")
+                Text("运行中不能热切换内屏显卡：macOS 没有 mux 控制 API，写入标记后需重启，由 OpenCore 按标记加载对应配置。本机 GTX1060 在 macOS 26 无可用驱动，独显直连在当前系统上点不亮；这里只决定下次启动加载哪套 OC 配置，不代表独显会被驱动。")
                     .font(.system(size: 10.5 * AppTheme.fontScale))
                     .foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
