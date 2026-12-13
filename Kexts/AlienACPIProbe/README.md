@@ -6,7 +6,7 @@
 
 ## 一、当前范围（刻意收窄）
 
-- 匹配 `IOACPIPlane` 下节点 `EMSC`（`name = CPL0004`）。
+- 匹配 `IOACPIPlane` 下节点 `EMSC`（`_HID`/`name = CPL0004`）；`IONameMatch` 与 `IOPropertyMatch` 均按 HID `CPL0004` 命中。
 - `start()` 内只调用固件**只读**方法 `GOPS(0)`，读取 CDSP 输出位图，作为 registry property 回写。
 - **不暴露 `IOUserClient`、不接 App、不调用 `SWUV()`**。后续若要做切换，先把本探针的只读链路在真机验证通过，再单独加 UserClient 与 `SWUV` 调用。
 
@@ -41,7 +41,7 @@ Kexts/AlienACPIProbe/build.sh
 
 ### 4.1 装入 OC Kexts（推荐，常驻）
 
-1. 挂载 17R4 的 OC EFI 分区（disk1s1）。
+1. 挂载 17R4 的 OC EFI 分区（实测 OC 实例在 disk0s1；disk1s1 为 Linux grub）。
 2. 把 `build/kexts/AlienACPIProbe.kext` 复制到 `EFI/OC/Kexts/`。
 3. 在 `EFI/OC/config.plist` 的 `Kernel/Add` 列表补一项（与现有第三方 kext 同格式），启用本 kext。
 4. 重启进入 macOS。

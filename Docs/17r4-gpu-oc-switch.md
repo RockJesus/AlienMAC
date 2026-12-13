@@ -24,11 +24,13 @@ Fn+F7 → EC 事件（合成键盘 vk=0xFF / scan=0x39，仅是影子）
 
 | 盘 | EFI 分区 | 引导器 | 用途 |
 |---|---|---|---|
-| disk0（320 GB） | disk0s1 NO NAME | `EFI/debian/grubx64.efi` + `BOOTX64.EFI` | Linux grub |
-| disk1（256 GB） | disk1s1 NO NAME | `EFI/OC/OpenCore.efi`（唯一 OC 实例） | macOS 引导 |
-| disk1s2 | — | Windows11 自身 BOOTX64 | Windows |
+| disk0（256 GB） | disk0s1 NO NAME | `EFI/OC/OpenCore.efi`（唯一 OC 实例） | macOS 引导 |
+| disk0s2 | — | Windows11 自身 BOOTX64 | Windows |
+| disk1（320 GB） | disk1s1 NO NAME | `EFI/debian/grubx64.efi` + `BOOTX64.EFI` | Linux grub |
 
-### OC config.plist 关键项（disk1s1/EFI/OC/config.plist）
+> 分区编号按当前 macOS 实测视角；不同系统视角下磁盘编号可能对调，定位 OC 以 `EFI/OC/OpenCore.efi` 为准。
+
+### OC config.plist 关键项（disk0s1/EFI/OC/config.plist）
 
 - **Picker**：`ShowPicker=true`，`PickerMode=External`（OpenCanopy），`Timeout=3`，`PollAppleHotKeys=true`。
 - **核显注入**：`DeviceProperties/Add/PciRoot(0x0)/Pci(0x2,0x0)`
