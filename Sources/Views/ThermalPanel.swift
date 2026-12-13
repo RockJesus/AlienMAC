@@ -638,7 +638,7 @@ struct ThermalPanel: View {
         switch fan.capability {
         case .unknown:          return "探测中"
         case .unsupported:      return "只读"
-        case .unverified:      return "未开放"
+        case .unverified:      return "待校验"
         case .available:        return "可写"
         }
     }
@@ -655,19 +655,11 @@ struct ThermalPanel: View {
     private var fanControlSection: some View {
         section(title: "风扇受控", trailing: fanCapabilityTitle) {
             VStack(alignment: .leading, spacing: 8) {
-                if !fan.isWritable {
-                    switch fan.capability {
-                    case .unverified:
-                        Text("风扇键位已探测到，但写通道未开放或未完成回读；当前只显示转速，不开放受控档位。")
-                            .font(.system(size: 11.5 * AppTheme.fontScale))
-                            .foregroundColor(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    default:
-                        Text("本机未暴露可写风扇键，仅支持只读转速。")
-                            .font(.system(size: 11.5 * AppTheme.fontScale))
-                            .foregroundColor(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                if case .unsupported = fan.capability {
+                    Text("本机未暴露可写风扇键，仅支持只读转速。")
+                        .font(.system(size: 11.5 * AppTheme.fontScale))
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 } else {
                     HStack(spacing: 8) {
                         ForEach(FanController.Tier.allCases) { tier in
@@ -684,6 +676,13 @@ struct ThermalPanel: View {
                             .buttonStyle(.plain)
                             .disabled(fan.state == .degraded || fan.state == .cooling)
                         }
+                    }
+
+                    if case .unverified = fan.capability {
+                        Text("首次切档会申请管理员权限；写档后回读转速落档校验通过，才标记为可写。")
+                            .font(.system(size: 10.5 * AppTheme.fontScale))
+                            .foregroundColor(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
 
                     Text(fanStatusLine)

@@ -76,6 +76,20 @@ final class GpuModeController: ObservableObject {
         return nil
     }
 
+    /// 带 3 秒超时的子进程等待，避免 nvram 卡住主线程；仅供只读读取使用。
+    private static func runProcess(_ p: Process) -> Int32 {
+        do { try p.run() } catch { return -1 }
+        let deadline = Date().addingTimeInterval(3)
+        while p.isRunning, Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+        if p.isRunning {
+            p.terminate()
+            return -2
+        }
+        return p.terminationStatus
+    }
+
     // MARK: - 写入
 
     /// F7 命中后只挂起待确认目标；确认前不写 NVRAM，避免误触 toggle 两次。
@@ -106,56 +120,37 @@ final class GpuModeController: ObservableObject {
         }
     }
 
-    /// 写入期望模式标记（需 root）。返回是否成功。
+    /// 写入期望模式标记（需 root）。经提权 helper 写 NVRAM，结果异步回填。
     @discardableResult
     func persist(_ mode: GpuMode) -> Bool {
-        let rc = Self.runNvram(arguments: ["\(Self.nvramKey)=\(mode.rawValue)"])
-        if rc == 0 {
-            marked = mode
-            pendingTarget = nil
-            lastMessage = "已标记为 \(mode.title)，下次启动生效"
-            needsPrivilege = false
-            return true
+        AdminPrivilegeBridge.shared.markGpu(mode: mode.rawValue) { [weak self] ok, _, _, note in
+            guard let self else { return }
+            if ok {
+                self.marked = mode
+                self.pendingTarget = nil
+                self.needsPrivilege = false
+                self.lastMessage = "已标记为 \(mode.title)，下次启动生效"
+            } else {
+                self.needsPrivilege = true
+                self.lastMessage = "写入 NVRAM 失败（需要管理员权限）：\(note)"
+            }
         }
-        needsPrivilege = true
-        lastMessage = "写入 NVRAM 失败（需要管理员权限），标记未变更"
-        return false
+        return true
     }
 
-    /// 清除标记，回到固件默认
+    /// 清除标记，回到固件默认。经提权 helper 写 NVRAM。
     func clear() {
-        let rc = Self.runNvram(arguments: ["-d", Self.nvramKey])
-        if rc == 0 {
-            marked = nil
-            lastMessage = "已清除标记，回到固件默认"
-            needsPrivilege = false
-        } else {
-            needsPrivilege = true
-            lastMessage = "清除 NVRAM 标记失败（需要管理员权限）"
+        AdminPrivilegeBridge.shared.clearGpu { [weak self] ok, _, _, note in
+            guard let self else { return }
+            if ok {
+                self.marked = nil
+                self.needsPrivilege = false
+                self.lastMessage = "已清除标记，回到固件默认"
+            } else {
+                self.needsPrivilege = true
+                self.lastMessage = "清除 NVRAM 标记失败（需要管理员权限）：\(note)"
+            }
         }
-    }
-
-    private static func runNvram(arguments: [String]) -> Int32 {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/usr/sbin/nvram")
-        p.arguments = arguments
-        p.standardOutput = Pipe()
-        p.standardError = Pipe()
-        return runProcess(p)
-    }
-
-    /// 带 3 秒超时的子进程等待，避免 nvram 卡住主线程。
-    private static func runProcess(_ p: Process) -> Int32 {
-        do { try p.run() } catch { return -1 }
-        let deadline = Date().addingTimeInterval(3)
-        while p.isRunning, Date() < deadline {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
-        }
-        if p.isRunning {
-            p.terminate()
-            return -2
-        }
-        return p.terminationStatus
     }
 
     // MARK: - 开机自检回滚
@@ -167,11 +162,14 @@ final class GpuModeController: ObservableObject {
         let wantDiscrete = (want == .discrete)
         if wantDiscrete != actual {
             let fallback: GpuMode = actual ? .discrete : .integrated
-            if Self.runNvram(arguments: ["\(Self.nvramKey)=\(fallback.rawValue)"]) == 0 {
-                marked = fallback
-                lastMessage = "自检发现标记与实际不符，已回滚到 \(fallback.title)"
-            } else {
-                lastMessage = "自检发现标记与实际不符，但无权限回滚，请在 BIOS/OpenCore 检查"
+            AdminPrivilegeBridge.shared.markGpu(mode: fallback.rawValue) { [weak self] ok, _, _, note in
+                guard let self else { return }
+                if ok {
+                    self.marked = fallback
+                    self.lastMessage = "自检发现标记与实际不符，已回滚到 \(fallback.title)"
+                } else {
+                    self.lastMessage = "自检发现标记与实际不符，但无权限回滚，请在 BIOS/OpenCore 检查：\(note)"
+                }
             }
         }
     }

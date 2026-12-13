@@ -1,0 +1,104 @@
+//
+//  main.swift
+//  AlienMACFanHelper
+//
+//  独立提权 helper（root 身份由主 App 经 osascript `with administrator privileges` 拉起）。
+//  只做两类受控动作，结果以 JSON 打到 stdout，退出码 0=成功 / 1=失败：
+//
+//    AlienMACFanHelper fan <off|low|high>      写风扇档并回读转速
+//    AlienMACFanHelper nvram set <mode>        写 GPU 模式标记（integrated|discrete）
+//    AlienMACFanHelper nvram clear             清除 GPU 模式标记
+//    AlienMACFanHelper probe                   只读探测写键是否存在
+//
+//  本文件不进主 App 二进制；主 App 不直接调用，全部经提权 bridge 拉起本 helper。
+//
+
+import Foundation
+
+struct HelperReply: Codable {
+    var ok: Bool
+    var rc: Int32
+    var rpm: Int?
+    var note: String
+}
+
+func printReply(_ reply: HelperReply) -> Never {
+    if let data = try? JSONEncoder().encode(reply),
+       let text = String(data: data, encoding: .utf8) {
+        print(text)
+    } else {
+        let rpmText = reply.rpm.map { String($0) } ?? "null"
+        print("{\"ok\":\(reply.ok),\"rc\":\(reply.rc),\"rpm\":\(rpmText),\"note\":\"\(reply.note)\"}")
+    }
+    exit(reply.ok ? 0 : 1)
+}
+
+func runFan(_ args: [String]) {
+    guard let tier = args.first else {
+        printReply(HelperReply(ok: false, rc: -1, rpm: nil, note: "缺少风扇档位"))
+    }
+    let result = SMCControl.writeTier(tier)
+    printReply(HelperReply(ok: result.ok, rc: result.rc, rpm: result.rpm, note: result.note))
+}
+
+func runNVRAM(_ args: [String]) {
+    guard let action = args.first else {
+        printReply(HelperReply(ok: false, rc: -1, rpm: nil, note: "缺少 nvram 动作"))
+    }
+    let key = "alienmac-gpu-mode"
+    var arguments: [String]
+    switch action {
+    case "set":
+        guard let mode = args.dropFirst().first,
+              mode == "integrated" || mode == "discrete" else {
+            printReply(HelperReply(ok: false, rc: -1, rpm: nil, note: "缺少或非法的 GPU 模式"))
+        }
+        arguments = ["\(key)=\(mode)"]
+    case "clear":
+        arguments = ["-d", key]
+    default:
+        printReply(HelperReply(ok: false, rc: -1, rpm: nil, note: "未知 nvram 动作 \(action)"))
+    }
+
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/usr/sbin/nvram")
+    process.arguments = arguments
+    let pipe = Pipe()
+    process.standardOutput = pipe
+    process.standardError = pipe
+    do {
+        try process.run()
+    } catch {
+        printReply(HelperReply(ok: false, rc: -2, rpm: nil, note: "无法调用 nvram：\(error.localizedDescription)"))
+    }
+    process.waitUntilExit()
+    let data = pipe.fileHandleForReading.readDataToEndOfFile()
+    let err = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    if process.terminationStatus == 0 {
+        printReply(HelperReply(ok: true, rc: 0, rpm: nil, note: ""))
+    } else {
+        printReply(HelperReply(ok: false, rc: process.terminationStatus, rpm: nil,
+                               note: err.isEmpty ? "nvram 写入失败" : err))
+    }
+}
+
+func runProbe() {
+    let present = SMCControl.writeKeysPresent()
+    printReply(HelperReply(ok: true, rc: 0, rpm: nil, note: present.joined(separator: ",")))
+}
+
+let arguments = CommandLine.arguments.dropFirst()
+guard let command = arguments.first else {
+    printReply(HelperReply(ok: false, rc: -1, rpm: nil, note: "缺少子命令（fan / nvram / probe）"))
+}
+
+switch command {
+case "fan":
+    runFan(Array(arguments.dropFirst()))
+case "nvram":
+    runNVRAM(Array(arguments.dropFirst()))
+case "probe":
+    runProbe()
+default:
+    printReply(HelperReply(ok: false, rc: -1, rpm: nil, note: "未知命令 \(command)"))
+}
