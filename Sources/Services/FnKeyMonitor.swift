@@ -258,6 +258,17 @@ final class FnKeyMonitor: ObservableObject {
             let openRC = IOHIDDeviceOpen(device, IOOptionBits(kIOHIDOptionsTypeNone))
             probeLog(String(format: "  dev vid=%04X pid=%04X page=%04X usage=%04X elements=%d openRC=0x%X name=%@",
                             vid, pid, page, usage, elements.count, openRC, name))
+            // AW1517 离线转储元素表：无需按键即可把元素的 usagePage/usage/type/collection 落探针流水，
+            // 便于下次真机对照 0x0C Consumer 子用法含义；内置 PS2 键盘跳过。
+            if vid == 0x187C {
+                for elem in elements {
+                    let ePage = IOHIDElementGetUsagePage(elem)
+                    let eUsage = IOHIDElementGetUsage(elem)
+                    let eType = IOHIDElementGetType(elem)
+                    probeLog(String(format: "      elem page=%04X usage=%04X type=%d",
+                                    ePage, eUsage, eType.rawValue))
+                }
+            }
             if openRC == kIOReturnSuccess { IOHIDDeviceClose(device, IOOptionBits(kIOHIDOptionsTypeNone)) }
         }
     }
