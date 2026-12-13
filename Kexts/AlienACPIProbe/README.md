@@ -1,0 +1,88 @@
+# AlienACPIProbe — 17R4 EMSC / CPL0004 ACPI 只读探针
+
+> 这是 F7 显卡切换链路的**第 1 步（只读探针）**。整体可达性评估、方法清单与三条路线见
+> [Docs/17r4-acpi-emsc.md](../../Docs/17r4-acpi-emsc.md)，原始固件侦察见
+> [Docs/reference/acpi/CPL0004-ACPI-侦察报告.md](../../Docs/reference/acpi/CPL0004-ACPI-侦察报告.md)。
+
+## 一、当前范围（刻意收窄）
+
+- 匹配 `IOACPIPlane` 下节点 `EMSC`（`name = CPL0004`）。
+- `start()` 内只调用固件**只读**方法 `GOPS(0)`，读取 CDSP 输出位图，作为 registry property 回写。
+- **不暴露 `IOUserClient`、不接 App、不调用 `SWUV()`**。后续若要做切换，先把本探针的只读链路在真机验证通过，再单独加 UserClient 与 `SWUV` 调用。
+
+## 二、目录结构
+
+```
+Kexts/AlienACPIProbe/
+  Info.plist        # kext bundle 元信息 + 匹配键 + KPI 依赖
+  src/AlienACPIProbe.cpp
+  build.sh          # 编译 x86_64 kext 到 build/kexts/AlienACPIProbe.kext
+  README.md
+```
+
+编译产物在 `build/kexts/`（已被 `.gitignore` 排除，不入库）。
+
+## 三、编译
+
+```bash
+Kexts/AlienACPIProbe/build.sh
+```
+
+- 目标架构：`x86_64`（17R4 为 Intel）。
+- 内核头取 macOS SDK 的 `Kernel.framework/Headers`；C++ 运行时由内核提供。
+- 产物：`build/kexts/AlienACPIProbe.kext`，ad-hoc 签名。
+- 校验项：`plutil -lint`、`file` 确认 `Mach-O 64-bit kext bundle`、`kextlibs` 核对 KPI 依赖。
+
+## 四、真机加载与回读验证（17R4）
+
+### 4.1 装入 OC Kexts（推荐，常驻）
+
+1. 挂载 17R4 的 OC EFI 分区（disk1s1）。
+2. 把 `build/kexts/AlienACPIProbe.kext` 复制到 `EFI/OC/Kexts/`。
+3. 在 `EFI/OC/config.plist` 的 `Kernel/Add` 列表补一项（与现有第三方 kext 同格式），启用本 kext。
+4. 重启进入 macOS。
+
+### 4.2 临时加载（可选，重启失效）
+
+```bash
+sudo kextutil build/kexts/AlienACPIProbe.kext
+```
+
+> 未签名 kext 能加载的前提：boot-args 已含 `amfi=0x80 amfi_get_out_of_my_way=0x1`（17R4 当前 OC 配置已具备）。
+
+### 4.3 回读结果
+
+```bash
+# 看本探针节点回写的 CDSP 与 ProbeStatus
+ioreg -p IOACPIPlane -l -w0 | grep -A 12 AlienACPIProbe
+
+# 内核日志
+log show --predicate 'process == "kernel"' --last 5m | grep AlienACPIProbe
+```
+
+回写属性：
+
+| 属性 | 含义 |
+|---|---|
+| `ProbeStatus` | `ok` = 只读求值成功；`GOPS 方法不可见` / `GOPS 求值失败` = 对应阶段未成功 |
+| `CDSP` | GOPS 返回的位图字节（见下），仅在 `ProbeStatus=ok` 时有效 |
+
+## 五、CDSP 位图解读
+
+`GOPS(0)` 返回 CDSP 位图，可替代 Windows 的 DISPLAYCONFIG 判模式：
+
+| 位 | 值 | 含义 | 设备码 |
+|---|---|---|---|
+| bit1 | 0x02 | PEG / 独立显卡 | 0x0100 (`IDSB`) |
+| bit2 | 0x04 | IGD 或 DP | 0x0300 (`IGDP`) / 0x0302 (`IDPD`) |
+| bit0 | 0x01 | HDMI | 0x0301 (`IHDI`) |
+| bit3 | 0x08 | 内屏 LCD | 0x0400 (`ILCD`) |
+
+在 Hybrid / Discrete 两种状态下分别回读一次，记录 CDSP 数值变化，作为后续切换判据的基线。
+
+## 六、边界与风险
+
+- **本探针不切显卡**：没有 `SWUV` 调用，也没有 UserClient 通道。
+- **独显在 macOS 26 点不亮**：GTX1060 无 Pascal 驱动，即便切到独显侧，内屏仍由核显输出。这是「用不上」，不是「做不到」。
+- **迭代成本**：改 kext → 装入 OC → 重启加载；若切到独显后黑屏/卡代码，需回 Windows 切回。首次动切换前确认 BIOS 可进。
+- **未签名**：ad-hoc 签名仅用于本机调试；分发给其它机器需对应开发者签名或保持 amfi 放行。
