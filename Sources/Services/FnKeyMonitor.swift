@@ -2,14 +2,17 @@
 //  FnKeyMonitor.swift
 //  AlienMAC
 //
-//  Fn+F1…F12 功能键双通道旁听（只监听，不吞键、不改变系统音量/亮度/亮度行为）。
+//  Fn+F1…F12 功能键双通道旁听（只监听，不吞键、不改变系统音量/亮度行为）。
 //
-//  两条通道（参考 alienware-monitor-bridge/docs/08-macos-f7-gpu-switch.md §5）：
+//  两条通道（码表对照见 Docs/17r4-fn-keys.md）：
 //  ① systemDefined（NX_SYSDEFINED）：亮度 / 音量 / 静音这类消费者键的常规落点；
 //  ② 原始 HID：厂商私有页 0xFF00 + 键盘 + 消费者集合，Alienware 专有键最可能在这里。
 //
-//  注意：Windows 侧实测扫描码（0x39/0x43/0x05…）在 macOS 上几乎肯定不是同一个数字，
-//  本服务不预设私有键标识；识别不出的原始码进 recentUnknown，真机上先采一批再回填映射表。
+//  Windows 实测私有 scan 对照（仅供语义参照，macOS 码值不保证同数字）：
+//   F1=0x04(放大器)  F6=0x43(集/独显切换)  F7=0x39(显卡模式)  F9=0x05(亮度减)
+//   F10=0x06(亮度加)  F11=0x01(触摸板)；F3/F4/F5 为标准 VK 静音/音量减/音量加。
+//  注意：私有键在黑苹果输入栈更底层（EC → VoodooPS2Keyboard），用户态钩子够不到；
+//   本服务不预设私有键标识，识别不出的原始码进 recentUnknown，真机先采一批再回填映射表。
 //
 
 import Foundation
