@@ -86,10 +86,46 @@ final class FnKeyMonitor: ObservableObject {
     // MARK: - 私有
 
     private var sysdefMonitor: Any?
+    private var keyDownMonitor: Any?
+    private var keyDownLocalMonitor: Any?
     private var hidManager: IOHIDManager?
+    private var fnDevices: Set<IOHIDDevice> = []
     private var lastSeen: [String: Date] = [:]
     private let dedupeWindow: TimeInterval = 0.10
     private let unknownCap = 12
+
+    // MARK: - 真机采集探针流水（不进仓库，落 diagnostics/fn-key-probe.log）
+
+    private let probeQueue = DispatchQueue(label: "com.alienmac.fnprobe", qos: .utility)
+
+    private var probeLogURL: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory())
+        return base.appendingPathComponent("AlienMAC", isDirectory: true)
+            .appendingPathComponent("diagnostics", isDirectory: true)
+            .appendingPathComponent("fn-key-probe.log")
+    }
+
+    private func probeLog(_ message: String) {
+        let stamp = ISO8601DateFormatter().string(from: Date())
+        let line = "\(stamp)\t\(message)\n"
+        let url = probeLogURL
+        probeQueue.async {
+            do {
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
+                                                        withIntermediateDirectories: true)
+                if !FileManager.default.fileExists(atPath: url.path) {
+                    FileManager.default.createFile(atPath: url.path, contents: nil)
+                }
+                let handle = try FileHandle(forWritingTo: url)
+                defer { try? handle.close() }
+                try handle.seekToEnd()
+                if let data = line.data(using: .utf8) { try handle.write(contentsOf: data) }
+            } catch {
+                // 探针流水写失败不影响监听主流程
+            }
+        }
+    }
 
     private init() {}
 
@@ -107,11 +143,23 @@ final class FnKeyMonitor: ObservableObject {
             NSEvent.removeMonitor(monitor)
             sysdefMonitor = nil
         }
+        if let monitor = keyDownMonitor {
+            NSEvent.removeMonitor(monitor)
+            keyDownMonitor = nil
+        }
+        if let monitor = keyDownLocalMonitor {
+            NSEvent.removeMonitor(monitor)
+            keyDownLocalMonitor = nil
+        }
         if let manager = hidManager {
             IOHIDManagerClose(manager, IOOptionBits(kIOHIDOptionsTypeNone))
             IOHIDManagerSetDeviceMatching(manager, nil)
             hidManager = nil
         }
+        for device in fnDevices {
+            IOHIDDeviceClose(device, IOOptionBits(kIOHIDOptionsTypeNone))
+        }
+        fnDevices.removeAll()
         lastSeen.removeAll()
         isRunning = false
     }
@@ -129,6 +177,24 @@ final class FnKeyMonitor: ObservableObject {
             let code = "sysdef:\(keyCode)"
             let action = Self.sysdefAction(keyCode: Int(keyCode))
             self?.ingest(source: .sysdef, code: code, action: action)
+        }
+
+        // PS/2 键盘通道：标准键的 keyDown；私有 EC 键通常不到这里，仅作对照采集。
+        let keyDownHandler: (NSEvent) -> Void = { [weak self] event in
+            let phase = event.type == .keyDown ? "down" : "up"
+            let code = String(format: "keydown:%X", event.keyCode)
+            self?.probeLog("ns event \(phase) keyCode=\(event.keyCode) mod=\(event.modifierFlags.rawValue)")
+            if event.type == .keyDown {
+                self?.ingest(source: .sysdef, code: code, action: nil)
+            }
+        }
+        keyDownMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .keyUp]) { event in
+            keyDownHandler(event)
+        }
+        // 焦点落在本 App 窗口内时全局 monitor 收不到，再挂一条 local 兜底。
+        keyDownLocalMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { event in
+            keyDownHandler(event)
+            return event
         }
     }
 
@@ -156,17 +222,62 @@ final class FnKeyMonitor: ObservableObject {
         ]
         IOHIDManagerSetDeviceMatchingMultiple(manager, matches as CFArray)
 
-        IOHIDManagerRegisterInputValueCallback(manager, alienmacHIDValueCallback,
-                                               Unmanaged.passUnretained(self).toOpaque())
-        IOHIDManagerRegisterInputReportCallback(manager, alienmacHIDReportCallback,
-                                                 Unmanaged.passUnretained(self).toOpaque())
+        let context = Unmanaged.passUnretained(self).toOpaque()
+        // 设备级兜底：manager 因内置 PS2 键盘被保护而整体返回 NotPermitted 时，
+        // 仍对 VID 0x187C 的 AW1517 单独 open 并挂设备级 value 回调，避免被拖累。
+        IOHIDManagerRegisterDeviceMatchingCallback(manager, fnDeviceMatchingCallback, context)
+        IOHIDManagerRegisterDeviceRemovalCallback(manager, fnDeviceRemovalCallback, context)
+
+        IOHIDManagerRegisterInputValueCallback(manager, alienmacHIDValueCallback, context)
+        IOHIDManagerRegisterInputReportCallback(manager, alienmacHIDReportCallback, context)
         IOHIDManagerScheduleWithRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
         let result = IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeNone))
-        guard result == kIOReturnSuccess else {
-            NSLog("AlienMAC FnKeyMonitor IOHIDManagerOpen failed: \(result)")
+        probeLog("HID manager open result=\(String(format:"0x%X", result))")
+        // 注意：匹配集合里可能混有受保护的内置键盘 / 触控板，manager 级 open 会对个别设备返回
+        // NotPermitted；这里不整体退出，回调与设备快照照常挂上，逐个设备的可达性看快照与事件流水。
+        hidManager = manager
+        logDeviceSnapshot(manager)
+    }
+
+    /// 把当前匹配到的 HID 设备清单写进探针流水，便于核对私有键落在哪个集合。
+    private func logDeviceSnapshot(_ manager: IOHIDManager) {
+        guard let devices = IOHIDManagerCopyDevices(manager) as? Set<IOHIDDevice> else {
+            probeLog("HID devices: <none>")
             return
         }
-        hidManager = manager
+        probeLog("HID devices=\(devices.count)")
+        for device in devices {
+            let vid = IOHIDDeviceGetProperty(device, kIOHIDVendorIDKey as CFString) as? Int ?? -1
+            let pid = IOHIDDeviceGetProperty(device, kIOHIDProductIDKey as CFString) as? Int ?? -1
+            let name = IOHIDDeviceGetProperty(device, kIOHIDProductKey as CFString) as? String ?? ""
+            let page = IOHIDDeviceGetProperty(device, kIOHIDDeviceUsagePageKey as CFString) as? Int ?? -1
+            let usage = IOHIDDeviceGetProperty(device, kIOHIDDeviceUsageKey as CFString) as? Int ?? -1
+            let elements = IOHIDDeviceCopyMatchingElements(device, nil, 0) as? [IOHIDElement] ?? []
+            // 逐设备单独 open 探测可达性：manager 级 open 聚合了所有匹配设备的最坏返回码，
+            // 必须单设备 open 才能区分 AW1517 是真被拒还是被内置键盘拖累。
+            let openRC = IOHIDDeviceOpen(device, IOOptionBits(kIOHIDOptionsTypeNone))
+            probeLog(String(format: "  dev vid=%04X pid=%04X page=%04X usage=%04X elements=%d openRC=0x%X name=%@",
+                            vid, pid, page, usage, elements.count, openRC, name))
+            if openRC == kIOReturnSuccess { IOHIDDeviceClose(device, IOOptionBits(kIOHIDOptionsTypeNone)) }
+        }
+    }
+
+    // MARK: - 设备级兜底通道
+
+    fileprivate func handleDeviceMatched(_ device: IOHIDDevice) {
+        let vid = IOHIDDeviceGetProperty(device, kIOHIDVendorIDKey as CFString) as? Int ?? -1
+        guard vid == 0x187C else { return }   // 只兜底机身 AW1517
+        let openRC = IOHIDDeviceOpen(device, IOOptionBits(kIOHIDOptionsTypeNone))
+        probeLog(String(format: "device-match AW1517 openRC=0x%X", openRC))
+        guard openRC == kIOReturnSuccess else { return }
+        IOHIDDeviceRegisterInputValueCallback(device, alienmacHIDValueCallback,
+                                               Unmanaged.passUnretained(self).toOpaque())
+        fnDevices.insert(device)
+    }
+
+    fileprivate func handleDeviceRemoved(_ device: IOHIDDevice) {
+        fnDevices.remove(device)
+        IOHIDDeviceClose(device, IOOptionBits(kIOHIDOptionsTypeNone))
     }
 
     /// 消费者页（0x0C）常见用法；厂商页（0xFF00）标识待真机采集后回填。
@@ -193,6 +304,7 @@ final class FnKeyMonitor: ObservableObject {
         lastSeen[code] = now
 
         let event = FnKeyEvent(source: source, code: code, action: action, at: now)
+        probeLog("event source=\(source.rawValue) code=\(code) action=\(action?.rawValue ?? "unknown")")
 
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
@@ -217,6 +329,22 @@ final class FnKeyMonitor: ObservableObject {
         let code = String(format: "raw:%02X:%@", reportID, hex)
         ingest(source: .hid, code: code, action: nil)
     }
+}
+
+/// 文件级 C 回调：设备接入（设备级兜底通道）。
+private func fnDeviceMatchingCallback(context: UnsafeMutableRawPointer?, _ result: IOReturn,
+                                      _ sender: UnsafeMutableRawPointer?, device: IOHIDDevice) {
+    guard let context = context else { return }
+    let me = Unmanaged<FnKeyMonitor>.fromOpaque(context).takeUnretainedValue()
+    me.handleDeviceMatched(device)
+}
+
+/// 文件级 C 回调：设备移除。
+private func fnDeviceRemovalCallback(context: UnsafeMutableRawPointer?, _ result: IOReturn,
+                                     _ sender: UnsafeMutableRawPointer?, device: IOHIDDevice) {
+    guard let context = context else { return }
+    let me = Unmanaged<FnKeyMonitor>.fromOpaque(context).takeUnretainedValue()
+    me.handleDeviceRemoved(device)
 }
 
 /// 文件级 C 回调：IOHID 输入值事件。闭包无法作为 C 函数指针，故落到顶层函数。

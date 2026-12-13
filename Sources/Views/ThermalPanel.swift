@@ -32,6 +32,8 @@ struct ThermalPanel: View {
     @ObservedObject private var fan = FanController.shared
     @ObservedObject private var gpu = GpuModeController.shared
     @ObservedObject private var fnKeys = FnKeyMonitor.shared
+    // 系统音量 / 内屏亮度（跟随系统当前默认输出，不锁定设备）
+    @ObservedObject private var sysCtl = SystemControlController.shared
 
     private enum ProcSort { case cpu, memory }
 
@@ -128,6 +130,8 @@ struct ThermalPanel: View {
                 }
 
                 chartSection
+
+                systemControlSection
 
                 fanControlSection
 
@@ -552,6 +556,79 @@ struct ThermalPanel: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    // MARK: - 系统音量 / 亮度（跟随系统默认输出）
+
+    private var systemControlSection: some View {
+        section(title: "系统音量 / 亮度",
+                trailing: sysCtl.volumeDeviceName ?? (sysCtl.volumeSupported ? "当前输出" : "不支持软件音量")) {
+            VStack(alignment: .leading, spacing: 10) {
+                // 音量行：只读写系统当前默认输出的主音量，不切换、不锁定输出设备
+                if sysCtl.volumeSupported {
+                    HStack(spacing: 10) {
+                        Button {
+                            sysCtl.toggleMute()
+                        } label: {
+                            Image(systemName: sysCtl.muted ? "speaker.slash" : "speaker.wave.2")
+                                .foregroundColor(sysCtl.muted ? .orange : .cyan)
+                        }
+                        .buttonStyle(.plain)
+                        .help(sysCtl.muted ? "取消静音" : "静音")
+
+                        Button { sysCtl.decreaseVolume() } label: {
+                            Image(systemName: "minus.circle")
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(sysCtl.muted)
+
+                        Slider(value: Binding(get: { sysCtl.volume },
+                                              set: { sysCtl.setVolume($0) }),
+                               in: 0...1)
+                        .tint(.cyan)
+
+                        Text(String(format: "%.0f%%", sysCtl.volume * 100))
+                            .font(.system(size: 11.5 * AppTheme.fontScale, design: .monospaced))
+                            .foregroundColor(.secondary)
+                            .frame(width: 44, alignment: .trailing)
+
+                        Button { sysCtl.increaseVolume() } label: {
+                            Image(systemName: "plus.circle")
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(sysCtl.muted)
+                    }
+                } else {
+                    Text("当前输出设备不暴露软件音量标量（数字光纤 / 纯数字输出常见），本机音量请在系统音量条或物理音量键调节。")
+                        .font(.system(size: 11.5 * AppTheme.fontScale))
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                // 亮度行：内屏背光只读；用户态写通路在黑苹果上被拒，需提权后开放
+                HStack(spacing: 10) {
+                    Image(systemName: "sun.max")
+                        .foregroundColor(.orange)
+                    Text("内屏亮度")
+                        .font(.system(size: 11.5 * AppTheme.fontScale))
+                        .foregroundColor(.secondary)
+                    Spacer()
+                    if sysCtl.brightnessSupported {
+                        Text(String(format: "%.0f%%", sysCtl.brightness * 100))
+                            .font(.system(size: 11.5 * AppTheme.fontScale, design: .monospaced))
+                            .foregroundColor(.secondary)
+                    } else {
+                        Text("--")
+                            .font(.system(size: 11.5 * AppTheme.fontScale, design: .monospaced))
+                            .foregroundColor(.secondary)
+                    }
+                }
+                Text("亮度写通路在普通用户态被系统拒绝，当前仅回读背光；受控调亮 / 调暗随提权通道一并开放。")
+                    .font(.system(size: 10.5 * AppTheme.fontScale))
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
@@ -1081,6 +1158,7 @@ struct ThermalPanel: View {
     private func refresh() {
         snap = SMCReader.shared.snapshot()
         sys = SystemStatReader.shared.snapshot()
+        sysCtl.refresh()
         lastUpdated = Date()
         for fan in snap.fans {
             guard let rpm = fan.rpm else { continue }
