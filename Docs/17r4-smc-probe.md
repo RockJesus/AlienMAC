@@ -86,19 +86,36 @@ SMC 栈：VirtualSMC（含 SMCProcessor / SMCSuperIO / SMCDellSensors / SMCBatte
 | Magic Trackpad 2 | 0x5ac | 0x281 | AppleMultitouchTrackpadHIDEventDriver | 外接触控板 |
 | **AW1517** | **0x187c** | **0x530** | AppleUserHIDDevice（AppleUserHIDDrivers） | Alienware 主机集成 HID 控制器 |
 
-### AW1517（0x187c:0x530）报表结构
+### AW1517（0x187c:0x530）报表结构（2026-12-13 按 ReportDescriptor 原文订正）
 
-- 设备 UsagePage = **0xFF00（厂商私有）**，Usage = 1。
-- 顶层元素集合三组：
-  1. **0x0C 消费者页**（Consumer）：Usage=6，子用法 usage 0…102 —— 音量 / 亮度 / 静音 / 播放等标准消费者键落点；
-  2. **0x14 页**：Usage=43，子用法 usage 1…102 —— LED / 控制器类；
-  3. **0xFF00 厂商私有集合**：Usage=1 —— Alienware 私有 Fn 组合 / GPU 切换 / AlienFX 等键落点。
-- InputReport：ReportID=1（96 B）、ReportID=2（8 B）。
+真机 ioreg 取到的 `ReportDescriptor` 原始字节：
 
-### 对 FnKeyMonitor 的印证
+```
+06 00 ff 09 01 a1 01
+ 05 0c 09 06 a1 02 19 00 29 66 15 00 25 01 85 01 75 08 95 0b 81 02 c0
+ 05 14 09 2b a1 02 19 01 29 66 15 00 25 01 85 02 75 08 95 0b 09 2c 91 02 c0
+ c0 c0
+```
 
-三页匹配方向正确：`0x01` 键盘、`0x0C` 消费者、`0xFF00` 厂商私有。
-**0xFF00 厂商集合内的具体 usage 静态报表不展开**，必须 Open 设备后遍历 IOHIDElement、并在真机逐键按下时捕获 `usagePage:usage`；这一步依赖「输入监控（ListenEvent）」授权，未授权时 `IOHIDManagerOpen` 返回权限错误（本机命令行探针 `/private/tmp/hid_enum` 被拒，auth=0）。
+解析：
+
+- 顶层 `UsagePage 0xFF00 / Usage 1 / Collection(Application)` —— 这只是设备的 Application 集合标识，**不是第三个独立的私有按键集合**。
+- 内层子集合仅两组：
+  1. **0x0C 消费者页（Consumer）**：Usage 6，`UsageMin 0 … Max 0x66`，Logical 0/1，**ReportID 1**，ReportSize 8，ReportCount 11（11 字节位图），Input(Data,Variable,Absolute) —— 音量 / 亮度 / 静音 / 播放等标准消费者键落点；
+  2. **0x14 页**：Usage 0x2B，`UsageMin 1 … Max 0x66`，**ReportID 2**，ReportCount 11，含 Usage 0x2C 的 **Output**(Data,Variable,Absolute) —— LED / 控制器类输出项，不是输入按键。
+- 描述符内**不存在**独立的 `0xFF00` 私有按键子集合；初版推断的「第三组厂商私有集合」不成立。
+
+### 真机 Open / 采集实况（App 进程）
+
+- 探针流水 `~/Library/Application Support/AlienMAC/diagnostics/fn-key-probe.log`：AW1517 `openRC=0x0`（授权已给到 App），`elements=215`；设备级兜底 `device-match AW1517 openRC=0x0` 成功。
+- `IOHIDManagerOpen` 整体返回 `0xE00002E2`（NotPermitted）是被受保护的内置 PS2 键盘拖累，不影响 AW1517 单设备可达性。
+- 观测时段内标准媒体键只走 `sysdef` 通道（keyCode 0 音量加 / 1 音量减 / 7 静音）；AW1517 的 HID value 回调**未捕获到私有 Fn 键事件**。私有 F1/F6/F7/F8/F9/F10/F11/F12 被 EC 直接转成系统事件，或落在更底层的 VoodooPS2Keyboard 输入栈，用户态 HID / NSEvent 钩子够不到。
+
+### 授权区分（避免误判）
+
+- **App 进程**：已获「输入监控」授权，AW1517 可 Open、元素树可遍历。
+- **独立命令行探针**（`/private/tmp/hid_enum`，auth=0）：未授权，`IOHIDManagerOpen` 返回权限错误；这是探针自身授权状态，不代表 AW1517 设备不可达。
+- 回填映射仍需在真机逐键按下时捕获 `usagePage:usage`；当前描述符可落点只有 0x0C Consumer 子用法，0x14 为输出项。
 
 ## 五、复现
 
