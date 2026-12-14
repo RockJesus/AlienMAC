@@ -730,7 +730,7 @@ struct ThermalPanel: View {
 
     /// OC 实测态：优先用配置文件回读，其次 NVRAM 标记。
     private var ocStateDescription: String {
-        guard gpu.ocDetected else { return "未检测到 OpenCore" }
+        guard gpu.ocDetected else { return "未检测到 OpenCore（选档时申请权限挂载）" }
         if let shielded = gpu.ocShielded {
             return shielded ? "核显态（屏蔽独显）" : "独显未屏蔽"
         }

@@ -95,9 +95,18 @@ final class AdminPrivilegeBridge {
         runHelperOc(["oc", "restore"], completion: completion)
     }
 
-    /// 提权只读 OC 屏蔽状态与备份情况。
+    /// 只读 OC 屏蔽状态与备份情况。先普通用户态直跑 helper（EFI 已挂载时免提权、不弹密码框）；
+    /// 普通态读不到（EFI 未挂载、普通用户无权挂载）时，再提权 root 挂载后重试。
     func ocStatus(completion: @escaping (OcReply) -> Void) {
-        runHelperOc(["oc", "status"], completion: completion)
+        queue.async {
+            self.runHelperPlainOc(["oc", "status"]) { plain in
+                if plain.ok {
+                    DispatchQueue.main.async { completion(plain) }
+                    return
+                }
+                self.runHelperOc(["oc", "status"], completion: completion)
+            }
+        }
     }
 
     /// 提权只读探测写键是否存在（不需要写权限，但统一走 helper 路径便于 root 环境判定）。
@@ -166,6 +175,47 @@ final class AdminPrivilegeBridge {
     private static func parseReply(_ raw: String) -> HelperReply? {
         guard let data = raw.data(using: .utf8) else { return nil }
         return try? JSONDecoder().decode(HelperReply.self, from: data)
+    }
+
+    /// 普通用户态直跑 helper（不经 osascript 提权），仅供只读探测使用；写操作仍走提权通路。
+    private func runHelperPlainOc(_ args: [String], completion: @escaping (OcReply) -> Void) {
+        queue.async {
+            guard FileManager.default.fileExists(atPath: self.helperPath) else {
+                DispatchQueue.main.async {
+                    completion(OcReply(ok: false, rc: -2, note: "提权 helper 缺失，请重新安装 AlienMAC",
+                                       shielded: nil, hasBackup: nil))
+                }
+                return
+            }
+
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: self.helperPath)
+            process.arguments = args
+            let pipe = Pipe()
+            process.standardOutput = pipe
+            process.standardError = pipe
+
+            process.terminationHandler = { proc in
+                let data = pipe.fileHandleForReading.readDataToEndOfFile()
+                let raw = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                let reply = Self.parseReply(raw)
+                let out = OcReply(ok: proc.terminationStatus == 0 && reply?.ok == true,
+                                  rc: reply?.rc ?? proc.terminationStatus,
+                                  note: reply?.note ?? raw,
+                                  shielded: reply?.shielded,
+                                  hasBackup: reply?.hasBackup)
+                DispatchQueue.main.async { completion(out) }
+            }
+
+            do {
+                try process.run()
+            } catch {
+                DispatchQueue.main.async {
+                    completion(OcReply(ok: false, rc: -4, note: "无法启动 helper：\(error.localizedDescription)",
+                                       shielded: nil, hasBackup: nil))
+                }
+            }
+        }
     }
 
     /// OC 专用提权执行：回传屏蔽状态与备份情况。脚本构造与白名单校验同 runHelper。
