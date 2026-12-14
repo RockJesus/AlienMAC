@@ -183,6 +183,13 @@ dev->evaluateObject("SWUV", {}, &ret);    // 触发固件 mux toggle
 - 次要观察：`ProviderName` 属性未回写成功，`start()` 早期 `getProperty("name")` 尚未合并完成；不影响链路，留待后续。
 - 当前边界（刻意未做）：探针仍只读 GOPS；未暴露 IOUserClient、未调 SWUV、未接 App。SWUV 切换/UserClient/App 接入待只读读数在两态下复核后再议。
 
+**2026-12-14 六轮结论：CDSP 在 macOS 下无判别力，探针仅作链路留存**
+
+- 真机 GPU 拓扑（ioreg 实测）：核显 `pci8086,5910`（Intel UHD 630）由 `IntelAccelerator`/`AppleIntelFramebuffer` 驱动并输出内屏；独显 `pci10de,10f1`（NVIDIA Pascal）在 PCI 总线枚举到，但 macOS 26 无驱动、无加速节点。
+- 此时内屏实为核显驱动，但 `CDSP=0`（位图 bit2 IGD/DP=0x04、bit3 内屏 LCD=0x08 均未置位），与实际归属不符。原因：`GETD` 从 `PCI0.GFX0` 的 `CPDL/CPL2..5` 设备码拼装 CDSP，这些设备码由 Windows 显卡驱动 / EC 维护，黑苹果下不填充，故 `GOPS` 恒返回空字节。
+- **判定：macOS 下 GOPS/CDSP 这条 EC 固件通道不能用来判内屏归属**，两态（Hybrid/Discrete）对比大概率恒为 0，不再为此反复重启切换。探针的价值是验证「kext 加载→匹配 ACPI→调固件方法→回写 registry」链路本身已打通；模式判据继续走 OC `boot-args` 标记 + 现有拓扑探测，不依赖 CDSP。
+- 后续若要在 App 内反映内屏归属，只能沿用用户态 `IOAccelerator` 拓扑探测（黑苹果读不出独显归属时返回 nil，不做方向误判）；CDSP 读数不进入 App 判定逻辑。
+
 ## 七、下一步建议（风险从低到高）
 
 1. **先只读**：写最小 kext 调 `GOPS(0)` 拿 `CDSP`，观察 Hybrid / Discrete 两态数值如何变化；零风险。

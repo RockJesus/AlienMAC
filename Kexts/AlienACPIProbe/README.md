@@ -83,7 +83,7 @@ ioreg -r -c AlienACPIProbe -l -w0
 | bit0 | 0x01 | HDMI | 0x0301 (`IHDI`) |
 | bit3 | 0x08 | 内屏 LCD | 0x0400 (`ILCD`) |
 
-在 Hybrid / Discrete 两种状态下分别回读一次，记录 CDSP 数值变化，作为后续切换判据的基线。
+> 真机实测：GETD 拼装 CDSP 所用的 GFX0 设备码由 Windows 驱动 / EC 维护，黑苹果下不填充，故 macOS 里 `CDSP` 恒为 0、不能反映内屏归属（核显输出时位图位也不置位）。本探针仅验证 kext→ACPI→固件方法链路，CDSP 读数不进入 App 模式判定。
 
 ## 六、边界与风险
 
