@@ -148,6 +148,13 @@ dev->evaluateObject("SWUV", {}, &ret);    // 触发固件 mux toggle
 
 **下次真机重启后的判据**：① `kextstat -l | grep alienacpi` 仍在列；② `ioreg -p IOACPIPlane -l -w0 | grep -E 'AlienACPIProbe|CDSP|ProbeStatus'` 是否在 EMSC 下出现探针节点；③ 诊断表实例数是否由 0 变 1。若仍 0 且无节点，优先回到假设 1：用命令行现代模板（clang `-target x86_64-apple-macos10.13 -mkernel -fno-rtti -fno-exceptions -nostdlib -kext`）从零重建最小 kext，绕开老模板三库与老式 kmod 入口链。
 
+**2026-12-14 三轮复核新增结论（部署 ACPI 版前）**
+
+- 二进制层排除假设 1 的一部分：`__mod_init_func` 第二个指针反汇编为现代 `__GLOBAL__sub_I_AlienACPIProbe.cpp`，其内联调用 OSMetaClass 构造（传类名/父类 IOService meta/大小 0x90）并把结果写入 metaClass 指针槽；产物走标准现代 C++ 静态初始化（mod_init 段遍历），并非老式 `OSRuntimeInitializeCPP`。`__start/__stop` 与具名 `AlienACPIProbe_start/_stop` 均为空成功返回。
+- 匹配口径实证：本机系统 `AppleHPET.kext` 官方 plist 即 `IOProviderClass=IOACPIPlatformDevice` + `IONameMatch=PNP0103`（_HID，非设备名）；EMSC 节点树名为 `EMSC`、`name` property 为 `CPL0004`。`IONameMatch=CPL0004` 对 _HID 的绑定与官方范式一致，口径无误。`AppleFIVRDriver` 另叠加 `IOPropertyMatch`，可供需要双保险时参照。
+- OC 条目对齐工作 kext：`Arch` 由 `x86_64` 改为 `Any`（ECEnabler / VoodooPS2Controller 均为 `Any`）；bundle 内 `OSBundleLibraries` 与 `OSBundleLibraries_x86_64` 均含 `IOACPIFamily 1.4` + kpi.bsd/dsep/iokit/libkern/mach/unsupported 25.6。
+- 本轮部署的新 Mach-O adhoc 签名 sha256 `3e4611478b118184f0e6b2f9588b7f0f29a7e0d761fb0150510b6edabe2a43ad`；真机 config 备份后缀 `.bak-acpi-probe`。注意：本次记录时真机运行的仍是上一轮 IOResources 旧版（UUID `0F2A637B-A42E-3498-8FEA-BF900E1AC063`），新 bundle 需下次重启才进入内核，旧版 0 实例不能作为 ACPI 版判据。
+
 ## 七、下一步建议（风险从低到高）
 
 1. **先只读**：写最小 kext 调 `GOPS(0)` 拿 `CDSP`，观察 Hybrid / Discrete 两态数值如何变化；零风险。
