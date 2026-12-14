@@ -26,7 +26,7 @@
 	<string>1.0.0</string>
 	<key>IOKitPersonalities</key>
 	<dict>
-		<key>AlienACPIProbe</key>
+		<key>AlienACPIProbe-EMSC</key>
 		<dict>
 			<key>CFBundleIdentifier</key>
 			<string>com.rockjesus.alienacpi-probe</string>

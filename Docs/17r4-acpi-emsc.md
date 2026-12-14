@@ -155,6 +155,34 @@ dev->evaluateObject("SWUV", {}, &ret);    // 触发固件 mux toggle
 - OC 条目对齐工作 kext：`Arch` 由 `x86_64` 改为 `Any`（ECEnabler / VoodooPS2Controller 均为 `Any`）；bundle 内 `OSBundleLibraries` 与 `OSBundleLibraries_x86_64` 均含 `IOACPIFamily 1.4` + kpi.bsd/dsep/iokit/libkern/mach/unsupported 25.6。
 - 本轮部署的新 Mach-O adhoc 签名 sha256 `3e4611478b118184f0e6b2f9588b7f0f29a7e0d761fb0150510b6edabe2a43ad`；真机 config 备份后缀 `.bak-acpi-probe`。注意：本次记录时真机运行的仍是上一轮 IOResources 旧版（UUID `0F2A637B-A42E-3498-8FEA-BF900E1AC063`），新 bundle 需下次重启才进入内核，旧版 0 实例不能作为 ACPI 版判据。
 
+**2026-12-14 四轮复核（新 ACPI 版已重启进内核后的真机结果）**
+
+- 新 bundle 确已被内核加载：`kextstat` 列出探针，依赖链由旧版 `<17 6 3>` 更新为 `<17 9 7 6 3 2 1>`（= IOACPIFamily 17 + unsupported 9 + mach 7 + libkern 6 + iokit 3 + dsep 2 + bsd 1），与 ECEnabler/VirtualSMC 同口径；所列 KPI 版本均 25.6.0 / IOACPIFamily 1.4，依赖全部满足。Mach-O 内嵌 LC_UUID 未随重编变化（链接器固定），不能以 UUID 判断新旧；以 Mach-O sha256 `3e4611…` 为准。
+- 结果：诊断表 `"AlienACPIProbe"=0`，IORegistry 无探针节点、无 CDSP/ProbeStatus 回写。即 **kext 已加载、meta class 入诊断表、依赖满足，但未产生实例**。
+- 本轮进一步排除的项：
+  - 签名/SIP：`Kext Signing disabled`，boot-args `amfi=0x80 amfi_get_out_of_my_way=0x1`；同机未签第三方 kext（VirtualSMC refcount 5、PS2Controller 3）正常实例化，签名层不拦截。
+  - plist 顶层与 personality：与系统 `AppleHPET.kext`（`IOProviderClass=IOACPIPlatformDevice` + `IONameMatch=<HID>`）逐键对齐；无缺失必需键。
+  - 二进制 meta 设施：本地符号齐全（MetaClassC1/C2、`MetaClass::alloc`、`getMetaClass`、`gMetaClass`、`metaClass`、vtbl、operator new/delete、`_kmod_info`、`__realmain/__antimain`、`__start/__stop`），与 ECEnabler/VirtualSMC 对等；外部未解析符号均为标准 KPI（IOLog、strcmp、IOACPIPlatformDevice::metaClass、IORegistryEntry 系列）。
+  - 基类 `probe`：IOService 默认实现返回 success，子类可不覆写（ECEnabler 虽覆写但非必需）。
+  - provider 占用：EMSC 下无任何子服务节点，未被其他驱动挂接。
+- `_STA` 对照（真机 ioreg 实测）：`EMSC`(CPL0004) 与 `AMW0`(PNP0C14) 均为 `0xFFFFFFFFFFFFFFFF` 全 1；而 `HIDD`(INT33D5)、`IETM`(INT3400)、`PTID`(INT340E)、`ALS0`(ACPI0008)、`PWRB`(PNP0C0C) 均为正常 `15`。`_STA` 全 1 是否导致该 nub 不向新驱动开放匹配，尚未排除，是当前两条未决假设之一。
+- 未决假设（重启后仍 0 时）：① 老模板三库/老式 kmod 入口链运行时实例化缺陷（静态符号看似齐全，但内核内部 alloc/start 未走到）；② EMSC `_STA` 全 1 被 ACPI expert 排除出新驱动匹配。
+- 内核侧不可观测：`log show --last boot` 按 sender=kernel / kernelmanagerd、关键词 alien/CPL0004/reject/deny/unsat/invalid/refus 均无记录；本机正常工作的第三方 kext 同样无内核日志，无法从用户态区分「未构造」「未匹配」「probe/start 被回收」。
+- 下一步二分（成本最低）：先把探针临时绑到一个 `_STA=15` 的空闲标准 ACPI nub（如 PTID/INT340E），cpp 放宽 HID 校验，重启看是否实例化。若实例=1 → 链路 OK，问题在 EMSC `_STA`；若仍 0 → 链路问题，按命令行现代模板（`clang -target x86_64-apple-macos10.13 -mkernel -fno-rtti -fno-exceptions -nostdlib -kext`）从零重建最小 kext，绕开老模板三库。
+
+**2026-12-14 五轮二分结果：链路打通，只读链路真机验证通过**
+
+- 二分做法：临时加第二个 personality 绑空闲对照设备 PTID/INT340E（`_STA=15`、`compatible=PNP0C02`、无子节点、retain 7），cpp 放宽 HID 校验并回写 `ProviderName`。重启后诊断表 `"AlienACPIProbe"=2`：
+  - 实例 A `IONameMatched=CPL0004`（EMSC）：`ProbeStatus=ok`、`CDSP=0`；
+  - 实例 B `IONameMatched=INT340E`（PTID）：无 GOPS，`ProbeStatus` 空（符合预期）。
+- **结论 1：kext 链路完整可用**。类能被 IOCatalogue 实例化、能匹配 ACPI provider、`start()` 被调用、能调固件方法并回写 registry。老模板三库/老式入口链不是运行时实例化障碍，假设①排除；现代命令行重建（任务 #145）不再需要。
+- **结论 2：EMSC `_STA` 全 1 不阻断新驱动匹配**。EMSC 与 PTID 都成功挂上，假设②排除。
+- 回退对照后复测：plist 只保留 EMSC 一个 personality，重启仍 1 实例、`IONameMatched=CPL0004`、`ProbeStatus=ok`。排除「两个 personality 互相帮助才匹配」。
+- 原始返回核验：`evaluateObject` 取回 `RawType=OSNumber`、`RawValue=0`，与 `evaluateInteger` 的 `CDSP=0` 一致。**GOPS 返回的就是整数 0，不是被 evaluateInteger 截断的 Buffer/Package**。当前 `CDSP=0` 是固件在 macOS 当前态返回的真实空字节（GETD 从 PCI0.GFX0 的 CPDL/CPL2..5 设备码拼装，黑苹果下核显 OpRegion/设备码未就绪）；两态（Hybrid/Discrete）数值对比需在 GPU 模式切换后再读。
+- 前几轮「CPL0004 单独绑定 0 实例」的根因：旧 bundle/personality 未真正进内核 catalogue（重编、改 personality 名、重签后即生效），不是匹配口径、依赖、签名、`_STA` 或 meta 设施问题。
+- 次要观察：`ProviderName` 属性未回写成功，`start()` 早期 `getProperty("name")` 尚未合并完成；不影响链路，留待后续。
+- 当前边界（刻意未做）：探针仍只读 GOPS；未暴露 IOUserClient、未调 SWUV、未接 App。SWUV 切换/UserClient/App 接入待只读读数在两态下复核后再议。
+
 ## 七、下一步建议（风险从低到高）
 
 1. **先只读**：写最小 kext 调 `GOPS(0)` 拿 `CDSP`，观察 Hybrid / Discrete 两态数值如何变化；零风险。

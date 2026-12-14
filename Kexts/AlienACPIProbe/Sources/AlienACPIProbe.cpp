@@ -40,29 +40,27 @@ private:
     IOACPIPlatformDevice *fProvider;
 
     void readGops(void);
-    bool isTargetDevice(IOService *provider) const;
+    void recordProviderName(IOService *provider);
 };
 
 OSDefineMetaClassAndStructors(AlienACPIProbe, IOService)
 
-bool
-AlienACPIProbe::isTargetDevice(IOService *provider) const
+// 诊断版：不按 HID 拦截，把实际匹配到的 provider 标识写回 registry，便于二分
+// 「链路是否能实例化」与「EMSC/_STA 是否开放匹配」。
+void
+AlienACPIProbe::recordProviderName(IOService *provider)
 {
-    if (provider == nullptr) { return false; }
-
-    // 双重保险：IONameMatch 匹配节点名 EMSC，这里再核对 name 属性 CPL0004。
+    if (provider == nullptr) { return; }
     OSObject *hid = provider->getProperty("name");
-    if (hid == nullptr) { return true; } // 设备未带 name 属性时不拦截，交后续求值判定
-
     const char *value = nullptr;
     if (OSSymbol *sym = OSDynamicCast(OSSymbol, hid)) {
         value = sym->getCStringNoCopy();
     } else if (OSString *str = OSDynamicCast(OSString, hid)) {
         value = str->getCStringNoCopy();
     }
-    if (value == nullptr) { return false; }
-
-    return (strcmp(value, "CPL0004") == 0);
+    if (value != nullptr) {
+        setProperty("ProviderName", OSString::withCString(value));
+    }
 }
 
 bool
@@ -73,10 +71,7 @@ AlienACPIProbe::start(IOService *provider)
         IOLog(APP_PROBE_PREFIX "provider 不是 IOACPIPlatformDevice，跳过\n");
         return false;
     }
-    if (!isTargetDevice(provider)) {
-        IOLog(APP_PROBE_PREFIX "设备非 CPL0004，跳过\n");
-        return false;
-    }
+    recordProviderName(provider);
     if (!IOService::start(provider)) {
         return false;
     }
@@ -99,6 +94,21 @@ AlienACPIProbe::readGops(void)
     // GOPS 声明 1 个形参但忽略；按侦察报告传 0。
     OSNumber *argZero = OSNumber::withNumber((unsigned long long)0, 32);
     OSObject *params[1] = { argZero };
+
+    // 先取原始返回对象，回写类型与原始值，排除 evaluateInteger 截断。
+    OSObject *raw = nullptr;
+    IOReturn rcObj = fProvider->evaluateObject("GOPS", &raw, params, 1);
+    if (rcObj == kIOReturnSuccess && raw != nullptr) {
+        const char *cls = raw->getMetaClass()->getClassName();
+        setProperty("RawType", OSString::withCString(cls));
+        if (OSNumber *num = OSDynamicCast(OSNumber, raw)) {
+            setProperty("RawValue", num->unsigned64BitValue(), 64);
+        }
+        raw->release();
+    } else {
+        setProperty("RawType", OSString::withCString("evaluateObject 失败"));
+        IOLog(APP_PROBE_PREFIX "evaluateObject GOPS rc=0x%x\n", rcObj);
+    }
 
     UInt32 cdsp = 0;
     rc = fProvider->evaluateInteger("GOPS", &cdsp, params, 1);
