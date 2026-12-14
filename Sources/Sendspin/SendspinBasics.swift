@@ -61,7 +61,8 @@ enum SendspinBasics {
         var h = SHA256()
         h.update(data: "sendspin-psk-id-v1".data(using: .utf8)!)
         h.update(data: psk)
-        return base64urlEncode(Data(h.finalize().withUnsafeBytes { $0 }))
+        let digest = h.finalize()
+        return base64urlEncode(Data(digest))
     }
 
     // MARK: - base32（RFC 4648），配对 token 用

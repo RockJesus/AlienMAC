@@ -95,18 +95,10 @@ final class AdminPrivilegeBridge {
         runHelperOc(["oc", "restore"], completion: completion)
     }
 
-    /// 只读 OC 屏蔽状态与备份情况。先普通用户态直跑 helper（EFI 已挂载时免提权、不弹密码框）；
-    /// 普通态读不到（EFI 未挂载、普通用户无权挂载）时，再提权 root 挂载后重试。
+    /// 只读 OC 屏蔽状态与备份情况。普通用户态直跑 helper，绝不提权、不在开机时弹密码框；
+    /// EFI 未挂载导致读不到时，面板给出中性提示，提权挂载留到用户点档位 / 恢复基线时进行。
     func ocStatus(completion: @escaping (OcReply) -> Void) {
-        queue.async {
-            self.runHelperPlainOc(["oc", "status"]) { plain in
-                if plain.ok {
-                    DispatchQueue.main.async { completion(plain) }
-                    return
-                }
-                self.runHelperOc(["oc", "status"], completion: completion)
-            }
-        }
+        runHelperPlainOc(["oc", "status"], completion: completion)
     }
 
     /// 提权只读探测写键是否存在（不需要写权限，但统一走 helper 路径便于 root 环境判定）。
