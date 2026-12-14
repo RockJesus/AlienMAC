@@ -42,14 +42,15 @@ Fn+F7 → EC 事件（合成键盘 vk=0xFF / scan=0x39，仅是影子）
 
 ### boot-args 参数语义（已核实）
 
+真机基线（discrete 态，2026-12-14 回读）：
+
 ```
-ngfxgl=1 ngfxcompat=1 -v alcid=11 revpatch=sbvmm ipc_control_port_options=0 brcmfx-country=#a
-amfi=0x80 amfi_get_out_of_my_way=0x1
+alcid=11 revpatch=sbvmm ipc_control_port_options=0 brcmfx-country=#a
+amfi=0x80 amfi_get_out_of_my_way=0x1 igfxpavp=1
 ```
 
-- `ngfxgl=1`：禁用 NVIDIA 上的 Metal 支持（对应 `disable-metal` 属性）。
-- `ngfxcompat=1`：忽略 NVDAStartupWeb 兼容性检查（对应 `force-compat` 属性）。
-- 二者是 **NVIDIA Web Driver 时代的兼容参数，不是独显屏蔽开关**；真正禁用独显用 `-wegnoegpu` 或在独显 PCI 路径加 `disable-gpu` 属性。当前 config 未使用这两种方式。
+- 历史上曾出现的 `ngfxgl=1`（禁用 NVIDIA Metal）、`ngfxcompat=1`（忽略 NVDAStartupWeb 兼容检查）是 **NVIDIA Web Driver 时代的兼容参数，不是独显屏蔽开关**；当前基线已不含二者。
+- 真正禁用独显用 `-wegnoegpu` 或在独显 PCI 路径加 `disable-gpu` 属性；本链路用前者。
 
 ## 三、OpenCore 能力边界（决定本轮能做到哪一步）
 
@@ -92,6 +93,23 @@ amfi=0x80 amfi_get_out_of_my_way=0x1
 - **`-wegnoegpu` 不依赖独显 PCI 路径**：第一版不做 DeviceProperties `disable-gpu` 保险项
   （独显精确 PCI 路径尚未在真机用 gfxutil/device-path 取到，路径写错会误屏蔽）。
 - NVRAM 标记键 `alienmac-gpu-mode`（`nvram set/clear`）保留作为 App 内期望记录；真正生效的是 OC 配置。
+
+### 4.4 真机端到端验证记录（2026-12-14，17R4 / macOS 26.7.3）
+
+经 bundle 内 root helper 直跑子命令，双向各重启一次，OC 配置与 NVRAM 标记均落盘并回读校验通过：
+
+**integrated（核显态，屏蔽独显）**
+
+- `oc set integrated`：boot-args 追加 `-wegnoegpu`，生成基线备份 `config.plist.bak-alienmac`，回读 `shielded=true`；`nvram set integrated` 写入 `alienmac-gpu-mode=integrated`。
+- 重启后实测：`nvram boot-args` 带 `-wegnoegpu`；PCI 枚举中无 `pci10de,10f1`、无 vendor `10de`（小端 `de100000`）；`system_profiler SPDisplaysDataType` 仅 Intel HD Graphics 630，内屏 1920×1080 Main Display，Metal 3。独显已从 macOS 枚举剥离。
+
+**discrete（恢复基线）**
+
+- `oc set discrete`：移除 `-wegnoegpu`，回读 `shielded=false`；`nvram clear` 清除 `alienmac-gpu-mode`。
+- 重启后实测：boot-args 回到基线（无 `-wegnoegpu`）；`pci10de,10f1` 重新枚举、vendor `10de` 出现；内屏仍由核显输出（独显在 macOS 26 无 Pascal 驱动，无加速节点，符合 4.3 硬边界）。
+- 两次改写后 config.plist 顶层均为 dict、`Kernel.Add` 59 条完整，未出现历史裸 array 缺陷；基线备份保留可 `oc restore` 回滚。
+
+> 判定口径：`-wegnoegpu` 屏蔽的是独显在 macOS 侧的枚举/驱动匹配；`detectActualIsDiscrete()` 走 IOAccelerator 节点类名探测，黑苹果读不出独显归属时返回 nil，不做方向误判与自检回滚。
 
 ## 五、未来方向（换支持独显的系统版本后再做）
 
