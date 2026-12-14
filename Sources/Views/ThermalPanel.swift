@@ -662,7 +662,7 @@ struct ThermalPanel: View {
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
                     HStack(spacing: 8) {
-                        ForEach(FanController.Tier.allCases) { tier in
+                        ForEach(FanController.Tier.allCases.filter(\.writable)) { tier in
                             Button {
                                 _ = fan.request(tier, currentTemp: snap.cpuTemp)
                             } label: {
@@ -684,6 +684,11 @@ struct ThermalPanel: View {
                             .foregroundColor(.orange)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+
+                    Text("本机风扇受 EC 最低转速保护，不提供停转档；GPU 风扇由 EC 自管，软件仅接管 CPU 风扇。")
+                        .font(.system(size: 10.5 * AppTheme.fontScale))
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
 
                     Text(fanStatusLine)
                         .font(.system(size: 11 * AppTheme.fontScale, weight: .medium))

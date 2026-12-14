@@ -39,11 +39,13 @@ SMC 栈：VirtualSMC（含 SMCProcessor / SMCSuperIO / SMCDellSensors / SMCBatte
 - 普通用户态写 `FS!`(ui16)、`F0Md`(ui8)、`F0Tg`(fpe2) 仍返回 `kIOReturnNotPrivileged (0xE00002C1)`；用户态直写不可用。
 - 受控写档改由随包提权 helper（`AlienMACFanHelper`，root）执行：主 App 经 osascript `with administrator privileges` 拉起，helper 写 `FS!`/`F0Md`/`F0Tg`，等待 2.5s 稳态后回读转速落档校验，结果 JSON 回传。
 - 真机两档回读验证通过：
-  - `low`：helper 回读 1900 RPM，探针直读 `F0Ac/F0Tg=1700`（区间 301…3000）；
-  - `high`：helper 回读 4000 RPM，探针直读 `F0Ac=4000`、`F0Tg=4300`（区间 3001…99999）。
+  - `low`：helper 回读 1700~1900 RPM，探针直读 `F0Ac/F0Tg=1700`（区间 301…3000）；
+  - `high`：helper 回读 4400 RPM，探针直读 `F0Ac=4400`、`F0Tg=4300`（区间 3001…99999）。
+- **`off` 停转档在本机不可达（2026-12-14 复测）**：写 `F0Tg=0` 成功、`F0Md=1`/`FS!=1` 保持手动接管，但 EC 以 `F0Mn=1700`（CPU 风扇）/`F1Mn=1900`（GPU 风扇）下限保底，`F0Ac` 稳态落在 1700 RPM，不会停转。故 App UI 不暴露停转档，只保留 low/high 两档受控。
+- GPU 风扇 `F1` 由 EC 自管（`F1Md=0`、`F1Tg=0`），软件不可控；可接管的只有 CPU 风扇 `F0`。
 - 写口径：method 2；写字节 data8=6；读键元信息 data8=9、读字节 data8=5；`fpe2` 解码 = 大端两字节 raw / 4。method 0 在 VirtualSMC 返回 rc=0 但字节全 0，不可用于读取/键存在判定。
 - 短键 `FS!` 的 fourCC 第四字节是空格；写参数结构必须保留 Vers/PLimit/KeyInfo/padding，不能用精简占位字段。
-- helper 目前只有 off/low/high 三档；「交回 BIOS 自动」写标志位在本机实测不回落，唯一真正恢复自动的方式是重启。off 档 = 停转，有散热风险，不主动使用。
+- helper 保留 off/low/high 三档底层命令；「交回 BIOS 自动」写标志位在本机实测不回落，唯一真正恢复自动的方式是重启。off 档受散热与下限保护，UI 不主动使用。
 
 ## 二、温度键（sp78，°C）
 

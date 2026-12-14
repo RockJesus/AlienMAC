@@ -30,7 +30,7 @@ final class FanController: ObservableObject {
     // MARK: - 档位
 
     enum Tier: String, CaseIterable, Identifiable {
-        case off    // 停转
+        case off    // 停转（17R4 被 EC 最低转速保底，不可达，UI 不暴露）
         case low    // 低档 ~1700
         case high   // 高档 ~4300
 
@@ -43,6 +43,11 @@ final class FanController: ObservableObject {
             case .high: return "高档"
             }
         }
+
+        /// 本机是否可由软件写入该档。
+        /// 17R4 真机实测：off 档目标 F0Tg 可写 0，但 EC 以 F0Mn 下限（1700 RPM）保底，
+        /// 风扇不会停转；故停转档不在 UI 暴露，仅保留底层枚举与 helper 能力。
+        var writable: Bool { self != .off }
 
         /// 回读转速落档区间（RPM）
         var rpmRange: ClosedRange<Int> {
