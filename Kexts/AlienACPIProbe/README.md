@@ -41,7 +41,7 @@ Kexts/AlienACPIProbe/build.sh
 
 ### 4.1 装入 OC Kexts（推荐，常驻）
 
-1. 挂载 17R4 的 OC EFI 分区（实测 OC 实例在 disk0s1；disk1s1 为 Linux grub）。
+1. 挂载 17R4 的 EFI 分区；卷号随启动漂移，以目录内同时存在 `EFI/OC/OpenCore.efi` 与 `config.plist` 的卷为准（另一卷为 grub）。
 2. 把 `build/kexts/AlienACPIProbe.kext` 复制到 `EFI/OC/Kexts/`。
 3. 在 `EFI/OC/config.plist` 的 `Kernel/Add` 列表补一项（与现有第三方 kext 同格式），启用本 kext。
 4. 重启进入 macOS。
@@ -57,12 +57,11 @@ sudo kextutil build/kexts/AlienACPIProbe.kext
 ### 4.3 回读结果
 
 ```bash
-# 看本探针节点回写的 CDSP 与 ProbeStatus
-ioreg -p IOACPIPlane -l -w0 | grep -A 12 AlienACPIProbe
-
-# 内核日志
-log show --predicate 'process == "kernel"' --last 5m | grep AlienACPIProbe
+# 看本探针节点回写的 CDSP / ProbeStatus / RawType / RawValue
+ioreg -r -c AlienACPIProbe -l -w0
 ```
+
+> 本机对第三方 kext 的内核日志通道不可见（正常工作的 Lilu/ECEnabler 等同样无记录），判定以 ioreg registry 属性为准，不要以日志为空下结论。
 
 回写属性：
 
@@ -70,6 +69,8 @@ log show --predicate 'process == "kernel"' --last 5m | grep AlienACPIProbe
 |---|---|
 | `ProbeStatus` | `ok` = 只读求值成功；`GOPS 方法不可见` / `GOPS 求值失败` = 对应阶段未成功 |
 | `CDSP` | GOPS 返回的位图字节（见下），仅在 `ProbeStatus=ok` 时有效 |
+| `RawType` | `evaluateObject` 取回对象的类名（`OSNumber` 表示返回整数，非 Buffer/Package） |
+| `RawValue` | 原始整数值，与 `CDSP` 对照，排除取值截断 |
 
 ## 五、CDSP 位图解读
 
