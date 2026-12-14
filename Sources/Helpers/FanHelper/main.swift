@@ -12,6 +12,8 @@
 //    AlienMACFanHelper oc restore              恢复 OC 基线备份
 //    AlienMACFanHelper oc status               只读 OC 屏蔽状态与备份情况
 //    AlienMACFanHelper probe                   只读探测写键是否存在
+//    AlienMACFanHelper acpi gops               只读经 kext 调 GOPS 读 CDSP 位图
+//    AlienMACFanHelper acpi swuv               经 kext 投递 SWUV toggle mux
 //
 //  本文件不进主 App 二进制；主 App 不直接调用，全部经提权 bridge 拉起本 helper。
 //
@@ -25,6 +27,7 @@ struct HelperReply: Codable {
     var note: String
     var shielded: Bool? = nil
     var hasBackup: Bool? = nil
+    var value: Int? = nil
 }
 
 func printReply(_ reply: HelperReply) -> Never {
@@ -35,7 +38,8 @@ func printReply(_ reply: HelperReply) -> Never {
         let rpmText = reply.rpm.map { String($0) } ?? "null"
         let shieldText = reply.shielded.map { $0 ? "true" : "false" } ?? "null"
         let backupText = reply.hasBackup.map { $0 ? "true" : "false" } ?? "null"
-        print("{\"ok\":\(reply.ok),\"rc\":\(reply.rc),\"rpm\":\(rpmText),\"note\":\"\(reply.note)\",\"shielded\":\(shieldText),\"hasBackup\":\(backupText)}")
+        let valueText = reply.value.map { String($0) } ?? "null"
+        print("{\"ok\":\(reply.ok),\"rc\":\(reply.rc),\"rpm\":\(rpmText),\"note\":\"\(reply.note)\",\"shielded\":\(shieldText),\"hasBackup\":\(backupText),\"value\":\(valueText)}")
     }
     exit(reply.ok ? 0 : 1)
 }
@@ -89,6 +93,23 @@ func runNVRAM(_ args: [String]) {
     }
 }
 
+func runAcpi(_ args: [String]) {
+    guard let action = args.first else {
+        printReply(HelperReply(ok: false, rc: -1, rpm: nil, note: "缺少 acpi 动作（gops / swuv）"))
+    }
+    let result: AcpiCtl.Result
+    switch action {
+    case "gops":
+        result = AcpiCtl.gops()
+    case "swuv":
+        result = AcpiCtl.swuv()
+    default:
+        printReply(HelperReply(ok: false, rc: -3, rpm: nil, note: "未知 acpi 动作 \(action)"))
+    }
+    printReply(HelperReply(ok: result.ok, rc: result.rc, rpm: nil, note: result.note,
+                           value: result.value.map { Int($0) }))
+}
+
 func runProbe() {
     let present = SMCControl.writeKeysPresent()
     printReply(HelperReply(ok: true, rc: 0, rpm: nil, note: present.joined(separator: ","),
@@ -133,6 +154,8 @@ case "nvram":
     runNVRAM(Array(arguments.dropFirst()))
 case "oc":
     runOc(Array(arguments.dropFirst()))
+case "acpi":
+    runAcpi(Array(arguments.dropFirst()))
 case "probe":
     runProbe()
 default:

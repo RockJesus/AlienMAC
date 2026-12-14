@@ -197,6 +197,14 @@ dev->evaluateObject("SWUV", {}, &ret);    // 触发固件 mux toggle
 3. 若目标只是「App 里显示当前显卡模式」，只读能力已够；切换继续交 Windows。
 4. kext 源码工程需另建（当前仓库无 kext target）；签名 / 加载链路参照现有 OC Kexts，迭代前先确认 amfi 状态允许加载未签名 kext。
 
+## 八·补：路线 A 代码落地状态（2026-12-14）
+
+- 只读链路已真机打通（见六轮二分结论）。本轮在仓库落路线 A 的 toggle 通道代码，**尚未在 mac 编译、未装机、未真机触发 SWUV**。
+- 内核侧 `Kexts/AlienACPIProbe/Sources/AlienACPIProbe.cpp`：主服务匹配 CPL0004，新增 `IOUserClient` 子类；selector 0 = GOPS 只读，selector 1 = `evaluateObject("SWUV")` toggle；SWUV 带 5s 防连发闸，次数/最近返回码回写 registry（`SwuvCount`/`SwuvLastRc`）。
+- 用户态 `Sources/Helpers/FanHelper/AcpiCtl.swift`：helper 新增 `acpi gops` / `acpi swuv` 子命令，经 `IOServiceOpen` + `IOConnectCallScalarMethod` 连 kext；kext 未加载时返回中性提示，不影响 fan/oc 通路。
+- 待 mac 上线后顺序：① `Kexts/AlienACPIProbe/build.sh` 编译并 `kextlibs` 核对；② 装 OC Kexts 重启，ioreg 复核 GOPS 仍 ok；③ 单次 `acpi swuv`，读 `SwuvLastRc`，重启后回 Windows 交叉确认 mux 是否翻转。
+- 未验证前提：macOS ACPI 解释器执行 `OSMI` 端口写能否真正进 SMM；若 `SwuvLastRc=0` 但 mux 未翻转，说明 SMI 投递在 macOS 侧不成立，路线 A 到此为止，运行时 toggle 不可行。
+
 ## 八、证据索引
 
 | 内容 | 位置 |
