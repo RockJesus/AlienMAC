@@ -114,6 +114,40 @@ dev->evaluateObject("SWUV", {}, &ret);    // 触发固件 mux toggle
 2. 每次验证一轮 = 改 kext + 重启 + 可能进不去 macOS，迭代成本高。
 3. 写坏需清 CMOS；首次动之前确认 BIOS 可进。
 
+## 六·补：2026-12-14 探针真机加载卡点与已排除项
+
+探针 `AlienACPIProbe.kext` 经 OC 注入后，`kextstat` 能列出（com.rockjesus.alienacpi-probe），但诊断表 `AlienACPIProbe=0`、IOService 平面无节点、未回写 `CDSP/ProbeStatus`。
+
+**已排除方向（真机/本地对照 ECEnabler、VirtualSMC、AppleHPET 后确认）**
+
+- 非旧副本残留：EFI bundle Mach-O sha256 与本地一致，kextstat UUID 与 bundle `LC_UUID` 一致。
+- 非 adhoc 签名拦截：真机 CSR 下 Kext Signing / Filesystem Protections 均 disabled；工作范例 ECEnabler 二进制无 `LC_CODE_SIGNATURE` 仍可加载。
+- 非 KPI 版本不满足：真机 `kpi.libkern/iokit/bsd/mach/dsep/unsupported` 均为 25.6.0，探针声明 25.6 满足。
+- 非 Mach-O 头类型：两边 filetype=11（kext）、flags 0x85、cputype x86_64 一致。
+- 非未解析符号：U 符号均为标准 KPI（IOLog/OSMetaClass/IORegistryEntry 等），属正常未解析、内核运行时绑定。
+- 非匹配键写法：`AppleHPET` 用 `IOProviderClass=IOACPIPlatformDevice` + `IONameMatch=PNP0103`（匹配 name 属性值），ECEnabler 绑 `IOResources`，VirtualSMC 绑 `AppleACPIPlatformExpert`，三种写法均有实例=1 范例。
+
+**关键限制**
+
+- 本机日志通道对第三方 kext 内核 IOLog 不可见：`log show` / `dmesg` 里连 Lilu、ECEnabler、VirtualSMC 这些正常工作的 kext 都抓不到任何内核记录。因此探针「零日志」不能作为构造链是否执行的证据；内核侧拒绝/构造原因无法从用户态直接观测。
+- 真机 `_STA` 实测为 `0xFFFFFFFFFFFFFFFF`（全 1），与本基线记录的 `_STA=15` 不符；该异常是否影响 provider 可见性尚未排除。
+
+**剩余两个待区分假设**
+
+1. 老模板 C++ meta class 静态构造链未被现代内核执行：老模板 `cplus_start.c/cplus_stop.c` 函数体被 `#if __i386__ || __ppc__` 包裹，x86_64 下整体排除，C++ 运行时初始化走老式 `OSRuntimeInitializeCPP`；现代 kext 靠 `__mod_init_func` 段遍历。产物虽收录了 mod_init 指针，但是否被内核遍历执行未能在本机观测确认。
+2. 构造已跑、meta class 已注册，但匹配/实例化阶段被回收（诊断表类名出现但值 0）。
+
+**2026-12-14 二轮复核新增结论**
+
+- 诊断表 `Classes` 出现键 `"AlienACPIProbe"` 而值为 0：该表按已分配对象统计，类名入表通常意味着 meta class 已被内核识别注册；据此倾向假设 2（匹配/实例化阶段未产出对象），假设 1（构造链完全未跑）权重下调，但无内核日志仍不能最终排除。
+- `IOResources` + `IOResourceMatch=IOKit` 绑定是 Lilu 插件/老式 kext 的宿主匹配模式，独立 `IOService` 子类挂该 provider 不会被标准总线 nub 主动发起匹配；此前 IOResources 版 0 实例属预期。已把 personality 回退为 `IOProviderClass=IOACPIPlatformDevice` + `IONameMatch=CPL0004`（对齐 VoodooPS2 ACPI nub / AppleHPET 写法）。
+- 本地二进制对照 ECEnabler：`_kmod_info` 模块名/版本串/start-stop 指针齐全；`__mod_init_func` 含两个构造指针；U 符号 297（EC 300），未解析项均为标准 KPI；两边都引用 `___stack_chk_fail/guard`，栈保护非异常；load commands 基本一致（probe 仅多一个无害 `LC_SOURCE_VERSION`）；无多余 `LC_LOAD_DYLIB`。
+- 真机排除 provider 被抢占：EMSC（id 0x1000001f7）下未挂任何子服务节点，`retain 7` 为平台专家持有，无其他驱动占用。
+
+**老模板工程现状**：三库 target（libkmod / libkmodc++ / kext），`kmod/i386_builtins.c` 内建补丁在 x86_64 下为空；`entry.c` 提供老式 `_start/_stop` 与具名 `AlienACPIProbe_start/_stop` 空入口；`MODULE_NAME=com.rockjesus.alienacpi-probe`。
+
+**下次真机重启后的判据**：① `kextstat -l | grep alienacpi` 仍在列；② `ioreg -p IOACPIPlane -l -w0 | grep -E 'AlienACPIProbe|CDSP|ProbeStatus'` 是否在 EMSC 下出现探针节点；③ 诊断表实例数是否由 0 变 1。若仍 0 且无节点，优先回到假设 1：用命令行现代模板（clang `-target x86_64-apple-macos10.13 -mkernel -fno-rtti -fno-exceptions -nostdlib -kext`）从零重建最小 kext，绕开老模板三库与老式 kmod 入口链。
+
 ## 七、下一步建议（风险从低到高）
 
 1. **先只读**：写最小 kext 调 `GOPS(0)` 拿 `CDSP`，观察 Hybrid / Discrete 两态数值如何变化；零风险。

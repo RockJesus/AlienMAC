@@ -20,6 +20,14 @@
 
 #define APP_PROBE_PREFIX "AlienACPIProbe: "
 
+// 加载即执行的静态构造（进 __mod_init_func），用于内核侧确认 loader 是否真正跑了构造链。
+__attribute__((constructor))
+static void
+AlienACPIProbeModInitProbe(void)
+{
+    IOLog(APP_PROBE_PREFIX "mod_init 静态构造已执行\n");
+}
+
 class AlienACPIProbe : public IOService
 {
     OSDeclareDefaultStructors(AlienACPIProbe)

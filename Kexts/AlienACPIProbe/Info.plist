@@ -32,8 +32,6 @@
 			<string>com.rockjesus.alienacpi-probe</string>
 			<key>IOClass</key>
 			<string>AlienACPIProbe</string>
-			<key>IOMatchCategory</key>
-			<string>AlienACPIProbe</string>
 			<key>IOProviderClass</key>
 			<string>IOACPIPlatformDevice</string>
 			<key>IONameMatch</key>
@@ -48,18 +46,34 @@
 	<dict>
 		<key>com.apple.iokit.IOACPIFamily</key>
 		<string>1.4</string>
+		<key>com.apple.kpi.bsd</key>
+		<string>25.6</string>
+		<key>com.apple.kpi.dsep</key>
+		<string>25.6</string>
 		<key>com.apple.kpi.iokit</key>
 		<string>25.6</string>
 		<key>com.apple.kpi.libkern</key>
+		<string>25.6</string>
+		<key>com.apple.kpi.mach</key>
+		<string>25.6</string>
+		<key>com.apple.kpi.unsupported</key>
 		<string>25.6</string>
 	</dict>
 	<key>OSBundleLibraries_x86_64</key>
 	<dict>
 		<key>com.apple.iokit.IOACPIFamily</key>
 		<string>1.4</string>
+		<key>com.apple.kpi.bsd</key>
+		<string>25.6</string>
+		<key>com.apple.kpi.dsep</key>
+		<string>25.6</string>
 		<key>com.apple.kpi.iokit</key>
 		<string>25.6</string>
 		<key>com.apple.kpi.libkern</key>
+		<string>25.6</string>
+		<key>com.apple.kpi.mach</key>
+		<string>25.6</string>
+		<key>com.apple.kpi.unsupported</key>
 		<string>25.6</string>
 	</dict>
 	<key>OSBundleRequired</key>
