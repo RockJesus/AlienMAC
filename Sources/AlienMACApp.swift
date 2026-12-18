@@ -83,6 +83,8 @@ struct AlienMACApp: App {
                 MacroRouter.handle(usagePage: 0x07, usage: usage)
             }
         }
+        // `--dump-device-report <路径>`：采集一份设备报告就退出，不开窗口（作者排查 / 发布前自测）
+        _ = DeviceReportService.dumpIfRequested()
     }
 
 

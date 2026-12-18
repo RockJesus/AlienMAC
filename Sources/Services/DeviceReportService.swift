@@ -28,13 +28,26 @@ struct DeviceReportHID: Codable, Hashable {
 }
 
 struct DeviceReportPayload: Codable {
-    var schema: String = "alienmac.device-report/1"
+    var schema: String = "alienmac.device-report/2"
     var generatedAt: String
     var appVersion: String
     var system: [String: String]
     var chassis: [String: String]
     var modelMatch: [String: String]
     var permissions: [String: String]
+    /// 全量设备清单：机身 + 全部 HID 外设（多接口归并）
+    var devices: [InventoryDevice]? = nil
+    /// 显示器（EDID 厂商码 / 型号码）
+    var displays: [InventoryDisplay]? = nil
+    /// USB 设备树（含不暴露 HID 的耳机 / 集线器 / 扩展坞）
+    var usb: [InventoryUSB]? = nil
+    /// 蓝牙已配对设备（地址不采集）
+    var bluetooth: [InventoryBluetooth]? = nil
+    /// 分类计数：笔记本 / 键盘 / 鼠标 / 耳机 / 显示器 …
+    var categories: [String: Int]? = nil
+    /// 采集耗时（毫秒），用来判断是不是没权限扫不全
+    var captureMS: Int? = nil
+    /// 旧版字段：外设面板视角的 HID 列表（保留兼容）
     var hid: [DeviceReportHID]
     var note: String
 }
@@ -59,6 +72,18 @@ enum DeviceReportService {
         ]
         if let chip = sysctlOptional("machdep.cpu.brand_string") { system["cpu"] = chip }
         if let smbios = SMBIOS.type1Summary() { system["smbios"] = smbios }
+        // 机箱类型比 hw.model 可靠：黑苹果常把 SMBIOS 改成 iMac，机箱仍报笔记本
+        if let chassisType = SMBIOS.chassisType() {
+            system["chassisType"] = "\(chassisType.text)（代码 \(chassisType.code)）"
+        }
+        if let kind = SMBIOS.machineKind() { system["machineKind"] = kind }
+        system["cores"] = "\(ProcessInfo.processInfo.processorCount)（逻辑 \(ProcessInfo.processInfo.activeProcessorCount)）"
+        system["memoryGB"] = String(format: "%.0f", Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824)
+        if let awcc = awccVersion() { system["awcc"] = awcc }
+        if let mark = GpuModeController.shared.marked?.rawValue { system["gpuModeMark"] = mark }
+
+        // 全量清单一次扫完：机身、全部 HID 外设、显示器、音频都在这里
+        let inventory = DeviceInventory.capture()
 
         var chassis: [String: String] = [:]
         var match: [String: String] = [:]
@@ -72,6 +97,13 @@ enum DeviceReportService {
             chassis["outputReport"] = "\(info.outputReportSize)"
             chassis["model"] = info.model.name
             chassis["firmware"] = AlienFXController.shared.firmwareVersion ?? "未读到"
+            chassis["boardModel"] = AlienFXController.shared.boardModelCode ?? "未读到"
+            chassis["machineKind"] = info.model.category
+            if let zones = info.model.zones {
+                chassis["zonesInApp"] = "\(zones)（\(info.model.zonesVerified ? "本机实测" : "未实测")）"
+            } else {
+                chassis["zonesInApp"] = "未知"
+            }
 
             // 机型库命中：拿它反推灯区数与整机码，作者一眼能看出「这款到底有没有入库」
             let key = String(format: "%04X:%04X", info.vendorID, info.productID)
@@ -130,23 +162,20 @@ enum DeviceReportService {
             "inputMonitoring": inputMonitoringGranted() ? "on" : "off",
         ]
 
-        let hid = PeripheralMonitor.shared.devices.map { d -> DeviceReportHID in
+        // 旧字段 `hid`：按物理设备去重后的扁平列表（外设面板视角），给作者的旧脚本兜底
+        let hid = inventory.devices.map { d -> DeviceReportHID in
             let role: String
-            // 机型库能命中的一律算 Alienware 外设：AW558 这类 OEM 代工的 VID 是 04CA，
-            // 只看 VID 会全部漏判
-            if d.isBuiltIn { role = "内置灯控" }
-            else if d.catalogDevice != nil
-                        || d.vendorID == 0x187C || d.vendorID == 0x0955 || d.vendorID == 0x413C {
+            if ["笔记本", "台式机", "一体机"].contains(d.kind) {
+                role = "内置灯控"
+            } else if d.catalog.contains("Alienware")
+                        || ["187C", "0955", "413C", "04CA", "0D62"].contains(d.vid) {
                 role = "Alienware 外设"
-            } else { role = "其它 HID" }
-            let catalog = d.catalogDevice.map { "\($0.model) · \($0.family.title)" } ?? "未收录"
-            return DeviceReportHID(vid: String(format: "%04X", d.vendorID),
-                                   pid: String(format: "%04X", d.productID),
-                                   product: d.product,
-                                   manufacturer: d.manufacturer,
-                                   transport: d.transport,
-                                   role: role,
-                                   catalog: catalog)
+            } else {
+                role = "其它 HID"
+            }
+            return DeviceReportHID(vid: d.vid, pid: d.pid, product: d.product,
+                                   manufacturer: d.manufacturer, transport: d.transport,
+                                   role: role, catalog: d.catalog)
         }
 
         return DeviceReportPayload(
@@ -156,9 +185,23 @@ enum DeviceReportService {
             chassis: chassis,
             modelMatch: match,
             permissions: permissions,
+            devices: inventory.devices,
+            displays: inventory.displays,
+            usb: inventory.usb,
+            bluetooth: inventory.bluetooth,
+            categories: DeviceInventory.categoryCounts(inventory),
+            captureMS: inventory.elapsedMS,
             hid: hid,
-            note: "这份报告只含设备识别字段，不含用户名、文件路径、按键与剪贴板内容。"
+            note: "一次采集覆盖机身与全部可接入 HID 外设（键盘/鼠标/耳机/显示器等）；只含设备识别字段，不含序列号、UUID、用户名、路径、按键与剪贴板内容。"
         )
+    }
+
+    /// 分类一行摘要，面板和 issue 标题都用它
+    static func categoryLine(_ payload: DeviceReportPayload) -> String {
+        guard let counts = payload.categories, !counts.isEmpty else { return "未采集到可分类设备" }
+        return DeviceInventory.kindOrder
+            .compactMap { kind in counts[kind].map { "\(kind) \($0)" } }
+            .joined(separator: " · ")
     }
 
     // MARK: - 机型打分
@@ -229,16 +272,27 @@ enum DeviceReportService {
         NSPasteboard.general.setString(json(payload), forType: .string)
     }
 
-    /// 预填好的 GitHub issue：标题带机型，正文是报告本身（放在代码块里，避免被当作 markdown 渲染）
+    /// 预填好的 GitHub issue：标题带机型，正文是分类摘要 + 完整数据（太长就改成拖附件）
+    ///
+    /// GitHub 的 issue 预填走 URL query，超长会被截断，所以完整 JSON 只在较短时内联，
+    /// 否则要求把桌面上那份文件拖进来 —— 用户只需一次拖拽，不用手填任何字段。
     static func issueURL(_ payload: DeviceReportPayload) -> URL? {
         let model = payload.modelMatch["name"] ?? payload.chassis["product"] ?? "未识别机型"
         let pid = payload.chassis["pid"] ?? "----"
         var title = "设备提交：\(model) · PID \(pid)"
         if let zones = payload.modelMatch["zones"] { title += " · \(zones) 灯区" }
 
-        var body = "### 自动生成的设备报告\n\n"
-        body += "<!-- 直接点 Submit 即可，不需要补任何内容 -->\n\n"
-        body += "```json\n" + json(payload) + "\n```\n"
+        var body = "### 一次采集结果（机身 + 全部外设 + 显示器 + 音频）\n\n"
+        body += "<!-- 直接点 Create 即可，不需要补任何内容 -->\n\n"
+        body += summaryMarkdown(payload)
+
+        let full = json(payload)
+        if full.count <= 3000 {
+            body += "\n```json\n" + full + "\n```\n"
+        } else {
+            body += "\n**完整数据**（含每台设备的 Report Descriptor）已存到桌面："
+            body += "`\(fileName(payload))`，请把它拖到这里，GitHub 会自动转成附件。\n"
+        }
 
         var comps = URLComponents(string: "https://github.com/RockJesus/AlienMAC/issues/new")
         comps?.queryItems = [
@@ -247,6 +301,99 @@ enum DeviceReportService {
             URLQueryItem(name: "labels", value: "device-report"),
         ]
         return comps?.url
+    }
+
+    /// 给人看的分类摘要：作者扫一眼就知道这台机器有哪些设备、缺哪一类
+    static func summaryMarkdown(_ payload: DeviceReportPayload) -> String {
+        var lines: [String] = []
+        var rows: [(String, Int, String)] = []
+        if let counts = payload.categories {
+            for kind in DeviceInventory.kindOrder {
+                guard let n = counts[kind], n > 0 else { continue }
+                let names = (payload.devices ?? []).filter { $0.kind == kind }.map { $0.product }
+                    + (payload.displays ?? []).filter { $0.kind == kind }.map { $0.name }
+                    + (payload.usb ?? []).filter { $0.kind == kind && !$0.inHID }.map { $0.product }
+                    + (payload.bluetooth ?? []).filter { $0.kind == kind }.map { $0.name }
+                let sample = names.prefix(3).joined(separator: "、")
+                rows.append((kind, n, sample))
+            }
+        }
+        if !rows.isEmpty {
+            lines.append("| 分类 | 数量 | 设备 |")
+            lines.append("| --- | --- | --- |")
+            for row in rows { lines.append("| \(row.0) | \(row.1) | \(row.2) |") }
+            lines.append("")
+        }
+
+        var chassis: [String] = []
+        if let name = payload.modelMatch["name"] { chassis.append("机型 \(name)") }
+        if let pid = payload.chassis["pid"] { chassis.append("PID \(pid)") }
+        if let proto = payload.chassis["proto"] { chassis.append("协议 \(proto)") }
+        if let zones = payload.modelMatch["zones"] { chassis.append("灯区 \(zones)") }
+        if let board = payload.chassis["boardModel"], board != "未读到" { chassis.append("板载型号 \(board)") }
+        if let fw = payload.chassis["firmware"], fw != "未读到" { chassis.append("固件 \(fw)") }
+        if let conf = payload.modelMatch["confidence"] { chassis.append("判定 \(conf)") }
+        if !chassis.isEmpty { lines.append("**机身**：" + chassis.joined(separator: " · ")) }
+
+        if let smbios = payload.system["smbios"] { lines.append("**SMBIOS**：\(smbios)") }
+        if let chassisType = payload.system["chassisType"] { lines.append("**机箱类型**：\(chassisType)") }
+        if let awcc = payload.system["awcc"] { lines.append("**AWCC**：\(awcc)") }
+        if let usb = payload.usb, !usb.isEmpty {
+            let nonHID = usb.filter { !$0.inHID }.count
+            lines.append("**USB 设备树**：\(usb.count) 台（其中未走 HID \(nonHID) 台）")
+        }
+        if let bt = payload.bluetooth, !bt.isEmpty {
+            lines.append("**蓝牙已配对**：\(bt.count) 台")
+        } else {
+            lines.append("**蓝牙**：未读到已配对设备（首次采集需在系统弹窗允许「蓝牙」访问）")
+        }
+        if let mac = payload.system["macOS"] { lines.append("**系统**：\(mac)") }
+        if let ms = payload.captureMS { lines.append("**采集耗时**：\(ms) ms") }
+        lines.append("")
+        return lines.joined(separator: "\n")
+    }
+
+    /// 存进任意路径（无界面导出 / 自测用）
+    @discardableResult
+    static func write(_ payload: DeviceReportPayload, to url: URL) -> Bool {
+        do {
+            try json(payload).write(to: url, atomically: true, encoding: .utf8)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// 无界面一次性导出：`AlienMAC --dump-device-report <路径>`
+    ///
+    /// 给作者排查「用户报上来扫不全」用，也用于发布前的端到端自测：
+    /// 采集一份、把分类摘要打到 stdout，然后直接退出，不弹任何窗口。
+    static func dumpIfRequested() -> Bool {
+        let args = CommandLine.arguments
+        guard let index = args.firstIndex(of: "--dump-device-report"),
+              index + 1 < args.count else { return false }
+        let url = URL(fileURLWithPath: args[index + 1])
+
+        // 机身那一段要等 HID 连上；最多等 5 秒，等不到也照常导出（外设/显示器不受影响）
+        let deadline = Date().addingTimeInterval(5)
+        while AlienFXController.shared.deviceInfo == nil, Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+
+        let payload = collect()
+        let ok = write(payload, to: url)
+        print(summaryMarkdown(payload))
+        print("完整报告：\(url.path)（\(ok ? "已写入" : "写入失败")）")
+        exit(ok ? 0 : 1)
+    }
+
+    /// 已安装的 Alienware Command Center 版本；没装返回 nil
+    static func awccVersion() -> String? {
+        let path = "/Applications/Alienware Command Center.app"
+        guard FileManager.default.fileExists(atPath: path),
+              let bundle = Bundle(path: path) else { return nil }
+        let version = bundle.infoDictionary?["CFBundleShortVersionString"] as? String
+        return version.map { "\($0)（已安装）" } ?? "已安装"
     }
 
     // MARK: - 导入（作者侧）

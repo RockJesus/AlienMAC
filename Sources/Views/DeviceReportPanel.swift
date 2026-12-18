@@ -2,8 +2,8 @@
 //  DeviceReportPanel.swift
 //  AlienMAC
 //
-//  右下角「提交设备」浮层。用户点一下 → 本地采集 → 预览 JSON →
-//  三种出口：复制 / 存桌面 / 直接打开预填好的 GitHub issue。
+//  右下角「提交设备」浮层。用户点一下 → 一次采集本机全部可接入设备（机身 + 外设 + 显示器 + 音频）
+//  → 分类清单预览 → 三种出口：复制 / 存桌面 / 直接打开预填好的 GitHub issue。
 //  不弹独立窗口，全部内嵌在当前界面右下角。
 //
 
@@ -17,11 +17,13 @@ struct DeviceReportPanel: View {
     @State private var preview = ""
     @State private var flash = ""
     @State private var submissions = 0
+    /// false = 看分类清单（人读）；true = 看完整 JSON（复制/核对用）
+    @State private var showJSON = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("提交本机设备信息")
+                Text("提交本机设备")
                     .font(.system(size: 13 * AppTheme.fontScale, weight: .semibold))
                 Spacer()
                 Button {
@@ -35,21 +37,66 @@ struct DeviceReportPanel: View {
                 .buttonStyle(.plain)
             }
 
-            Text("把这份报告发给我，我就能把你这台机型的灯区/协议并进 App。只含设备识别字段，不含用户名、路径与按键内容。")
+            Text("点一次就采全：机身与所有可接入的 Alienware 设备（键盘、鼠标、耳机、显示器等）。发给我就能把它们并进 App。只含设备识别字段，不含序列号、UUID、用户名与按键内容。")
                 .font(.system(size: 10.5 * AppTheme.fontScale))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
             identity
 
-            ScrollView {
-                Text(preview)
-                    .font(.system(size: 9.5, design: .monospaced))
-                    .foregroundStyle(Color.secondary)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            if let payload {
+                Text(DeviceReportService.categoryLine(payload))
+                    .font(.system(size: 9.5 * AppTheme.fontScale, weight: .medium))
+                    .foregroundStyle(Color(red: 0.36, green: 0.95, blue: 0.58).opacity(0.95))
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .frame(height: 150)
+
+            HStack(spacing: 6) {
+                modePill("设备清单", active: !showJSON) { showJSON = false }
+                modePill("完整 JSON", active: showJSON) { showJSON = true }
+                Spacer()
+                if let ms = payload?.captureMS {
+                    Text("采集 \(ms) ms")
+                        .font(.system(size: 9 * AppTheme.fontScale))
+                        .foregroundStyle(.tertiary)
+                }
+            }
+
+            ScrollView {
+                if showJSON {
+                    Text(preview)
+                        .font(.system(size: 9, design: .monospaced))
+                        .foregroundStyle(Color.secondary)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    VStack(alignment: .leading, spacing: 5) {
+                        ForEach(deviceRows, id: \.self) { row in
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(row.title)
+                                    .font(.system(size: 10 * AppTheme.fontScale, weight: .medium))
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                                if let detail = row.detail {
+                                    Text(detail)
+                                        .font(.system(size: 9 * AppTheme.fontScale))
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                        .truncationMode(.middle)
+                                }
+                            }
+                        }
+                        if deviceRows.isEmpty {
+                            Text("没扫到任何 HID 设备：多半是没给这个 App「输入监控」权限")
+                                .font(.system(size: 10 * AppTheme.fontScale))
+                                .foregroundStyle(.orange)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .frame(height: 158)
             .padding(8)
             .background(RoundedRectangle(cornerRadius: 9).fill(Color.black.opacity(0.35)))
 
@@ -76,7 +123,7 @@ struct DeviceReportPanel: View {
             }
         }
         .padding(14)
-        .frame(width: 360)
+        .frame(width: 400)
         .background(
             RoundedRectangle(cornerRadius: 16)
                 .fill(.ultraThinMaterial)
@@ -89,6 +136,8 @@ struct DeviceReportPanel: View {
         }
     }
 
+    // MARK: - 子视图
+
     private var identity: some View {
         VStack(alignment: .leading, spacing: 3) {
             row("机型", payload?.modelMatch["name"] ?? "未识别")
@@ -99,15 +148,16 @@ struct DeviceReportPanel: View {
                 // 判定有多硬直接写出来：产品名对上、还是只有 PID 拓扑推断
                 row("判定", confidence)
             }
-            if let controllers = payload?.modelMatch["controllers"], !controllers.isEmpty {
-                row("控制器", controllers)
+            if let board = payload?.chassis["boardModel"], !board.isEmpty {
+                row("板载型号", board)
             }
-            row("SMBIOS", payload?.system["smbios"] ?? "未读到")
+            if let machine = payload?.system["chassisType"], !machine.isEmpty {
+                row("机箱", machine)
+            }
             if let candidates = payload?.modelMatch["candidates"], !candidates.isEmpty {
                 // 同一个 PID 对上多款机器时把候选亮出来，别让人以为已经认准了
                 row("候选机型", candidates)
             }
-            row("HID 设备", "\(payload?.hid.count ?? 0) 个")
         }
     }
 
@@ -125,6 +175,59 @@ struct DeviceReportPanel: View {
         }
     }
 
+    private func modePill(_ title: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 9.5 * AppTheme.fontScale, weight: .medium))
+                .padding(.horizontal, 7)
+                .frame(height: 19)
+                .background(Capsule().fill(Color.white.opacity(active ? 0.18 : 0.06)))
+                .overlay(Capsule().strokeBorder(Color.white.opacity(active ? 0.35 : 0.08)))
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - 分类清单
+
+    private struct DeviceRow: Hashable {
+        var title: String
+        var detail: String?
+    }
+
+    /// 清单顺序：机身 → 键盘 → 鼠标 → 耳机 → 显示器 → 其它，和分类顺序一致
+    private var deviceRows: [DeviceRow] {
+        guard let payload else { return [] }
+        var rows: [DeviceRow] = []
+        let devices = payload.devices ?? []
+        for kind in DeviceInventory.kindOrder {
+            for device in devices where device.kind == kind {
+                var detail = "\(device.vid):\(device.pid) · \(device.interfaces.count) 接口 · \(device.transport)"
+                if let lamp = device.lampArray { detail += " · \(lamp)" }
+                if device.catalog != "未收录" { detail += " · \(device.catalog)" }
+                rows.append(DeviceRow(title: "\(kind) · \(device.product)", detail: detail))
+            }
+            for display in (payload.displays ?? []) where display.kind == kind {
+                let size = "\(display.widthPixels)×\(display.heightPixels)"
+                let where_ = display.isBuiltIn ? "内建" : (display.isMain ? "主屏" : "外接")
+                rows.append(DeviceRow(title: "\(kind) · \(display.name)",
+                                      detail: "\(display.vendor):\(display.model) · \(size) · \(where_)"))
+            }
+            // 只在 USB 树里出现、不暴露 HID 的设备（耳机、集线器、扩展坞）单独补一行
+            for usb in (payload.usb ?? []) where usb.kind == kind && !usb.inHID {
+                rows.append(DeviceRow(title: "\(kind) · \(usb.product)",
+                                      detail: "\(usb.vid):\(usb.pid) · USB \(usb.speed) · \(usb.deviceClass)"))
+            }
+            for bt in (payload.bluetooth ?? []) where bt.kind == kind {
+                var detail = "蓝牙 · \(bt.classOfDevice)"
+                if bt.connected { detail += " · 已连接" }
+                rows.append(DeviceRow(title: "\(kind) · \(bt.name)", detail: detail))
+            }
+        }
+        return rows
+    }
+
+    // MARK: - 动作
+
     private func collect() {
         let p = DeviceReportService.collect()
         payload = p
@@ -133,12 +236,13 @@ struct DeviceReportPanel: View {
 
     private func submit() {
         guard let payload else { return }
-        // 先落一份到 App 支持目录：即使 GitHub 打不开，文件也已经在
+        // 先落两份：App 支持目录（作者批量导入）与桌面（用户拖进 issue 当附件）
         _ = DeviceReportService.storeSubmission(payload)
         submissions = DeviceReportService.loadSubmissions().count
+        _ = DeviceReportService.writeToDesktop(payload)
         if let url = DeviceReportService.issueURL(payload) {
             NSWorkspace.shared.open(url)
-            flash = "已在浏览器打开预填好的提交页，点 Create 即可"
+            flash = "已打开提交页；桌面那份 JSON 拖进输入框即可（内容太长时 GitHub 需要附件）"
         } else {
             flash = "生成提交链接失败，用「复制 JSON」发给我也行"
         }
@@ -185,6 +289,6 @@ struct DeviceReportBadge: View {
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }
-        .help("把这台机器的 Alienware 设备信息一键提交给作者")
+        .help("一次采集机身与全部可接入外设，打包提交给作者")
     }
 }
