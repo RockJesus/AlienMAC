@@ -39,6 +39,9 @@ xcodebuild \
     -scheme AlienMAC \
     -configuration Release \
     -derivedDataPath build \
+    -destination "generic/platform=macOS" \
+    ARCHS="arm64 x86_64" \
+    ONLY_ACTIVE_ARCH=NO \
     CODE_SIGN_IDENTITY="-" \
     CODE_SIGNING_REQUIRED=YES \
     CODE_SIGNING_ALLOWED=YES \

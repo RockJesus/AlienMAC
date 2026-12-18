@@ -53,6 +53,9 @@ jobs:
             -scheme AlienMAC \
             -configuration Release \
             -derivedDataPath build \
+            -destination "generic/platform=macOS" \
+            ARCHS="arm64 x86_64" \
+            ONLY_ACTIVE_ARCH=NO \
             CODE_SIGN_IDENTITY="-" \
             CODE_SIGNING_REQUIRED=YES \
             CODE_SIGNING_ALLOWED=YES \
@@ -63,9 +66,24 @@ jobs:
       - name: 校验 helper 已随包
         run: |
           APP="build/Build/Products/Release/AlienMAC.app"
+          testify() {
+            local bin="$1"
+            local archs
+            archs="$(lipo -archs "$bin")"
+            echo "$(basename "$bin") 架构：$archs"
+            # 只要有一个架构缺就失败：Intel 机（17R4）跑 arm64-only 包会直接打不开。
+            case "$archs" in
+              *arm64*) ;;
+              *) echo "error: $(basename "$bin") 缺 arm64"; exit 1 ;;
+            esac
+            case "$archs" in
+              *x86_64*) ;;
+              *) echo "error: $(basename "$bin") 缺 x86_64（Intel 机装不上）"; exit 1 ;;
+            esac
+          }
           test -x "$APP/Contents/MacOS/AlienMACFanHelper" || { echo "缺少 AlienMACFanHelper"; exit 1; }
-          echo "helper 架构：$(lipo -archs "$APP/Contents/MacOS/AlienMACFanHelper")"
-          echo "app 架构：$(lipo -archs "$APP/Contents/MacOS/AlienMAC")"
+          testify "$APP/Contents/MacOS/AlienMAC"
+          testify "$APP/Contents/MacOS/AlienMACFanHelper"
           codesign --verify --strict "$APP/Contents/MacOS/AlienMACFanHelper"
 
       - name: Package app
