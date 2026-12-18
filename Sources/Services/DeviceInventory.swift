@@ -106,7 +106,7 @@ enum DeviceInventory {
     /// 分类展示顺序：机身在最前，其余按外设大类
     static let kindOrder: [String] = [
         "笔记本", "台式机", "一体机", "键鼠套装", "键盘", "鼠标", "耳机", "显示器",
-        "手柄", "触控板", "存储", "网络", "其它 USB", "蓝牙设备",
+        "手柄", "触控板", "摄像头", "存储", "网络", "其它 USB", "蓝牙设备",
         "蓝牙适配器", "集线器", "其它 HID"
     ]
 
@@ -367,6 +367,10 @@ enum DeviceInventory {
             }
         }
 
+        // 3.5) 产品名关键字先于 usage 判定：外设自己报的名字比通用 usage 更准
+        // （Magic Trackpad 2 的 usage 与鼠标同为 0x01/0x02，只能靠名字区分）
+        if let kind = nameKind(product) { return kind }
+
         // 4) HID usage 对
         let pages = Set(usagePairs.map { $0.page })
         let usages = Set(usagePairs.map { "\($0.page)/\($0.usage)" })
@@ -381,8 +385,7 @@ enum DeviceInventory {
         if pages.contains("0x59") { return "键盘" }   // 只挂灯阵没报类型，按键盘兜底
         if usages.contains("0x0B/0x05") || usages.contains("0x0B/0x09") { return "耳机" }
 
-        // 5) 产品名关键字（很多外设的 usage 只报 0x01/0x00 通用桌面）
-        if let kind = nameKind(product) { return kind }
+        // 5) 兜底：音频类关键字
         let name = product.lowercased()
         if name.contains("audio") || name.contains("sound") { return "耳机" }
         return "其它 HID"
@@ -714,11 +717,13 @@ enum DeviceInventory {
         let name = product.lowercased()
         let headsetWords = ["headset", "headphone", "earbud", "耳机"]
         if headsetWords.contains(where: { name.contains($0) }) { return "耳机" }
+        // 触控板要排在鼠标前面：Magic Trackpad 的 usage 与鼠标一样是 0x01/0x02
+        if name.contains("touchpad") || name.contains("trackpad") || name.contains("触控板") { return "触控板" }
         if name.contains("keyboard") || name.contains("键盘") { return "键盘" }
         if name.contains("mouse") || name.contains("鼠标") { return "鼠标" }
         if name.contains("monitor") || name.contains("display") || name.contains("显示器") { return "显示器" }
+        if name.contains("camera") || name.contains("webcam") || name.contains("摄像头") { return "摄像头" }
         if name.contains("gamepad") || name.contains("controller") { return "手柄" }
-        if name.contains("touchpad") || name.contains("trackpad") { return "触控板" }
         return nil
     }
 
