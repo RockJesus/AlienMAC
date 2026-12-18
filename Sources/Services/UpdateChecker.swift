@@ -7,6 +7,7 @@
 
 import Foundation
 import AppKit
+import CryptoKit
 
 final class UpdateChecker: NSObject, ObservableObject {
     enum State: Equatable {
@@ -161,26 +162,33 @@ final class UpdateChecker: NSObject, ObservableObject {
             ?? URL(string: "https://github.com/\(repo)/releases")!
 
         var download: URL?
+        var digest: String?
         var kind: ArtifactKind = .dmg
         if let assets = json["assets"] as? [[String: Any]] {
             // 统一小写匹配：GitHub 资产名大小写不固定
-            let named: [(String, URL)] = assets.compactMap { item in
+            let named: [(String, URL, String?)] = assets.compactMap { item in
                 guard let name = item["name"] as? String,
                       let raw = item["browser_download_url"] as? String,
                       let url = URL(string: raw) else { return nil }
-                return (name.lowercased(), url)
+                // GitHub 会给资产一个 digest（"sha256:..."）：有就下完对摘要，
+                // 没有就只比字节数（下载器已经校验过大小）
+                let digest = (item["digest"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+                return (name.lowercased(), url, digest)
             }
             if let dmg = named.first(where: { $0.0.hasSuffix(".dmg") }) {
                 download = dmg.1
+                digest = dmg.2
                 kind = .dmg
             } else if let zip = named.first(where: { $0.0.hasSuffix(".zip") }) {
                 // CI 只出 AlienMAC.app.zip，以前这里只认 dmg，于是「立即更新」永远拿不到地址、
                 // 点下去只弹一句没有 dmg，等于自动更新不动。zip 同样能装，走 ditto 解压分支。
                 download = zip.1
+                digest = zip.2
                 kind = .zip
             }
         }
         availableKind = kind
+        availableDigest = digest
 
         if Self.isNewer(latest, than: Self.currentVersion) {
             state = .available(version: latest, notes: notes, pageURL: page, downloadURL: download)
@@ -238,7 +246,10 @@ final class UpdateChecker: NSObject, ObservableObject {
     static let segmentThreshold: Int64 = 8 * 1024 * 1024
     /// 当前可选更新提供的资产形态；installUpdate 时固化到 pendingKind
     private(set) var availableKind: ArtifactKind = .dmg
+    /// 当前可选更新的资产摘要（GitHub 的 "sha256:..."）；老版本发布没有这项时为空
+    private(set) var availableDigest: String?
     private var pendingKind: ArtifactKind = .dmg
+    private var pendingDigest: String?
     private var candidates: [URL] = []
     /// 测速得到的各线路速度（MB/s），用来决定这条线开几段
     private var candidateSpeeds: [URL: Double] = [:]
@@ -258,6 +269,51 @@ final class UpdateChecker: NSObject, ObservableObject {
         "https://ghproxy.net/"
     ]
 
+    /// 仓库里的镜像清单：拉到就用它（缓存 24 小时），拉不到一律退回上面的内置列表。
+    /// 清单本身也走加速站取，避免 raw.githubusercontent 被卡住时永远读不到配置。
+    struct MirrorConfig: Codable {
+        var schema: String?
+        var prefixes: [String]
+    }
+
+    static let mirrorConfigURL = "https://raw.githubusercontent.com/RockJesus/AlienMAC/main/Resources/mirrors.json"
+    private static let mirrorCacheKey = "AlienMAC.mirrorConfig"
+    private static let mirrorCacheAtKey = "AlienMAC.mirrorConfigAt"
+
+    static func resolveMirrorPrefixes() async -> [String] {
+        let defaults = UserDefaults.standard
+        let cachedAt = defaults.double(forKey: mirrorCacheAtKey)
+        if cachedAt > 0, Date().timeIntervalSince1970 - cachedAt < 86_400,
+           let cached = defaults.stringArray(forKey: mirrorCacheKey), !cached.isEmpty {
+            return cached
+        }
+
+        var candidates: [URL] = []
+        if let direct = URL(string: mirrorConfigURL) { candidates.append(direct) }
+        for prefix in mirrorPrefixes {
+            if let u = URL(string: prefix + mirrorConfigURL), !candidates.contains(u) {
+                candidates.append(u)
+            }
+        }
+
+        for url in candidates {
+            var request = URLRequest(url: url)
+            request.timeoutInterval = 4
+            request.cachePolicy = .reloadIgnoringLocalCacheData
+            request.setValue("AlienMAC/\(currentVersion)", forHTTPHeaderField: "User-Agent")
+            guard let (data, response) = try? await URLSession.shared.data(for: request),
+                  let http = response as? HTTPURLResponse, http.statusCode == 200,
+                  let config = try? JSONDecoder().decode(MirrorConfig.self, from: data) else { continue }
+            // 只认 https + 以 / 结尾的完整前缀，配置写坏了不至于污染候选地址
+            let clean = config.prefixes.filter { $0.hasPrefix("https://") && $0.hasSuffix("/") }
+            guard !clean.isEmpty else { continue }
+            defaults.set(clean, forKey: mirrorCacheKey)
+            defaults.set(Date().timeIntervalSince1970, forKey: mirrorCacheAtKey)
+            return clean
+        }
+        return mirrorPrefixes
+    }
+
     /// 点一下就把新版装上：多线路测速 → 下 dmg → 校验 → 解出 app → 校验签名/版本 → 替换正在运行的 bundle → 重启
     func installUpdate() {
         guard !isInstalling else { return }
@@ -271,9 +327,12 @@ final class UpdateChecker: NSObject, ObservableObject {
         installProgress = 0
         pendingVersion = version
         pendingKind = availableKind
+        pendingDigest = availableDigest
 
-        let urls = Self.candidateURLs(for: downloadURL)
         Task { [weak self] in
+            // 镜像清单优先用远端配置（仓库里的 mirrors.json），取不到就用内置列表
+            let mirrors = await Self.resolveMirrorPrefixes()
+            let urls = Self.candidateURLs(for: downloadURL, mirrors: mirrors)
             let ranked = await Self.rankBySpeed(urls)
             await MainActor.run {
                 guard let self, self.isInstalling else { return }
@@ -289,7 +348,7 @@ final class UpdateChecker: NSObject, ObservableObject {
     }
 
     /// 候选下载地址：用户自定义镜像 > 直连 > 各加速站
-    static func candidateURLs(for url: URL) -> [URL] {
+    static func candidateURLs(for url: URL, mirrors: [String] = mirrorPrefixes) -> [URL] {
         var list: [URL] = []
         if let custom = UserDefaults.standard.string(forKey: "AlienMAC.updateMirror"),
            !custom.isEmpty,
@@ -297,7 +356,7 @@ final class UpdateChecker: NSObject, ObservableObject {
             list.append(customURL)
         }
         list.append(url)
-        for prefix in mirrorPrefixes {
+        for prefix in mirrors {
             if let u = URL(string: prefix + url.absoluteString), !list.contains(u) { list.append(u) }
         }
         return list
@@ -343,11 +402,13 @@ final class UpdateChecker: NSObject, ObservableObject {
         }
     }
 
-    /// 抓 1MB 测速度（MB/s），失败返回 nil
+    /// 抓 256KB 测速度（MB/s），失败返回 nil。
+    /// 探测体积从 1MB 降到 256KB：测速只为排序与定段数，多抓的 768KB 纯属浪费带宽。
     static func probeSpeed(_ url: URL) async -> Double? {
+        let probeBytes = 256 * 1024
         var request = URLRequest(url: url)
         request.timeoutInterval = 6
-        request.setValue("bytes=0-786431", forHTTPHeaderField: "Range")
+        request.setValue("bytes=0-\(probeBytes - 1)", forHTTPHeaderField: "Range")
         request.setValue("AlienMAC/\(currentVersion)", forHTTPHeaderField: "User-Agent")
         let started = Date()
         do {
@@ -357,7 +418,7 @@ final class UpdateChecker: NSObject, ObservableObject {
             var received = 0
             for try await _ in stream {
                 received += 1
-                if received >= 786_432 { break }
+                if received >= probeBytes { break }
             }
             let dt = max(Date().timeIntervalSince(started), 0.05)
             guard received > 32_768 else { return nil }    // 只回了错误页/极少数据，算不可用
@@ -365,6 +426,33 @@ final class UpdateChecker: NSObject, ObservableObject {
         } catch {
             return nil
         }
+    }
+
+    // MARK: - 摘要校验
+
+    /// 与 Release 声明的 sha256 比对。返回 nil 表示通过（或发布方没给摘要，只能认字节数）；
+    /// 返回字符串表示这条线路给的文件不能用。
+    static func verifyDigest(file: URL, digest: String?) -> String? {
+        guard let digest, digest.lowercased().hasPrefix("sha256:") else { return nil }
+        let expected = String(digest.dropFirst("sha256:".count)).lowercased()
+        guard let actual = sha256Hex(file: file) else { return "读不到下载文件，无法校验摘要" }
+        guard actual == expected else {
+            return "安装包摘要不符（期望 \(expected.prefix(12))… / 实际 \(actual.prefix(12))…），已丢弃这条线路"
+        }
+        return nil
+    }
+
+    /// 流式算 sha256，避免把几十兆整包读进内存
+    static func sha256Hex(file: URL) -> String? {
+        guard let handle = try? FileHandle(forReadingFrom: file) else { return nil }
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        while true {
+            let chunk = (try? handle.read(upToCount: 1 << 20)) ?? nil
+            guard let chunk, !chunk.isEmpty else { break }
+            hasher.update(data: chunk)
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
     private func startNextCandidate() {
@@ -522,6 +610,12 @@ final class UpdateChecker: NSObject, ObservableObject {
                         self.fail(message)
                     }
                 }
+            }
+
+            // 0. 摘要校验：Release 声明了 sha256 就必须对上，大小校验下载器里已经做过
+            report("正在校验安装包摘要", 0.42)
+            if let problem = Self.verifyDigest(file: file, digest: self.pendingDigest) {
+                return retryOrFail(problem)
             }
 
             let fm = FileManager.default

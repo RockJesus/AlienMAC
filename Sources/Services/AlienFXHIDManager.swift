@@ -37,6 +37,8 @@ final class AlienFXHIDManager {
         var outputReportSize: Int
         var proto: AlienFXProtocol
         var model: AlienwareModel
+        /// 机型判定强度：nil 表示不是自动判定（手动指定机型 / 兜底条目）
+        var confidence: AlienwareCatalog.MatchConfidence? = nil
     }
 
     private(set) var deviceInfo: DeviceInfo? {
@@ -185,7 +187,8 @@ final class AlienFXHIDManager {
         chain = 1
 
         let proto = Self.protocolForReport(size: reportSize, vendorID: Int(vid))
-        var model = AlienwareCatalog.match(productName: name, productID: pid)
+        let judged = AlienwareCatalog.matchDetailed(productName: name, productID: pid, hint: nil)
+        var model = judged?.model
             ?? AlienwareCatalog.chassisFallback(productName: name, productID: pid, protocol: proto)
             ?? AlienwareCatalog.placeholder(productName: name)
         if let manual = manualModelID,
@@ -193,8 +196,10 @@ final class AlienFXHIDManager {
             model = picked
         }
         deviceInfo = DeviceInfo(productName: name, vendorID: vid, productID: pid,
-                                outputReportSize: reportSize, proto: proto, model: model)
-        log("Device connected: \(name) [VID:0x\(String(vid, radix: 16)) PID:0x\(String(pid, radix: 16)) Report:\(reportSize)] → \(model.name) / \(proto.rawValue)")
+                                outputReportSize: reportSize, proto: proto, model: model,
+                                confidence: manualModelID == nil ? judged?.confidence : nil)
+        log("Device connected: \(name) [VID:0x\(String(vid, radix: 16)) PID:0x\(String(pid, radix: 16)) Report:\(reportSize)] → \(model.name) / \(proto.rawValue)"
+            + (judged.map { " / 判定：\($0.confidence.rawValue)" } ?? ""))
         if let module = AlienChassisPIDs.info(pid: Int(pid)) {
             log("PID 模块：\(module.summary)\(module.note.isEmpty ? "" : "（\(module.note)）")")
         } else if vid == 0x187C {
@@ -245,7 +250,8 @@ final class AlienFXHIDManager {
     /// 手动切换机型 / 重新识别
     func reidentify() {
         guard let info = deviceInfo else { return }
-        var model = AlienwareCatalog.match(productName: info.productName, productID: info.productID)
+        let judged = AlienwareCatalog.matchDetailed(productName: info.productName, productID: info.productID, hint: nil)
+        var model = judged?.model
             ?? AlienwareCatalog.chassisFallback(productName: info.productName, productID: info.productID, protocol: info.proto)
             ?? AlienwareCatalog.placeholder(productName: info.productName)
         if let manual = manualModelID,
@@ -254,7 +260,8 @@ final class AlienFXHIDManager {
         }
         deviceInfo = DeviceInfo(productName: info.productName, vendorID: info.vendorID,
                                 productID: info.productID, outputReportSize: info.outputReportSize,
-                                proto: info.proto, model: model)
+                                proto: info.proto, model: model,
+                                confidence: manualModelID == nil ? judged?.confidence : nil)
         log("机型切换为: \(model.name)")
     }
 

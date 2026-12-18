@@ -47,6 +47,13 @@ final class AlienFXController: ObservableObject {
         (deviceInfo?.proto ?? .unknown).supportsControl
     }
 
+    /// 自动识别的机型是否只是推断（弱判定）。手动指定机型视为用户已确认，不再提示。
+    var modelNeedsConfirmation: Bool {
+        guard manualModelID == nil,
+              let confidence = deviceInfo?.confidence else { return false }
+        return !confidence.isTrustworthy
+    }
+
     private static let manualKey = "AlienMAC.manualModelID"
 
     // MARK: - 私有属性

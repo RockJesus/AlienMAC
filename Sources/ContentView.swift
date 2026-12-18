@@ -441,9 +441,28 @@ struct ContentView: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("AlienMAC")
                         .font(.system(size: 17 * AppTheme.fontScale, weight: .semibold))
-                    Text(topSubtitle)
-                        .font(.system(size: 11.5 * AppTheme.fontScale))
-                        .foregroundColor(.secondary)
+                    HStack(spacing: 6) {
+                        Text(topSubtitle)
+                            .font(.system(size: 11.5 * AppTheme.fontScale))
+                            .foregroundColor(.secondary)
+                        if viewModel.controller.modelNeedsConfirmation {
+                            // 弱判定：这个 PID 在库里对多款机器，当前机型是按拓扑推断的，
+                            // 别让用户以为灯区表已经对上了 —— 点一下就能交报告
+                            Button { showDeviceReport = true } label: {
+                                HStack(spacing: 3) {
+                                    Image(systemName: "questionmark.circle")
+                                        .font(.system(size: 8.5 * AppTheme.fontScale, weight: .semibold))
+                                    Text("机型待确认")
+                                        .font(.system(size: 9.5 * AppTheme.fontScale, weight: .medium))
+                                }
+                                .padding(.horizontal, 6).padding(.vertical, 2)
+                                .background(Capsule().fill(Color.yellow.opacity(0.16)))
+                                .foregroundColor(.yellow)
+                            }
+                            .buttonStyle(.plain)
+                            .help("当前机型是按共用 PID 的控制器拓扑推断的，灯区表可能不对。点这里提交一份设备报告，我把你这台正式并进机型库。")
+                        }
+                    }
                 }
             }
 
@@ -2228,6 +2247,7 @@ struct ContentView: View {
                     updateInfoRow("arrow.down.circle", "安装包（zip / dmg）会覆盖 /Applications/AlienMAC.app，装完自动重启，灯效设置保持不变")
                     updateInfoRow("clock.arrow.circlepath", "启动时自动检查一次，运行中每 6 小时再查；也可以在这里手动点「检查更新」")
                     updateInfoRow("bolt.horizontal.circle", "下载走分段并发（6～8 路按线路速度自适应）+ 多源兜底，实测比单线快 3 倍以上")
+                    updateInfoRow("checkmark.shield", "下载完先对 Release 声明的 sha256，再校验签名与版本号")
                     updateInfoRow("checkmark.seal", "包里带签名哈希，下载后先校验再替换，装坏了可以用 ZIP 手动覆盖")
                 }
                 .padding(14)

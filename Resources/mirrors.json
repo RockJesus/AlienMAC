@@ -1,0 +1,9 @@
+{
+  "schema": "alienmac.mirrors/1",
+  "updatedAt": "2026-12-18",
+  "note": "更新器每次安装前拉这份清单（缓存 24 小时）。只放实测还能通的 https 前缀，且必须以 / 结尾；拉不到就用 App 内置的两个。",
+  "prefixes": [
+    "https://gh-proxy.com/",
+    "https://ghproxy.net/"
+  ]
+}
