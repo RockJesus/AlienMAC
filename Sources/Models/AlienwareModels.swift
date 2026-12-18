@@ -195,7 +195,8 @@ enum AlienwareCatalog {
         AlienwareModel(id: "ac16251", name: "Alienware 16X Aurora (AC16251)", shortName: "16X Aurora",
                        category: "笔记本", generation: "2025",
                        protocol: .apiV4, zones: 4, zonesVerified: false,
-                       productTokens: ["ac16251", "aw-elc"]),
+                       // 只留机型专属串：AW-ELC 是所有 v4 机型共用的通用串，留在关键词里会误认机型
+                       productTokens: ["ac16251"]),
         AlienwareModel(id: "aurora-r7", name: "Alienware Aurora R7", shortName: "Aurora R7",
                        category: "台式", generation: "2017",
                        protocol: .apiV0, zones: nil, zonesVerified: false,
@@ -218,16 +219,81 @@ enum AlienwareCatalog {
                        productTokens: ["aw610m"])
     ]
 
-    /// 型号匹配：先看产品字符串关键词，再退回 PID 已知映射
+    /// 产品字符串里的通用串：一堆 v4 机型都报这个，不能当机型证据。
+    /// 早期实现把 AW-ELC 当关键词挂在 16X Aurora 上，结果所有 v4 机器都被认成那一款。
+    static let genericProductTokens: Set<String> = [
+        "aw-elc", "aw-elc2", "aw-sys", "aw-", "alienware",
+        "usb composite device", "usb input device", "hid-compliant device",
+    ]
+
+    /// 型号匹配（兼容旧调用）：只要结果，不要置信度
     static func match(productName: String, productID: UInt32) -> AlienwareModel? {
-        let lowered = productName.lowercased()
-        if let hit = models.first(where: { model in
-            model.productTokens.contains { lowered.contains($0) }
-        }) {
-            return hit
+        matchDetailed(productName: productName, productID: productID, hint: nil)?.model
+    }
+
+    /// 型号匹配的判定结果。confidence 说明这个结论有多硬，
+    /// 界面与设备报告都据此决定敢不敢直接显示灯区表。
+    struct MatchResult {
+        var model: AlienwareModel
+        var confidence: MatchConfidence
+        /// 与结论同分的其它候选（命中不唯一时列出，界面据此提示「可能是这几款」）
+        var candidates: [AlienwareModel]
+    }
+
+    enum MatchConfidence: String, Codable {
+        case exact = "高（产品名 + 控制器拓扑一致）"
+        case name = "中（产品名关键词命中）"
+        case topology = "弱（产品名是通用串，按 PID 控制器拓扑推断）"
+        case pid = "弱（仅 PID 硬映射）"
+
+        var isTrustworthy: Bool { self == .exact || self == .name }
+    }
+
+    /// 型号匹配：产品名关键词（通用串不计）与控制器拓扑 PID 两边打分，
+    /// 两张都对上才算高置信，只有一边对上时如实标弱，绝不「第一条命中就当准」。
+    /// - Parameter hint: 额外提示串（设备报告里可以塞 App 已认出的机型名，帮忙加权）
+    static func matchDetailed(productName: String, productID: UInt32,
+                              hint: String?) -> MatchResult? {
+        let pid = UInt16(truncatingIfNeeded: productID)
+        let lowered = [productName, hint ?? ""].joined(separator: " ").lowercased()
+
+        // 控制器拓扑里 PID 精确一致的候选（0x0550 这类一对多 PID 全落在这里）
+        let byTopology = models.filter { model in
+            model.controllers.contains { $0.productID == pid }
         }
-        if productID == 0x0530 {
-            return models.first { $0.id == "17r4" }
+
+        // 产品名关键词候选：按命中字符总长打分，「m15 r4」比「m15」更像
+        var byName: [(model: AlienwareModel, weight: Int)] = []
+        for model in models {
+            let weight = model.productTokens.reduce(0) { sum, token in
+                guard !genericProductTokens.contains(token), lowered.contains(token) else { return sum }
+                return sum + token.count
+            }
+            if weight > 0 { byName.append((model, weight)) }
+        }
+        byName.sort { $0.weight > $1.weight }
+
+        // 1) 名称与拓扑双命中：最可信
+        if let best = byName.first {
+            let tied = byName.filter { $0.weight == best.weight }.map { $0.model }
+            if let both = tied.first(where: { t in byTopology.contains { $0.id == t.id } }) {
+                return MatchResult(model: both, confidence: .exact, candidates: [])
+            }
+        }
+        // 2) 只有名称命中（关键词不是通用串）
+        if let best = byName.first {
+            let tied = byName.filter { $0.weight == best.weight }.map { $0.model }
+            return MatchResult(model: best.model, confidence: .name,
+                               candidates: tied.count > 1 ? tied : [])
+        }
+        // 3) 只有拓扑命中：产品名是 AW-ELC 之类的通用串，按内置拓扑推断
+        if let only = byTopology.first {
+            return MatchResult(model: only, confidence: .topology,
+                               candidates: byTopology.count > 1 ? byTopology : [])
+        }
+        // 4) 老 v3 机只有 PID 硬映射（17 R4 的 0x0530）
+        if pid == 0x0530, let r4 = models.first(where: { $0.id == "17r4" }) {
+            return MatchResult(model: r4, confidence: .pid, candidates: [])
         }
         return nil
     }

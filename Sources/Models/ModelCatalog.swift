@@ -253,6 +253,24 @@ final class ModelCatalog: ObservableObject {
     let unmatchedProtocols: [ModelUnmatchedProtocol]
 
     var modelCount: Int { models.count }
+
+    /// VID:PID → 库里共用这个键的机型数。>1 说明该键一对多（0x0550 三十多款），
+    /// 界面上要标出来，免得有人以为按 PID 就能认准机型。
+    private(set) lazy var pidShareCount: [String: Int] = {
+        var counts: [String: Int] = [:]
+        for m in models {
+            for key in Set(m.controllers.map { $0.key }) {
+                counts[key, default: 0] += 1
+            }
+        }
+        return counts
+    }()
+
+    /// 该机型第一条控制器键在库里被几款机型共用（没有控制器时为 0）
+    func sharedPIDCount(for m: ModelEntry) -> Int {
+        guard let key = m.controllers.first?.key else { return 0 }
+        return pidShareCount[key] ?? 0
+    }
     var zoneTotal: Int { models.reduce(0) { $0 + $1.zoneCount } }
     var perKeyModelCount: Int { models.filter { $0.hasPerKey }.count }
     var keyTotal: Int { models.reduce(0) { $0 + $1.perKeyCount } }

@@ -58,6 +58,7 @@ enum DeviceReportService {
             "model": sysctl("hw.model"),
         ]
         if let chip = sysctlOptional("machdep.cpu.brand_string") { system["cpu"] = chip }
+        if let smbios = SMBIOS.type1Summary() { system["smbios"] = smbios }
 
         var chassis: [String: String] = [:]
         var match: [String: String] = [:]
@@ -88,25 +89,35 @@ enum DeviceReportService {
                 match["kind"] = hit.kind ?? "未分类"
                 if ranked.count > 1, ranked[1].1 == best.1 {
                     match["candidates"] = Self.candidateLine(ranked.map { $0.0 })
+                    match["confidence"] = "弱（AWCC 设备库同分候选，未定机型）"
+                } else {
+                    match["confidence"] = "中（AWCC 设备库按产品名打分命中）"
                 }
             } else if !hits.isEmpty {
                 match["name"] = "未入库（PID \(key) 多家共用）"
                 match["zones"] = "未知"
                 match["kind"] = "未分类"
                 match["candidates"] = Self.candidateLine(hits)
-            } else if let hit = AlienwareCatalog.models.first(where: { model in
-                model.productTokens.contains { token in
-                    info.productName.lowercased().contains(token)
-                        || info.model.name.lowercased().contains(token)
-                }
-            }) {
-                // AWCC 机型库只收 6.x 时代的机器，17 R4 这类老 v3 机在 App 自带机型表里
+                match["confidence"] = "弱（PID 一对多，产品名是通用串）"
+            } else if let result = AlienwareCatalog.matchDetailed(
+                productName: info.productName,
+                productID: UInt32(info.productID),
+                hint: info.model.name.trimmingCharacters(in: .whitespaces)
+            ) {
+                // 与灯控实际使用的匹配走同一套判定，报告里写的机型就是 App 真在用哪一款
+                let hit = result.model
                 match["name"] = hit.name
                 match["zones"] = hit.zones.map { "\($0)" } ?? "未知"
                 match["protocolRow"] = hit.protocol.rawValue
-                match["chassisCode"] = hit.generation ?? "无"
+                match["chassisCode"] = hit.generation
                 match["kind"] = hit.category
                 match["source"] = "App 自带机型表"
+                match["confidence"] = result.confidence.rawValue
+                if !hit.controllerSummary.isEmpty { match["controllers"] = hit.controllerSummary }
+                if !result.candidates.isEmpty {
+                    match["candidates"] = result.candidates.prefix(4).map { $0.name }.joined(separator: " / ")
+                        + (result.candidates.count > 4 ? " 等 \(result.candidates.count) 款" : "")
+                }
             } else {
                 match["name"] = "未入库"
             }

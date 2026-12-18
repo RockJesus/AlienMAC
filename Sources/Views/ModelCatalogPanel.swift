@@ -170,6 +170,7 @@ struct ModelCatalogPanel: View {
 
     private func rowView(_ m: ModelEntry) -> some View {
         let isSelected = (selected?.name == m.name)
+        let shared = catalog.sharedPIDCount(for: m)
         let isLocal = localDevice.map { d in
             catalog.models(vid: UInt32(d.vendorID), pid: UInt32(d.productID)).contains { $0.name == m.name }
         } ?? false
@@ -210,6 +211,14 @@ struct ModelCatalogPanel: View {
                             .padding(.horizontal, 5).padding(.vertical, 1)
                             .background(Capsule().fill(Color.orange.opacity(0.16)))
                             .foregroundColor(.orange)
+                    }
+                    if shared > 1 {
+                        // 同一个 VID:PID 对上多款机器（0550 就有三十多款），提醒别只按 PID 认机型
+                        Text(verbatim: "PID 共用 ×\(shared)")
+                            .font(.system(size: 9 * AppTheme.fontScale))
+                            .padding(.horizontal, 5).padding(.vertical, 1)
+                            .background(Capsule().fill(Color.yellow.opacity(0.16)))
+                            .foregroundColor(.yellow)
                     }
                     Spacer(minLength: 0)
                     if m.hasPerKey {
