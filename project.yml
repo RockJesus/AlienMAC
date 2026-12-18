@@ -31,9 +31,9 @@ targets:
     type: application
     platform: macOS
     sources:
-      # Helpers/FanHelper 是独立的 root helper 可执行文件，由 build.sh / build-clt.sh
-      # 用 swiftc 单独编译后塞进 Contents/MacOS。它的 main.swift 带顶层代码和 @main，
-      # 一旦被 App target 顺带编进来就会撞 @main、HelperReply 重复声明，必须排除。
+      # Helpers/FanHelper 是独立的 root helper 可执行文件，见文件末尾的
+      # AlienMACFanHelper target。它的 main.swift 带顶层代码和 @main，一旦被 App
+      # target 顺带编进来就会撞 @main、HelperReply 重复声明，必须排除。
       - path: Sources
         excludes:
           - "Helpers/FanHelper/**"
@@ -54,6 +54,32 @@ targets:
     dependencies:
       - sdk: IOKit.framework
       - sdk: CoreFoundation.framework
+      # 只建立构建依赖，不链接、不自动 embed：helper 由下面的 script phase
+      # 拷进 Contents/MacOS 并单独签名，位置与 build-clt.sh 保持一致。
+      - target: AlienMACFanHelper
+        link: false
+        embed: false
+    postBuildScripts:
+      - name: 嵌入 root helper（AlienMACFanHelper）
+        shell: /bin/bash
+        basedOnDependencyAnalysis: false
+        script: |
+          set -euo pipefail
+          SRC="${BUILT_PRODUCTS_DIR}/AlienMACFanHelper"
+          DST="${TARGET_BUILD_DIR}/${EXECUTABLE_FOLDER_PATH}/AlienMACFanHelper"
+          if [ ! -f "${SRC}" ]; then
+            echo "error: 找不到 helper 产物 ${SRC}" >&2
+            exit 1
+          fi
+          mkdir -p "${TARGET_BUILD_DIR}/${EXECUTABLE_FOLDER_PATH}"
+          cp -f "${SRC}" "${DST}"
+          chmod +x "${DST}"
+          # 先签独立可执行，再让 Xcode 签整个 app；否则 --deep 校验会报
+          # “code object is not signed at all”。CI 里是 ad-hoc（-）。
+          IDENTITY="${EXPANDED_CODE_SIGN_IDENTITY:-}"
+          [ -z "${IDENTITY}" ] && IDENTITY="-"
+          codesign --force --timestamp=none --sign "${IDENTITY}" "${DST}"
+          echo "已嵌入 $(basename "${DST}")：$(lipo -archs "${DST}" 2>/dev/null || echo unknown)"
 
   # 没有真机时跑协议帧的单元测试：只编协议层两个文件，不牵连 IOKit 与界面
   AlienMACTests:
@@ -93,11 +119,33 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.alienmac.AlienMACTests
         GENERATE_INFOPLIST_FILE: YES
 
+  # 提权 root helper（AlienMACFanHelper）：独立可执行，主 App 经 osascript
+  # `with administrator privileges` 拉起它做 SMC 写档 / NVRAM 标记 / ACPI SWUV。
+  # 之前它是靠 build-clt.sh 里的 swiftc 命令单编的，xcodebuild 路径根本不出这个
+  # 二进制，Release 包缺 helper；现在建成正式 target，两条构建路径都从同一份配置走。
+  AlienMACFanHelper:
+    type: tool
+    platform: macOS
+    sources:
+      - path: Sources/Helpers/FanHelper
+    settings:
+      base:
+        PRODUCT_NAME: AlienMACFanHelper
+        PRODUCT_BUNDLE_IDENTIFIER: com.alienmac.AlienMACFanHelper
+        SKIP_INSTALL: YES
+        # helper 不链 AppKit，只碰 IOKit 与 Foundation
+        OTHER_LDFLAGS: "-framework IOKit -framework CoreFoundation"
+
 schemes:
   AlienMAC:
     build:
       targets:
         AlienMAC: all
+        AlienMACFanHelper: all
+  AlienMACFanHelper:
+    build:
+      targets:
+        AlienMACFanHelper: all
   AlienMACTests:
     build:
       targets:

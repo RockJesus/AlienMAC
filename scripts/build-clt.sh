@@ -57,7 +57,14 @@ cp "$BIN" "$APP/Contents/MacOS/AlienMAC"
 # 提权 root helper（AlienMACFanHelper）：独立 universal 二进制，随包放进 Contents/MacOS。
 # 主 App 经 osascript 提权拉起它执行 SMC 写档 / NVRAM 标记；不进主二进制 target。
 HELPER_NAME="AlienMACFanHelper"
-HELPER_SRC=("Sources/Helpers/FanHelper/SMCControl.swift" "Sources/Helpers/FanHelper/OcConfigController.swift" "Sources/Helpers/FanHelper/AcpiCtl.swift" "Sources/Helpers/FanHelper/main.swift")
+# 源文件用 glob 取，跟 project.yml 里的 AlienMACFanHelper target 同口径；
+# 再往目录里加文件不用改脚本（写死列表时漏过一次）。
+HELPER_SRC=()
+while IFS= read -r f; do HELPER_SRC+=("$f"); done < <(find Sources/Helpers/FanHelper -name '*.swift' | sort)
+if [ "${#HELPER_SRC[@]}" -eq 0 ]; then
+  echo "找不到 Sources/Helpers/FanHelper/*.swift" >&2
+  exit 1
+fi
 HELPER_ARCH_BINS=()
 for arch in "${ARCHS[@]}"; do
   echo "· 编译 helper $arch"

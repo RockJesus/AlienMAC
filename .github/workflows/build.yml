@@ -60,6 +60,14 @@ jobs:
             DEVELOPMENT_TEAM="" \
             build
 
+      - name: 校验 helper 已随包
+        run: |
+          APP="build/Build/Products/Release/AlienMAC.app"
+          test -x "$APP/Contents/MacOS/AlienMACFanHelper" || { echo "缺少 AlienMACFanHelper"; exit 1; }
+          echo "helper 架构：$(lipo -archs "$APP/Contents/MacOS/AlienMACFanHelper")"
+          echo "app 架构：$(lipo -archs "$APP/Contents/MacOS/AlienMAC")"
+          codesign --verify --strict "$APP/Contents/MacOS/AlienMACFanHelper"
+
       - name: Package app
         run: |
           mkdir -p dist
