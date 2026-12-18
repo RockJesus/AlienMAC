@@ -236,11 +236,12 @@ final class UpdateChecker: NSObject, ObservableObject {
     private var segmentDownloader: SegmentedDownloader?
     /// 小于这个体积没必要分段（握手开销反而更贵）
     static let segmentThreshold: Int64 = 8 * 1024 * 1024
-    static let segmentCount = 6
     /// 当前可选更新提供的资产形态；installUpdate 时固化到 pendingKind
     private(set) var availableKind: ArtifactKind = .dmg
     private var pendingKind: ArtifactKind = .dmg
     private var candidates: [URL] = []
+    /// 测速得到的各线路速度（MB/s），用来决定这条线开几段
+    private var candidateSpeeds: [URL: Double] = [:]
     private var candidateIndex = 0
     private var lastProgressAt = Date()
     private var lastProgressBytes: Int64 = 0
@@ -249,9 +250,10 @@ final class UpdateChecker: NSObject, ObservableObject {
     private var stallTimer: Timer?
     private var currentHost = ""
 
-    /// 国内常见的 GitHub 加速前缀；直连优先参与测速，谁快用谁
+    /// 国内常见的 GitHub 加速前缀；直连也参与测速，谁实测快用谁。
+    /// 这里只留实测还能通的：ghfast.top、github.moeyy.xyz、gh.llkk.cc、ghproxy.cc、
+    /// hub.gitmirror.com 等在 2026-12 的实测里全是 000/403/404，留着只会白等一次探测。
     static let mirrorPrefixes = [
-        "https://ghfast.top/",
         "https://gh-proxy.com/",
         "https://ghproxy.net/"
     ]
@@ -275,8 +277,12 @@ final class UpdateChecker: NSObject, ObservableObject {
             let ranked = await Self.rankBySpeed(urls)
             await MainActor.run {
                 guard let self, self.isInstalling else { return }
-                self.candidates = ranked.isEmpty ? urls : ranked
+                self.candidateSpeeds = Dictionary(ranked.map { ($0.0, $0.1) }, uniquingKeysWith: { a, _ in a })
+                let ordered = ranked.map { $0.0 }
+                self.candidates = ordered.isEmpty ? urls : ordered
                 self.candidateIndex = 0
+                // 上一轮留下的半截包先清掉，别和新下载混在一个临时目录里
+                Self.cleanStaleArtifacts()
                 self.startNextCandidate()
             }
         }
@@ -298,7 +304,7 @@ final class UpdateChecker: NSObject, ObservableObject {
     }
 
     /// 并发测速：每个线路抓 ~1MB 看速度，按速度排序；全失败就保持原顺序
-    static func rankBySpeed(_ urls: [URL]) async -> [URL] {
+    static func rankBySpeed(_ urls: [URL]) async -> [(URL, Double)] {
         let speeds: [(URL, Double)] = await withTaskGroup(of: (URL, Double).self) { group in
             for url in urls {
                 group.addTask { (url, await probeSpeed(url) ?? 0) }
@@ -311,7 +317,30 @@ final class UpdateChecker: NSObject, ObservableObject {
         guard !alive.isEmpty else { return [] }
         // 谁实测快就先用谁，不再给直连加偏置：
         // 直连的 1MB 探测经常很快，真正下整包时被压到 50KB/s，偏置会让它顶掉更快的加速站。
-        return alive.sorted { $0.1 > $1.1 }.map { $0.0 }
+        return alive.sorted { $0.1 > $1.1 }
+    }
+
+    /// 分段数按这条线路的实测速度自适应：
+    /// 线路本身就快（≥0.2 MB/s）开 8 段能再压一截；中速保持实测过的 6 段；
+    /// 很慢的线多开段收益不大，4 段就够。另外每段至少留 2 MB，小包别切太碎。
+    static func adaptiveParts(speedMBps: Double, size: Int64) -> Int {
+        var parts = 6
+        if speedMBps >= 0.2 { parts = 8 }
+        else if speedMBps > 0, speedMBps < 0.08 { parts = 4 }
+        let perPartCap = max(2, Int(size / (2 * 1024 * 1024)))
+        return max(1, min(parts, perPartCap, 8))
+    }
+
+    /// 清掉临时目录里以前更新留下的半截包
+    static func cleanStaleArtifacts() {
+        let fm = FileManager.default
+        guard let items = try? fm.contentsOfDirectory(
+            at: fm.temporaryDirectory,
+            includingPropertiesForKeys: nil,
+            options: [.skipsHiddenFiles]) else { return }
+        for item in items where item.lastPathComponent.hasPrefix("AlienMAC-") {
+            try? fm.removeItem(at: item)
+        }
     }
 
     /// 抓 1MB 测速度（MB/s），失败返回 nil
@@ -391,7 +420,7 @@ final class UpdateChecker: NSObject, ObservableObject {
             url: url,
             dest: dest,
             total: size,
-            parts: Self.segmentCount,
+            parts: Self.adaptiveParts(speedMBps: candidateSpeeds[url] ?? 0, size: size),
             onProgress: { [weak self] got in
                 DispatchQueue.main.async {
                     guard let self, self.downloadToken == token else { return }
