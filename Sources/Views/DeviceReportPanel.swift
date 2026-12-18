@@ -95,6 +95,10 @@ struct DeviceReportPanel: View {
             row("VID:PID", "\(payload?.chassis["vid"] ?? "----"):\(payload?.chassis["pid"] ?? "----")")
             row("协议族", payload?.chassis["proto"] ?? "—")
             row("灯区", payload?.modelMatch["zones"] ?? "—")
+            if let candidates = payload?.modelMatch["candidates"], !candidates.isEmpty {
+                // 同一个 PID 对上多款机器时把候选亮出来，别让人以为已经认准了
+                row("候选机型", candidates)
+            }
             row("HID 设备", "\(payload?.hid.count ?? 0) 个")
         }
     }

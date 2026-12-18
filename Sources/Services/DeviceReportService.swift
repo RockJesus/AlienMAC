@@ -65,19 +65,35 @@ enum DeviceReportService {
             chassis["product"] = info.productName
             chassis["vid"] = String(format: "%04X", info.vendorID)
             chassis["pid"] = String(format: "%04X", info.productID)
-            chassis["proto"] = info.proto.rawValue
+            chassis["proto"] = info.proto == .unknown
+                ? "未知（\(info.outputReportSize)B 报文，按长度推断为 APIv4）"
+                : info.proto.rawValue
             chassis["outputReport"] = "\(info.outputReportSize)"
             chassis["model"] = info.model.name
             chassis["firmware"] = AlienFXController.shared.firmwareVersion ?? "未读到"
 
             // 机型库命中：拿它反推灯区数与整机码，作者一眼能看出「这款到底有没有入库」
             let key = String(format: "%04X:%04X", info.vendorID, info.productID)
-            if let hit = ModelCatalog.shared.models.first(where: { $0.controllers.contains { $0.key == key } }) {
+            // 同一个 PID 在库里往往对着一堆机器（0x0550 就有三十多款），只取第一条会认错机型，
+            // 所以先用产品名 + 机型名给候选打分，一个都对不上就老实标「PID 共用」并列出候选。
+            let hits = ModelCatalog.shared.models.filter { $0.controllers.contains { $0.key == key } }
+            let hint = (info.productName + " " + info.model.name).lowercased()
+            let ranked = hits.map { ($0, Self.nameScore($0.name, hint: hint)) }.sorted { $0.1 > $1.1 }
+            if let best = ranked.first, best.1 > 0 {
+                let hit = best.0
                 match["name"] = hit.name
                 match["zones"] = "\(hit.zoneCount)"
                 match["protocolRow"] = hit.protocolRule?.tron ?? "无"
                 match["chassisCode"] = hit.chassisCode ?? "无"
                 match["kind"] = hit.kind ?? "未分类"
+                if ranked.count > 1, ranked[1].1 == best.1 {
+                    match["candidates"] = Self.candidateLine(ranked.map { $0.0 })
+                }
+            } else if !hits.isEmpty {
+                match["name"] = "未入库（PID \(key) 多家共用）"
+                match["zones"] = "未知"
+                match["kind"] = "未分类"
+                match["candidates"] = Self.candidateLine(hits)
             } else if let hit = AlienwareCatalog.models.first(where: { model in
                 model.productTokens.contains { token in
                     info.productName.lowercased().contains(token)
@@ -132,6 +148,24 @@ enum DeviceReportService {
             hid: hid,
             note: "这份报告只含设备识别字段，不含用户名、文件路径、按键与剪贴板内容。"
         )
+    }
+
+    // MARK: - 机型打分
+
+    /// 用机型名里的词在「产品名 + 机型名」里命中几个，用来在 PID 一对多时挑最像的那条。
+    /// 只数长度 ≥3 的词，避免 "R2"、"m15" 这类短词被当成强证据。
+    static func nameScore(_ modelName: String, hint: String) -> Int {
+        let separators = CharacterSet(charactersIn: " ·/()（）,，-+")
+        let words = modelName.lowercased()
+            .components(separatedBy: separators)
+            .filter { $0.count >= 3 }
+        return words.reduce(0) { $0 + (hint.contains($1) ? 1 : 0) }
+    }
+
+    /// 候选机型只报前几条，报告是给人看的，不堆一屏
+    static func candidateLine(_ models: [ModelEntry]) -> String {
+        models.prefix(4).map { "\($0.name)（\($0.zoneCount) 区）" }.joined(separator: " / ")
+            + (models.count > 4 ? " 等 \(models.count) 款" : "")
     }
 
     // MARK: - 输出
