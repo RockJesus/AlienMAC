@@ -6,8 +6,29 @@ struct VisionPanel: View {
     @ObservedObject private var camera = CameraService.shared
     @State private var selectedID: String?
 
+    /// 作为视觉页二级 tab 内嵌时不再自套 ScrollView
+    var inline: Bool = false
+
     var body: some View {
-        ScrollView(.vertical) {
+        Group {
+            if inline {
+                contentBody
+                    .padding(.horizontal, 18)
+                    .padding(.top, 4)
+                    .padding(.bottom, PanelMetrics.bottomInset)
+            } else {
+                ScrollView(.vertical) {
+                    contentBody.padding(18)
+                }
+            }
+        }
+        .onAppear {
+            camera.refreshDevices()
+            if selectedID == nil { selectedID = camera.devices.first?.id }
+        }
+    }
+
+    private var contentBody: some View {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
                     PanelPageHeader(title: "视觉与在场", subtitle: "摄像头 · IR 检测 · 在场判定") {
@@ -49,12 +70,6 @@ struct VisionPanel: View {
                     .foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(18)
-        }
-        .onAppear {
-            camera.refreshDevices()
-            if selectedID == nil { selectedID = camera.devices.first?.id }
-        }
     }
 
     private var deviceList: some View {

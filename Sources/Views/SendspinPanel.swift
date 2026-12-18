@@ -19,18 +19,33 @@ struct SendspinPanel: View {
     @State private var copiedToken = false
     @State private var manualAddress = ""
 
+    /// 作为视觉页二级 tab 内嵌时不再自套 ScrollView
+    var inline: Bool = false
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: PanelMetrics.cardSpacing) {
-                statusCard
-                pairingCard
-                serversCard
+        Group {
+            if inline {
+                contentBody
+                    .padding(.horizontal, PanelMetrics.pagePadding)
+                    .padding(.top, 4)
+                    .padding(.bottom, PanelMetrics.bottomInset)
+            } else {
+                ScrollView {
+                    contentBody.padding(PanelMetrics.pagePadding)
+                }
+                .panelScrollGutter()
             }
-            .padding(PanelMetrics.pagePadding)
         }
-        .panelScrollGutter()
         .onAppear { discovery.start() }
         .onDisappear { discovery.stop() }
+    }
+
+    private var contentBody: some View {
+        VStack(alignment: .leading, spacing: PanelMetrics.cardSpacing) {
+            statusCard
+            pairingCard
+            serversCard
+        }
     }
 
     // MARK: - 状态

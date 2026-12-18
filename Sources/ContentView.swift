@@ -25,14 +25,14 @@ enum SidebarPage: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .light: return "灯效"
+        case .light: return "电脑"
         case .touchpad: return "触摸板"
         case .keys: return "按键"
         case .presets: return "预设"
         case .models: return "机型"
         case .peripherals: return "外设"
         case .vision: return "视觉"
-        case .lan: return "局域网"
+        case .lan: return "网络"
         case .sendspin: return "扬声器"
         case .settings: return "设置"
         case .debug: return "调试"
@@ -52,6 +52,34 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .sendspin: return "hifispeaker.fill"
         case .settings: return "gearshape"
         case .debug: return "waveform.path.ecg"
+        }
+    }
+}
+
+/// 视觉页的二级 tab：摄像头 / 扬声器（扬声器原先是左侧一级入口，现并入视觉页）
+enum VisionTab: String, CaseIterable, Identifiable {
+    case camera, speaker
+
+    var id: String { rawValue }
+
+    var shortTitle: String {
+        switch self {
+        case .camera: return "摄像头"
+        case .speaker: return "扬声器"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .camera: return "camera"
+        case .speaker: return "hifispeaker.fill"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .camera: return "在场"
+        case .speaker: return "网络音频"
         }
     }
 }
@@ -94,6 +122,8 @@ struct ContentView: View {
             // 触摸板 / 按键已并入灯效页，旧入口落到灯效页
             if raw == "touchpad" || raw == "keys" || raw == "thermal" { return .light }
             if raw == "compat" { return .debug }
+            // 扬声器已并入视觉页二级 tab，旧入口落到视觉页
+            if raw == "sendspin" { return .vision }
             if let p = SidebarPage(rawValue: raw) { return p }
         }
         return .light
@@ -119,6 +149,12 @@ struct ContentView: View {
         if pageRaw == "keys" { return .keys }
         if pageRaw == "thermal" { return .thermal }
         return .fx
+    }()
+    @State private var visionTab: VisionTab = {
+        let env = ProcessInfo.processInfo.environment
+        if env["ALIENMAC_PAGE"] == "sendspin" { return .speaker }
+        if let raw = env["ALIENMAC_VISION_TAB"], let t = VisionTab(rawValue: raw) { return t }
+        return .camera
     }()
     @State private var showDebug = false
     /// 右下角「提交设备」浮层（内嵌，不弹独立窗口）
@@ -940,7 +976,7 @@ struct ContentView: View {
     private var sidebarNav: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             GlassPillGroup {
-                ForEach(SidebarPage.allCases.filter { $0 != .presets && $0 != .models && $0 != .touchpad && $0 != .keys }) { item in
+                ForEach(SidebarPage.allCases.filter { $0 != .presets && $0 != .models && $0 != .touchpad && $0 != .keys && $0 != .sendspin }) { item in
                     GlassPill(title: item.title,
                               icon: item.icon,
                               kind: page == item ? .accent : .normal,
@@ -1017,7 +1053,20 @@ struct ContentView: View {
                 case .peripherals:
                     PeripheralPanel(startPage: .console)
                 case .vision:
-                    VisionPanel()
+                    VStack(spacing: 0) {
+                        visionTabs
+                            .padding(.horizontal, PanelMetrics.pagePadding)
+                            .padding(.top, 12)
+                            .padding(.bottom, 2)
+                        ScrollView(.vertical, showsIndicators: false) {
+                            switch visionTab {
+                            case .camera:
+                                VisionPanel(inline: true)
+                            case .speaker:
+                                SendspinPanel(inline: true)
+                            }
+                        }
+                    }
                 case .lan:
                     LanPanel().environmentObject(viewModel)
                 case .sendspin:
@@ -1054,6 +1103,26 @@ struct ContentView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+    }
+
+    /// 视觉页二级 tab：摄像头 / 扬声器
+    private var visionTabs: some View {
+        HStack(spacing: 8) {
+            GlassPillGroup {
+                ForEach(VisionTab.allCases) { item in
+                    GlassPill(title: item.shortTitle,
+                              icon: item.icon,
+                              kind: visionTab == item ? .accent : .normal,
+                              hint: "\(item.shortTitle) · \(item.subtitle)") {
+                        withAnimation(.easeOut(duration: 0.15)) { visionTab = item }
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+            Text(visionTab.subtitle)
+                .font(.system(size: 10.5 * AppTheme.fontScale))
+                .foregroundColor(Color.secondary.opacity(0.55))
         }
     }
 
