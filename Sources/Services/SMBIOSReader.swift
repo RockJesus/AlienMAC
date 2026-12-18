@@ -15,6 +15,12 @@ import IOKit
 enum SMBIOS {
 
     /// "Alienware / Alienware Area-51m R2 / 1.0"；读不到返回 nil
+    /// 只取 Type 1 的产品名，用于「本机不是 Alienware 机身」时说清这是台什么机器
+    static func type1Product() -> String? {
+        guard let table = rawTable(), let info = type1(in: table) else { return nil }
+        return info.product
+    }
+
     static func type1Summary() -> String? {
         guard let table = rawTable(), let info = type1(in: table) else { return nil }
         var parts: [String] = []

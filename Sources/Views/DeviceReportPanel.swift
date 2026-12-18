@@ -138,21 +138,36 @@ struct DeviceReportPanel: View {
 
     // MARK: - 子视图
 
+    /// 机型没对上时给一句人话，而不是「未识别 / ---- / —」
+    private var hostLine: String {
+        var extras: [String] = []
+        if let model = payload?.system["hostModel"], !model.isEmpty { extras.append(model) }
+        if let box = payload?.system["chassisType"], !box.isEmpty { extras.append(box) }
+        let head = "未识别 Alienware 机身"
+        return extras.isEmpty ? head : "\(head)（\(extras.joined(separator: " · "))）"
+    }
+
     private var identity: some View {
         VStack(alignment: .leading, spacing: 3) {
-            row("机型", payload?.modelMatch["name"] ?? "未识别")
-            row("VID:PID", "\(payload?.chassis["vid"] ?? "----"):\(payload?.chassis["pid"] ?? "----")")
-            row("协议族", payload?.chassis["proto"] ?? "—")
-            row("灯区", payload?.modelMatch["zones"] ?? "—")
-            if let confidence = payload?.modelMatch["confidence"], !confidence.isEmpty {
-                // 判定有多硬直接写出来：产品名对上、还是只有 PID 拓扑推断
-                row("判定", confidence)
-            }
-            if let board = payload?.chassis["boardModel"], !board.isEmpty {
-                row("板载型号", board)
-            }
-            if let machine = payload?.system["chassisType"], !machine.isEmpty {
-                row("机箱", machine)
+            if let name = payload?.modelMatch["name"], !name.isEmpty {
+                row("机型", name)
+                row("VID:PID", "\(payload?.chassis["vid"] ?? "----"):\(payload?.chassis["pid"] ?? "----")")
+                row("协议族", payload?.chassis["proto"] ?? "—")
+                row("灯区", payload?.modelMatch["zones"] ?? "—")
+                if let confidence = payload?.modelMatch["confidence"], !confidence.isEmpty {
+                    // 判定有多硬直接写出来：产品名对上、还是只有 PID 拓扑推断
+                    row("判定", confidence)
+                }
+                if let board = payload?.chassis["boardModel"], !board.isEmpty {
+                    row("板载型号", board)
+                }
+                if let machine = payload?.system["chassisType"], !machine.isEmpty {
+                    row("机箱", machine)
+                }
+            } else {
+                // 非 Alienware 机身：不再堆四行“未识别 / ---- / —”，换成一句说清本机是什么
+                row("机身", hostLine)
+                row("提交内容", "仅外设清单，机身灯控不适用")
             }
             if let auth = payload?.system["bluetoothAuth"], auth != "已授权" {
                 HStack(spacing: 6) {
@@ -215,33 +230,48 @@ struct DeviceReportPanel: View {
     }
 
     /// 清单顺序：机身 → 键盘 → 鼠标 → 耳机 → 显示器 → 其它，和分类顺序一致
+    /// 存储 / 网络 / 蓝牙适配器这类系统内部件不算“可接入设备”，收成一行，别把清单刷满
+    private static let internalKinds: Set<String> = ["存储", "网络", "蓝牙适配器", "集线器", "其它 USB", "其它 HID"]
+
     private var deviceRows: [DeviceRow] {
         guard let payload else { return [] }
         var rows: [DeviceRow] = []
+        var internalNames: [String] = []
         let devices = payload.devices ?? []
-        for kind in DeviceInventory.kindOrder {
+        for kind in DeviceInventory.kindOrder where !Self.internalKinds.contains(kind) {
             for device in devices where device.kind == kind {
                 var detail = "\(device.vid):\(device.pid) · \(device.interfaces.count) 接口 · \(device.transport)"
                 if let lamp = device.lampArray { detail += " · \(lamp)" }
-                if device.catalog != "未收录" { detail += " · \(device.catalog)" }
+                if device.catalog != "未收录" { detail += " · 库命中" }
                 rows.append(DeviceRow(title: "\(kind) · \(device.product)", detail: detail))
             }
             for display in (payload.displays ?? []) where display.kind == kind {
                 let size = "\(display.widthPixels)×\(display.heightPixels)"
                 let where_ = display.isBuiltIn ? "内建" : (display.isMain ? "主屏" : "外接")
+                let model = display.model == "0xFFFF" ? "EDID 未写型号" : display.model
                 rows.append(DeviceRow(title: "\(kind) · \(display.name)",
-                                      detail: "\(display.vendor):\(display.model) · \(size) · \(where_)"))
+                                      detail: "\(display.vendor):\(model) · \(size) · \(where_)"))
             }
-            // 只在 USB 树里出现、不暴露 HID 的设备（耳机、集线器、扩展坞）单独补一行
             for usb in (payload.usb ?? []) where usb.kind == kind && !usb.inHID {
                 rows.append(DeviceRow(title: "\(kind) · \(usb.product)",
-                                      detail: "\(usb.vid):\(usb.pid) · USB \(usb.speed) · \(usb.deviceClass) · 第 \(usb.depth) 级"))
+                                      detail: "\(usb.vid):\(usb.pid) · USB \(usb.speed) · 第 \(usb.depth) 级"))
             }
             for bt in (payload.bluetooth ?? []) where bt.kind == kind {
                 var detail = "蓝牙 · \(bt.classOfDevice)"
                 if bt.connected { detail += " · 已连接" }
                 rows.append(DeviceRow(title: "\(kind) · \(bt.name)", detail: detail))
             }
+        }
+
+        for kind in DeviceInventory.kindOrder where Self.internalKinds.contains(kind) {
+            internalNames += (payload.usb ?? []).filter { $0.kind == kind && !$0.inHID }.map(\.product)
+        }
+        internalNames += (payload.usb ?? []).filter { $0.kind == "集线器" }.map(\.product)
+        if !internalNames.isEmpty {
+            let unique = Array(NSOrderedSet(array: internalNames)) as? [String] ?? internalNames
+            let sample = unique.prefix(3).joined(separator: "、")
+            rows.append(DeviceRow(title: "系统内部件 · \(unique.count) 台",
+                                  detail: "\(sample)\(unique.count > 3 ? " 等" : "") · 不计入设备分类"))
         }
         return rows
     }

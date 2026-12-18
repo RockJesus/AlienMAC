@@ -72,6 +72,7 @@ enum DeviceReportService {
         ]
         if let chip = sysctlOptional("machdep.cpu.brand_string") { system["cpu"] = chip }
         if let smbios = SMBIOS.type1Summary() { system["smbios"] = smbios }
+        if let host = SMBIOS.type1Product(), !host.isEmpty { system["hostModel"] = host }
         // 机箱类型比 hw.model 可靠：黑苹果常把 SMBIOS 改成 iMac，机箱仍报笔记本
         if let chassisType = SMBIOS.chassisType() {
             system["bluetoothAuth"] = DeviceInventory.bluetoothAuthText()
@@ -281,12 +282,25 @@ enum DeviceReportService {
     /// GitHub 的 issue 预填走 URL query，超长会被截断，所以完整 JSON 只在较短时内联，
     /// 否则要求把桌面上那份文件拖进来 —— 用户只需一次拖拽，不用手填任何字段。
     static func issueURL(_ payload: DeviceReportPayload) -> URL? {
-        let model = payload.modelMatch["name"] ?? payload.chassis["product"] ?? "未识别机型"
+        // chassis["product"] 在没接上灯控时会是一句占位说明，不能拿来当机型
+        var model = payload.modelMatch["name"]
+        if (model ?? "").isEmpty,
+           let product = payload.chassis["product"], !product.contains("未连接灯控"), !product.isEmpty {
+            model = product
+        }
         let pid = payload.chassis["pid"] ?? "----"
-        var title = "设备提交：\(model) · PID \(pid)"
-        if let zones = payload.modelMatch["zones"] { title += " · \(zones) 灯区" }
+        let deviceCount = (payload.devices ?? []).count + (payload.displays ?? []).count
+        var title: String
+        if let model {
+            title = "设备提交：\(model) · PID \(pid)"
+            if let zones = payload.modelMatch["zones"] { title += " · \(zones) 灯区" }
+        } else {
+            // 非 Alienware 机身：标题直接写清是外设清单，别让人以为机型没采到
+            let host = payload.system["hostModel"] ?? "非 Alienware 机身"
+            title = "外设提交：\(host) · \(deviceCount) 台设备"
+        }
 
-        var body = "### 一次采集结果（机身 + 全部外设 + 显示器 + 音频）\n\n"
+        var body = "### 一次采集结果（机身 + 全部外接设备 + USB/蓝牙设备树）\n\n"
         body += "<!-- 直接点 Create 即可，不需要补任何内容 -->\n\n"
         body += summaryMarkdown(payload)
 
@@ -337,7 +351,17 @@ enum DeviceReportService {
         if let board = payload.chassis["boardModel"], board != "未读到" { chassis.append("板载型号 \(board)") }
         if let fw = payload.chassis["firmware"], fw != "未读到" { chassis.append("固件 \(fw)") }
         if let conf = payload.modelMatch["confidence"] { chassis.append("判定 \(conf)") }
-        if !chassis.isEmpty { lines.append("**机身**：" + chassis.joined(separator: " · ")) }
+        if !chassis.isEmpty {
+            lines.append("**机身**：" + chassis.joined(separator: " · "))
+        } else {
+            // 非 Alienware 机身：把本机型号和机箱类型说清楚，别只留一片空白
+            var bodyLine = "未识别 Alienware 机身"
+            var detail: [String] = []
+            if let model = payload.system["hostModel"] { detail.append("本机 \(model)") }
+            if let box = payload.system["chassisType"] { detail.append(box) }
+            if !detail.isEmpty { bodyLine += "（" + detail.joined(separator: " · ") + "）" }
+            lines.append("**机身**：\(bodyLine) · 仅外设可并入")
+        }
 
         if let smbios = payload.system["smbios"] { lines.append("**SMBIOS**：\(smbios)") }
         if let chassisType = payload.system["chassisType"] { lines.append("**机箱类型**：\(chassisType)") }
