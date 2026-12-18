@@ -41,6 +41,12 @@ final class WebBridge: ObservableObject {
     /// 立刻去抢下一个端口，还没等重建回来地址就已经变了
     private var suppressAutoRestart = false
 
+    /// 当前这条服务记录实际广播出去的 TXT。
+    /// NWListener 的 service 是建好就定死的，改名只能整条重建，所以要留一份快照作对比。
+    private var advertisedTXT: Data?
+    /// 上次因 TXT 变化重建广播的时间，用来限频（机型抖动时别反复重启监听）
+    private var lastTXTRefresh = Date.distantPast
+
     /// 当前监听的端口（局域网互控用来识别本机、判断自己不是对端）
     var currentPort: UInt16 { port }
 
@@ -130,12 +136,15 @@ final class WebBridge: ObservableObject {
             guard let nwPort = NWEndpoint.Port(rawValue: candidates[index]) else { return }
             let l = try NWListener(using: params, on: nwPort)
             // 广播 _alienmac._tcp：HA 的 ha-alienware 集成就是认这个类型弹发现卡片，
-            // TXT 里带 name / model / serial / api，用户不用再去查 IP。
+            // TXT 里带 name / host / model / serial / api，用户不用再去查 IP。
             // 序列号进服务名，同一网段多台 Alienware 不会重名。
+            // 注意：启动这一刻机型可能还没握手完，name 只是泛化的「Alienware」，
+            // 所以这份 TXT 要留档，心跳里对不上就重建（见 refreshTXTIfNeeded）。
+            let txt = LocalAPI.txtRecord()
             l.service = NWListener.Service(
                 name: LocalAPI.serviceName,
                 type: "_alienmac._tcp",
-                txtRecord: LocalAPI.txtRecord()
+                txtRecord: txt
             )
             l.stateUpdateHandler = { [weak self] state in
                 guard let self = self else { return }
@@ -143,6 +152,7 @@ final class WebBridge: ObservableObject {
                 case .ready:
                     self.listener = l
                     self.port = candidates[index]
+                    self.advertisedTXT = txt
                     let host = WebBridge.lanIPv4() ?? "localhost"
                     WebBridge.writePort(candidates[index])
                     // 还是漂到别的端口：再等旧 socket 彻底释放，抢回原端口（最多两次，之后认了）
@@ -191,8 +201,22 @@ final class WebBridge: ObservableObject {
                     }
                 }
                 self?.scheduleBroadcast()
+                self?.refreshTXTIfNeeded()
             }
         }
+    }
+
+    /// TXT 变了就重建广播（限频 60 秒）。
+    ///
+    /// 机型是启动之后才异步识别出来的：起机那一刻 controller.model 只有泛化名，
+    /// 而 NWListener 的服务记录建好就改不了，结果两台机器在 HA 里永远都叫「Alienware」。
+    /// 这里拿当前该广播的 TXT 跟快照比，变了就重建一次，顺带也能接住「改令牌」以外的字段变化。
+    private func refreshTXTIfNeeded() {
+        guard let current = advertisedTXT else { return }
+        guard LocalAPI.txtRecord() != current else { return }
+        guard Date().timeIntervalSince(lastTXTRefresh) > 60 else { return }
+        lastTXTRefresh = Date()
+        refreshAdvertisement()
     }
 
     // MARK: - 连接

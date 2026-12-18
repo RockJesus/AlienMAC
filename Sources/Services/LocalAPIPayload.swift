@@ -45,8 +45,20 @@ enum LocalAPI {
         LightingViewModel.shared.controller.model.name
     }
 
-    /// 集成里设备卡片的标题
-    static var deviceName: String { modelName }
+    /// 机器名（Bonjour 里那台 Mac 的名字），如 iMac / alienware。
+    /// 复用 hostInfo 的取法，不在主线程做 DNS 反解。
+    static var hostLabel: String {
+        let raw = rawHostName
+        let name = raw.hasSuffix(".local") ? String(raw.dropLast(6)) : raw
+        return name.isEmpty ? "Mac" : name
+    }
+
+    /// 集成里设备卡片的标题。
+    ///
+    /// 只写机型不够：iMac 上没有 Alienware 机身，model 退化成泛化名「Alienware」，
+    /// 而 17 R4 起机那一刻模型还没握手完也还是「Alienware」，两台机器在 HA 的
+    /// 「已发现」里就是两张一模一样的卡，用户不知道该点哪张。带上机器名才分得开。
+    static var deviceName: String { "\(modelName) · \(hostLabel)" }
 
     private static func readSerialNumber() -> String? {
         let service = IOServiceGetMatchingService(
@@ -72,6 +84,9 @@ enum LocalAPI {
         let fields: [(String, String)] = [
             ("name", deviceName),
             ("model", modelName),
+            // 机器名单独发一条：集成拿它给发现卡片补「哪台机器」，
+            // 老版 App 没有这条就只能退回 SRV 主机名。
+            ("host", hostLabel),
             ("serial", serial),
             ("api", "\(version)"),
             ("auth", authRequired ? "1" : "0"),
