@@ -54,8 +54,11 @@ fi
 # 图片元数据：作者 / 版权 / 来源 / GPS 可能带出设备主人信息
 img_meta() {
   if command -v exiftool >/dev/null 2>&1; then
+    # UserComment: Screenshot 是 macOS 系统截图自动写入的默认值，不含任何可识别的
+    # 作者/设备信息；不去掉它，仓库里每张截图都会把门禁刷成永远失败。
     exiftool -s -Artist -Copyright -Creator -OwnerName -GPSLatitude -GPSLongitude -UserComment "$1" 2>/dev/null \
-      | awk -F': ' 'NF>1 && $2!="" && $2!="-"'
+      | awk -F': ' 'NF>1 && $2!="" && $2!="-"' \
+      | grep -vE '^UserComment *: *Screenshot *$'
   elif command -v mdls >/dev/null 2>&1; then
     mdls -name kMDItemAuthors -name kMDItemCopyright -name kMDItemWhereFroms "$1" 2>/dev/null \
       | grep -vE '= \(null\)|= \(\)|^$'

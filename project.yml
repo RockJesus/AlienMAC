@@ -31,7 +31,12 @@ targets:
     type: application
     platform: macOS
     sources:
+      # Helpers/FanHelper 是独立的 root helper 可执行文件，由 build.sh / build-clt.sh
+      # 用 swiftc 单独编译后塞进 Contents/MacOS。它的 main.swift 带顶层代码和 @main，
+      # 一旦被 App target 顺带编进来就会撞 @main、HelperReply 重复声明，必须排除。
       - path: Sources
+        excludes:
+          - "Helpers/FanHelper/**"
       - path: Resources
         excludes:
           - "*.entitlements"

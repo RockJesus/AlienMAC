@@ -43,7 +43,8 @@ enum AcpiCtl {
         defer { IOObjectRelease(service) }
 
         var connection: io_connect_t = 0
-        guard IOServiceOpen(service, mach_task_self(), 0, &connection) == KERN_SUCCESS else {
+        // 新 SDK（macOS 26 起）不再导入 mach_task_self() 这个函数式宏，直接用变量 mach_task_self_。
+        guard IOServiceOpen(service, mach_task_self_, 0, &connection) == KERN_SUCCESS else {
             return nil
         }
         return connection
