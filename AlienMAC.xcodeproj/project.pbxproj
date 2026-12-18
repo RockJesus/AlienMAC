@@ -19,6 +19,7 @@
 		08EFEAE876E30F5FA4136BE9 /* PeripheralDiagnosticReportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53D4A8AF4CA5C45CD7898C08 /* PeripheralDiagnosticReportTests.swift */; };
 		0A95E8C440F53F405A2E4F01 /* LightChannelPlanTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7092FDFBDA2CEF7DCB53DD34 /* LightChannelPlanTests.swift */; };
 		0E3E3DA4957ED31E3A4821C7 /* PeripheralCatalog.json in Resources */ = {isa = PBXBuildFile; fileRef = 26969434DBA50FD36EB93B14 /* PeripheralCatalog.json */; };
+		0E631CC91FC12BD9276C9135 /* FnKeyMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3D3A8113E672E007F1D3E6D /* FnKeyMonitor.swift */; };
 		0FC5FD6978BFB96F660556D8 /* AW558GLBModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D65A51C0A5704095D0B1E49 /* AW558GLBModel.swift */; };
 		0FEDFF6FE870D15B9E65467C /* LanPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF1419E5986F224204BFD59C /* LanPanel.swift */; };
 		0FFA36EFBC4F59D2B37E8E57 /* sticker_glyph_apple.png in Resources */ = {isa = PBXBuildFile; fileRef = EB5E42F77720038A0801BD46 /* sticker_glyph_apple.png */; };
@@ -51,6 +52,7 @@
 		3B5C8215B9755DAB1AA8F7EB /* FXMockRunView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 482495FAC44A8FFBE702A48E /* FXMockRunView.swift */; };
 		3BBF9C0B6A70C194460F0D90 /* KVMService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4D560FA6DFFD49BB92B9C8B /* KVMService.swift */; };
 		3C06E12FA13C026809622F52 /* PeripheralAutoApply.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61476E8764D8C10F8370B91A /* PeripheralAutoApply.swift */; };
+		3C5CD2D99C6F3F46315E53C7 /* FanController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B33BF883BDB1792E86D55F4 /* FanController.swift */; };
 		3CAD750A5DB0ED29E3342148 /* SystemStatReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = F43424BC1EF3AF0FE146D716 /* SystemStatReader.swift */; };
 		3CF0135F764C0D504482A832 /* ModelCatalog.json in Resources */ = {isa = PBXBuildFile; fileRef = C99A6B6A5ED974512D57B702 /* ModelCatalog.json */; };
 		3CF3CDC4FA2937DAF9FA6896 /* AlienwareModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57CCA44253146629922C6253 /* AlienwareModels.swift */; };
@@ -73,6 +75,7 @@
 		4ED400623D5CA70D901CD7E5 /* awcc-model-codes.json in Resources */ = {isa = PBXBuildFile; fileRef = 3E8CED9D6A148A72AF7354EC /* awcc-model-codes.json */; };
 		52E4DB78C8BDC5555E9D2A19 /* FXFrameCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = 845EA22AC9163C6A579D719A /* FXFrameCodec.swift */; };
 		534A748910CA15F44A8F0F31 /* FXProtocolCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34105BC4BE46C5EDDD22E91C /* FXProtocolCatalog.swift */; };
+		586E8F43CBE9C08B2716EBA3 /* GpuModeController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5295A01074DCB0A9464CE2FD /* GpuModeController.swift */; };
 		596BDBDE863B541F2091D13A /* SendspinLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = B34C89526959182FB58B6A35 /* SendspinLog.swift */; };
 		5975EB28859B953E3162CDA3 /* LocalDNSResponder.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCDC2321CD59C888DFB8467B /* LocalDNSResponder.swift */; };
 		5B2DA7416924355B1A63EC05 /* AW558Sync.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB88BB6C901C5B1DBCD09B15 /* AW558Sync.swift */; };
@@ -102,21 +105,26 @@
 		74998250D99EE4051ABEBA75 /* PeripheralOverrideTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F542B003CF1BE6D283AEA91 /* PeripheralOverrideTypes.swift */; };
 		756DD3FA0FF6846663BA11D1 /* screen_wallpaper.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 009B9CFDBCA0467C967810C3 /* screen_wallpaper.jpg */; };
 		770171CB69D5A23CA697A2AC /* PeripheralCatalogTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C08BE9A4C5D4B8A002CA654 /* PeripheralCatalogTypes.swift */; };
+		777290E33FE838B24D9B1DBB /* SMCControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B79FE0F9DD660CD1D0BDC79 /* SMCControl.swift */; };
 		78CE8A70C204EF71BFEADDFB /* DesktopWebPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B113045342BD5403D5F12A0 /* DesktopWebPage.swift */; };
 		79BE1F40F8F0595A36A98CC6 /* PeripheralCatalog.json in Resources */ = {isa = PBXBuildFile; fileRef = 26969434DBA50FD36EB93B14 /* PeripheralCatalog.json */; };
 		7A399782A2DA132239BA9B65 /* TriggerRule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73A35A92215128317D6BFFAC /* TriggerRule.swift */; };
 		7AB54A581688E727429A3CA5 /* SendspinClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32A6950657CE1A24DAC60F30 /* SendspinClient.swift */; };
 		7B127103C7EFD0C2C675D369 /* sticker_alien.png in Resources */ = {isa = PBXBuildFile; fileRef = 9E0E91419E1F2B833C1D9682 /* sticker_alien.png */; };
+		7B1D703906EC267DF16781F4 /* AdminPrivilegeBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B671A85EF443A2E49D94F5F /* AdminPrivilegeBridge.swift */; };
 		7BAD412C85E1C59113A0DADB /* AlienFXTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB148F51FDE378D6FFD40B4C /* AlienFXTypes.swift */; };
+		7C7203DADFC8CBA46ED2CBFE /* OcConfigController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BED0C44CAB2DE422016F1A0 /* OcConfigController.swift */; };
 		7F4F7292BD6BE69A90207535 /* SystemSensorReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24C6A9F12E3667D2FC4EE48B /* SystemSensorReader.swift */; };
 		7F97B1FBF2AB600B95B9B2B7 /* PowerInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2135F1E0BDF8CA1AE31D04A /* PowerInfo.swift */; };
 		816799CAEA72CF4DDD06ED76 /* PeripheralCatalogPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E270CCC6C72729592976F17E /* PeripheralCatalogPanel.swift */; };
 		82599CD1754DF36685FCACC2 /* ZoneAction.swift in Sources */ = {isa = PBXBuildFile; fileRef = 316465BCA9AE6F2ED07D719C /* ZoneAction.swift */; };
 		82D6038E46D2A78451F3F0BE /* AWCC6Presets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5787EE94FA63347571C93576 /* AWCC6Presets.swift */; };
+		83A2C5EA5DBA4DAB51995C61 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F6DBFAFCE71AB34E1AE1600 /* main.swift */; };
 		87142F27D30DC973D185B763 /* ModelCatalog.json in Resources */ = {isa = PBXBuildFile; fileRef = C99A6B6A5ED974512D57B702 /* ModelCatalog.json */; };
 		87A35BEE719AC2C8BDB34BE2 /* ProbeArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = C83818A6F054F377402CEFBA /* ProbeArchive.swift */; };
 		88BF3C3781D4020B9F05FB6E /* AppVersion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53FB0A524A98FBE6D26B0878 /* AppVersion.swift */; };
 		8AAE95FE3B9908D54CB7E342 /* AWCC6Zones.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36A61520D216F5340CECC9B8 /* AWCC6Zones.swift */; };
+		8B1FD5E4EC75578215BAD2E6 /* AcpiCtl.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6E71C7D9F8EF3335A97A46B /* AcpiCtl.swift */; };
 		8BF086AC13785A5728CDB7B6 /* DiskTempReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE597E9C1DF390A550555CF9 /* DiskTempReader.swift */; };
 		8F77044AA461F46F36454790 /* SettingsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A38B381E34D1E51B00B0F85B /* SettingsStore.swift */; };
 		92F92CE3C92AA6F6D77D61C7 /* laptop_bg.png in Resources */ = {isa = PBXBuildFile; fileRef = 649853204853DC3523219FD5 /* laptop_bg.png */; };
@@ -157,6 +165,7 @@
 		BC2B15E8CB32B52CAC3C087C /* Port80Bridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43BDF394B27B4154B44156C0 /* Port80Bridge.swift */; };
 		BDBECB49B6E6019F94E2BD4D /* AlienFXTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB148F51FDE378D6FFD40B4C /* AlienFXTypes.swift */; };
 		BE9491D015CC4B977E373CFC /* AWCCExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0D5E2F1C00308A85D942D3A /* AWCCExtension.swift */; };
+		BF9619BB6835880D5F39BCD0 /* SystemControlController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A445E8ACF3553637576EA3B2 /* SystemControlController.swift */; };
 		C03A7A4764794C189F9805A3 /* CoreFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 04728B4A3134BEE93DC91B48 /* CoreFoundation.framework */; };
 		C5619BA9EC0955DF0A859931 /* pl-cover-default.webp in Resources */ = {isa = PBXBuildFile; fileRef = 2AC6DF4FA9E48973FD9CF22C /* pl-cover-default.webp */; };
 		C796B428E9508BDA0D32B165 /* screen_wallpaper.heic in Resources */ = {isa = PBXBuildFile; fileRef = 1722B64928C406AA493F2DCD /* screen_wallpaper.heic */; };
@@ -209,6 +218,16 @@
 		FE31D798BCA8D941078B7C1A /* awcc6-presets.json in Resources */ = {isa = PBXBuildFile; fileRef = E5E70616FA157B2247B6DAC8 /* awcc6-presets.json */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		4918F2C3370AF81B3926491A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CC0EB695279E2ADD8F17939C /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 48B19C27AC5D23E2758CB772;
+			remoteInfo = AlienMACFanHelper;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
 		009B9CFDBCA0467C967810C3 /* screen_wallpaper.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = screen_wallpaper.jpg; sourceTree = "<group>"; };
 		0458E890A6E767DF579617E8 /* PeripheralKnownGood.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeripheralKnownGood.swift; sourceTree = "<group>"; };
@@ -227,6 +246,7 @@
 		16A600CB28225A864B8E203C /* LanBeacon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanBeacon.swift; sourceTree = "<group>"; };
 		1722B64928C406AA493F2DCD /* screen_wallpaper.heic */ = {isa = PBXFileReference; path = screen_wallpaper.heic; sourceTree = "<group>"; };
 		18800BC8A8EF2388F59137B1 /* ModulePanels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModulePanels.swift; sourceTree = "<group>"; };
+		1BED0C44CAB2DE422016F1A0 /* OcConfigController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OcConfigController.swift; sourceTree = "<group>"; };
 		1C74FC256F5272ADC53756D0 /* PeripheralDevice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeripheralDevice.swift; sourceTree = "<group>"; };
 		208FBA496C2B66A3F9AE5F7A /* PerfProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerfProbe.swift; sourceTree = "<group>"; };
 		2098968590BDC7FC7E72C4B9 /* AlienMACApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlienMACApp.swift; sourceTree = "<group>"; };
@@ -237,6 +257,7 @@
 		2836198BBBB3028A7048C3F6 /* LaptopSceneView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaptopSceneView.swift; sourceTree = "<group>"; };
 		2AC6DF4FA9E48973FD9CF22C /* pl-cover-default.webp */ = {isa = PBXFileReference; path = "pl-cover-default.webp"; sourceTree = "<group>"; };
 		2F2C422BF6203068C209D9BE /* DeviceReportService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceReportService.swift; sourceTree = "<group>"; };
+		2F6DBFAFCE71AB34E1AE1600 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
 		2FFAA31385532D531A9BB7A8 /* VoiceControlController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceControlController.swift; sourceTree = "<group>"; };
 		30051717743FB467AEBEF9E1 /* MacroRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacroRunner.swift; sourceTree = "<group>"; };
 		309A6724C130F7C47A665872 /* AWCCGenerationLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AWCCGenerationLibrary.swift; sourceTree = "<group>"; };
@@ -246,6 +267,7 @@
 		32BB7BCC133240D747415CA3 /* PeripheralOverridesStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeripheralOverridesStore.swift; sourceTree = "<group>"; };
 		33CD0593466E13966FD4A147 /* AW558Reply.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AW558Reply.swift; sourceTree = "<group>"; };
 		34105BC4BE46C5EDDD22E91C /* FXProtocolCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FXProtocolCatalog.swift; sourceTree = "<group>"; };
+		34A8C427E43AC976CD169874 /* AlienMACFanHelper */ = {isa = PBXFileReference; includeInIndex = 0; path = AlienMACFanHelper; sourceTree = BUILT_PRODUCTS_DIR; };
 		34DF9A96510EABD7C38F74BA /* IOKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = IOKit.framework; path = System/Library/Frameworks/IOKit.framework; sourceTree = SDKROOT; };
 		36A61520D216F5340CECC9B8 /* AWCC6Zones.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AWCC6Zones.swift; sourceTree = "<group>"; };
 		36A7E771C097DB79C927C34A /* LocalAPIPayload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalAPIPayload.swift; sourceTree = "<group>"; };
@@ -264,9 +286,12 @@
 		45306FAE36E14BC863D4F920 /* AW558Capability.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AW558Capability.swift; sourceTree = "<group>"; };
 		482495FAC44A8FFBE702A48E /* FXMockRunView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FXMockRunView.swift; sourceTree = "<group>"; };
 		48E73C71BE87960ECF2FFA1E /* ModelCatalogExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelCatalogExport.swift; sourceTree = "<group>"; };
+		4B33BF883BDB1792E86D55F4 /* FanController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FanController.swift; sourceTree = "<group>"; };
+		4B671A85EF443A2E49D94F5F /* AdminPrivilegeBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminPrivilegeBridge.swift; sourceTree = "<group>"; };
 		4C002B1FE5827B47D7A2D2CC /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
 		4D65A51C0A5704095D0B1E49 /* AW558GLBModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AW558GLBModel.swift; sourceTree = "<group>"; };
 		4FF472B80CFD52818B2FA0BF /* AW558Snapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AW558Snapshot.swift; sourceTree = "<group>"; };
+		5295A01074DCB0A9464CE2FD /* GpuModeController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GpuModeController.swift; sourceTree = "<group>"; };
 		53D4A8AF4CA5C45CD7898C08 /* PeripheralDiagnosticReportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeripheralDiagnosticReportTests.swift; sourceTree = "<group>"; };
 		53FB0A524A98FBE6D26B0878 /* AppVersion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppVersion.swift; sourceTree = "<group>"; };
 		5787EE94FA63347571C93576 /* AWCC6Presets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AWCC6Presets.swift; sourceTree = "<group>"; };
@@ -279,6 +304,7 @@
 		630CDAAB41BD6274B8707854 /* AlienMAC.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AlienMAC.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		649853204853DC3523219FD5 /* laptop_bg.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = laptop_bg.png; sourceTree = "<group>"; };
 		650B85E092C54124A810D97B /* CustomPreset.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomPreset.swift; sourceTree = "<group>"; };
+		6B79FE0F9DD660CD1D0BDC79 /* SMCControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SMCControl.swift; sourceTree = "<group>"; };
 		6DD82777EEEE04F53774739C /* PeripheralProtocolMap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeripheralProtocolMap.swift; sourceTree = "<group>"; };
 		7092FDFBDA2CEF7DCB53DD34 /* LightChannelPlanTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LightChannelPlanTests.swift; sourceTree = "<group>"; };
 		70EE1421A6800F665600BD5B /* ATHThemeImporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ATHThemeImporter.swift; sourceTree = "<group>"; };
@@ -331,6 +357,7 @@
 		A2135F1E0BDF8CA1AE31D04A /* PowerInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PowerInfo.swift; sourceTree = "<group>"; };
 		A342B654F89545F38CCD9D79 /* AlienFXController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlienFXController.swift; sourceTree = "<group>"; };
 		A38B381E34D1E51B00B0F85B /* SettingsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsStore.swift; sourceTree = "<group>"; };
+		A445E8ACF3553637576EA3B2 /* SystemControlController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemControlController.swift; sourceTree = "<group>"; };
 		A461106C8A8F8C7001B60DE0 /* AW558ConsoleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AW558ConsoleView.swift; sourceTree = "<group>"; };
 		A6AEC2BE587BDCCDF00A4254 /* SendspinMessages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SendspinMessages.swift; sourceTree = "<group>"; };
 		A73E1D20D6BF1AFEA63B5527 /* AlienModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlienModule.swift; sourceTree = "<group>"; };
@@ -370,6 +397,7 @@
 		E02FFB264FDC3263194847C4 /* SiriIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiriIntents.swift; sourceTree = "<group>"; };
 		E037340F19BC9271AF1CE575 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		E270CCC6C72729592976F17E /* PeripheralCatalogPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeripheralCatalogPanel.swift; sourceTree = "<group>"; };
+		E3D3A8113E672E007F1D3E6D /* FnKeyMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FnKeyMonitor.swift; sourceTree = "<group>"; };
 		E450A5B7888969275154CC83 /* SMCReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SMCReader.swift; sourceTree = "<group>"; };
 		E53795F3034757DA690B0633 /* LanPeerService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanPeerService.swift; sourceTree = "<group>"; };
 		E5E70616FA157B2247B6DAC8 /* awcc6-presets.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "awcc6-presets.json"; sourceTree = "<group>"; };
@@ -383,6 +411,7 @@
 		F2ECE5870C6C6CE83F528583 /* PeripheralProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeripheralProbe.swift; sourceTree = "<group>"; };
 		F43424BC1EF3AF0FE146D716 /* SystemStatReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemStatReader.swift; sourceTree = "<group>"; };
 		F46C1EBED05F8F3D63813186 /* PeripheralFrameExportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeripheralFrameExportTests.swift; sourceTree = "<group>"; };
+		F6E71C7D9F8EF3335A97A46B /* AcpiCtl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AcpiCtl.swift; sourceTree = "<group>"; };
 		F7440BAC08CDBC9C860D14CA /* VisionPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisionPanel.swift; sourceTree = "<group>"; };
 		F963DFB5BB0E36E930F4D454 /* AWCCCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AWCCCatalog.swift; sourceTree = "<group>"; };
 		FAA5081DF93702780C77DD69 /* SendspinAudioEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SendspinAudioEngine.swift; sourceTree = "<group>"; };
@@ -406,6 +435,7 @@
 		08D8853F52F8EE94DB1FE674 /* Services */ = {
 			isa = PBXGroup;
 			children = (
+				4B671A85EF443A2E49D94F5F /* AdminPrivilegeBridge.swift */,
 				A342B654F89545F38CCD9D79 /* AlienFXController.swift */,
 				984C696F08ADE18428D0C2DA /* AlienFXHIDManager.swift */,
 				53FB0A524A98FBE6D26B0878 /* AppVersion.swift */,
@@ -423,6 +453,8 @@
 				8B113045342BD5403D5F12A0 /* DesktopWebPage.swift */,
 				2F2C422BF6203068C209D9BE /* DeviceReportService.swift */,
 				CE597E9C1DF390A550555CF9 /* DiskTempReader.swift */,
+				4B33BF883BDB1792E86D55F4 /* FanController.swift */,
+				E3D3A8113E672E007F1D3E6D /* FnKeyMonitor.swift */,
 				7319EB5A853CC7216F1F2126 /* FXAuditLog.swift */,
 				E63F92B59F0A2245A1F3A3F9 /* FXDeviceStatus.swift */,
 				845EA22AC9163C6A579D719A /* FXFrameCodec.swift */,
@@ -430,6 +462,7 @@
 				259DD21A2A01635AAC9739F4 /* FXMockDevice.swift */,
 				AFCBC1AD4B01756E298B0B31 /* FXMouseCodec.swift */,
 				34105BC4BE46C5EDDD22E91C /* FXProtocolCatalog.swift */,
+				5295A01074DCB0A9464CE2FD /* GpuModeController.swift */,
 				994BA2DDF6EB0D87217B2F01 /* HandGestureController.swift */,
 				578F712336C1911CC935C790 /* HotKeyCenter.swift */,
 				4C002B1FE5827B47D7A2D2CC /* KeychainStore.swift */,
@@ -465,6 +498,7 @@
 				A38B381E34D1E51B00B0F85B /* SettingsStore.swift */,
 				E02FFB264FDC3263194847C4 /* SiriIntents.swift */,
 				E450A5B7888969275154CC83 /* SMCReader.swift */,
+				A445E8ACF3553637576EA3B2 /* SystemControlController.swift */,
 				24C6A9F12E3667D2FC4EE48B /* SystemSensorReader.swift */,
 				F43424BC1EF3AF0FE146D716 /* SystemStatReader.swift */,
 				EA331434B6BCB3606A79E6AC /* TriggerEngine.swift */,
@@ -511,6 +545,25 @@
 				A11CB5484893DDB4053ECD88 /* tokens.css */,
 			);
 			path = css;
+			sourceTree = "<group>";
+		};
+		5D41715D9301BFB027100BE5 /* Helpers */ = {
+			isa = PBXGroup;
+			children = (
+				5E81374672EC3471D180B33F /* FanHelper */,
+			);
+			path = Helpers;
+			sourceTree = "<group>";
+		};
+		5E81374672EC3471D180B33F /* FanHelper */ = {
+			isa = PBXGroup;
+			children = (
+				F6E71C7D9F8EF3335A97A46B /* AcpiCtl.swift */,
+				2F6DBFAFCE71AB34E1AE1600 /* main.swift */,
+				1BED0C44CAB2DE422016F1A0 /* OcConfigController.swift */,
+				6B79FE0F9DD660CD1D0BDC79 /* SMCControl.swift */,
+			);
+			path = FanHelper;
 			sourceTree = "<group>";
 		};
 		7C861E5140D537C39B15BBEF /* Resources */ = {
@@ -577,6 +630,7 @@
 			isa = PBXGroup;
 			children = (
 				630CDAAB41BD6274B8707854 /* AlienMAC.app */,
+				34A8C427E43AC976CD169874 /* AlienMACFanHelper */,
 				8DE9ECC1A72EF0A36F9587A8 /* AlienMACTests.xctest */,
 			);
 			name = Products;
@@ -698,6 +752,7 @@
 			children = (
 				2098968590BDC7FC7E72C4B9 /* AlienMACApp.swift */,
 				E037340F19BC9271AF1CE575 /* ContentView.swift */,
+				5D41715D9301BFB027100BE5 /* Helpers */,
 				D0470746DF972B9A74797BD9 /* Models */,
 				A7DCF05BA76EDB66D19AFE73 /* Sendspin */,
 				08D8853F52F8EE94DB1FE674 /* Services */,
@@ -728,6 +783,23 @@
 			productReference = 8DE9ECC1A72EF0A36F9587A8 /* AlienMACTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		48B19C27AC5D23E2758CB772 /* AlienMACFanHelper */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 18DB30E2E7BBE754F439BF86 /* Build configuration list for PBXNativeTarget "AlienMACFanHelper" */;
+			buildPhases = (
+				587916997460CB332F6AEBD5 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = AlienMACFanHelper;
+			packageProductDependencies = (
+			);
+			productName = AlienMACFanHelper;
+			productReference = 34A8C427E43AC976CD169874 /* AlienMACFanHelper */;
+			productType = "com.apple.product-type.tool";
+		};
 		7F96849038BC8CE1C49246F9 /* AlienMAC */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 00316EFE466623615F34F9C1 /* Build configuration list for PBXNativeTarget "AlienMAC" */;
@@ -735,10 +807,12 @@
 				14CB1270415B8A3617111E6D /* Sources */,
 				06C8A407233DB9D394005D3A /* Resources */,
 				684E2B10284940FA28EAB9ED /* Frameworks */,
+				CAEE4160847D84CA627AA933 /* 嵌入 root helper（AlienMACFanHelper） */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				A2043136672769E3618FE5FB /* PBXTargetDependency */,
 			);
 			name = AlienMAC;
 			packageProductDependencies = (
@@ -757,6 +831,9 @@
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
 					24829536C15629442092B93B = {
+						ProvisioningStyle = Manual;
+					};
+					48B19C27AC5D23E2758CB772 = {
 						ProvisioningStyle = Manual;
 					};
 					7F96849038BC8CE1C49246F9 = {
@@ -780,6 +857,7 @@
 			targets = (
 				7F96849038BC8CE1C49246F9 /* AlienMAC */,
 				24829536C15629442092B93B /* AlienMACTests */,
+				48B19C27AC5D23E2758CB772 /* AlienMACFanHelper */,
 			);
 		};
 /* End PBXProject section */
@@ -836,6 +914,28 @@
 		};
 /* End PBXResourcesBuildPhase section */
 
+/* Begin PBXShellScriptBuildPhase section */
+		CAEE4160847D84CA627AA933 /* 嵌入 root helper（AlienMACFanHelper） */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "嵌入 root helper（AlienMACFanHelper）";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/bash;
+			shellScript = "set -euo pipefail\nSRC=\"${BUILT_PRODUCTS_DIR}/AlienMACFanHelper\"\nDST=\"${TARGET_BUILD_DIR}/${EXECUTABLE_FOLDER_PATH}/AlienMACFanHelper\"\nif [ ! -f \"${SRC}\" ]; then\n  echo \"error: 找不到 helper 产物 ${SRC}\" >&2\n  exit 1\nfi\nmkdir -p \"${TARGET_BUILD_DIR}/${EXECUTABLE_FOLDER_PATH}\"\ncp -f \"${SRC}\" \"${DST}\"\nchmod +x \"${DST}\"\n# 先签独立可执行，再让 Xcode 签整个 app；否则 --deep 校验会报\n# “code object is not signed at all”。CI 里是 ad-hoc（-）。\nIDENTITY=\"${EXPANDED_CODE_SIGN_IDENTITY:-}\"\n[ -z \"${IDENTITY}\" ] && IDENTITY=\"-\"\ncodesign --force --timestamp=none --sign \"${IDENTITY}\" \"${DST}\"\necho \"已嵌入 $(basename \"${DST}\")：$(lipo -archs \"${DST}\" 2>/dev/null || echo unknown)\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
 /* Begin PBXSourcesBuildPhase section */
 		14CB1270415B8A3617111E6D /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
@@ -864,6 +964,7 @@
 				CC4D78C7021F149B198EB918 /* AWCCModelProtocol.swift in Sources */,
 				377189C44208E9E001EDD676 /* AWCCThemeBridge.swift in Sources */,
 				E6B3E1DE165019BB6E37AF21 /* AWCCWireProtocol.swift in Sources */,
+				7B1D703906EC267DF16781F4 /* AdminPrivilegeBridge.swift in Sources */,
 				AF22CEFD16E9BD7DB7336F4A /* AlienChassisPIDs.swift in Sources */,
 				C9FBF61BC4BCC9260D70CCF8 /* AlienFXController.swift in Sources */,
 				43926DE9DDB04815EB342F52 /* AlienFXHIDManager.swift in Sources */,
@@ -891,6 +992,9 @@
 				3B5C8215B9755DAB1AA8F7EB /* FXMockRunView.swift in Sources */,
 				CE4EC6C95918293F41C13A95 /* FXMouseCodec.swift in Sources */,
 				534A748910CA15F44A8F0F31 /* FXProtocolCatalog.swift in Sources */,
+				3C5CD2D99C6F3F46315E53C7 /* FanController.swift in Sources */,
+				0E631CC91FC12BD9276C9135 /* FnKeyMonitor.swift in Sources */,
+				586E8F43CBE9C08B2716EBA3 /* GpuModeController.swift in Sources */,
 				341C4ADC003C4DD3DCF264BB /* HandGestureController.swift in Sources */,
 				2EAB1E673D598EE39CEA0CAA /* HotKeyCenter.swift in Sources */,
 				3BBF9C0B6A70C194460F0D90 /* KVMService.swift in Sources */,
@@ -960,6 +1064,7 @@
 				72A23A91C15861FE8D633F4B /* SendspinTransport.swift in Sources */,
 				8F77044AA461F46F36454790 /* SettingsStore.swift in Sources */,
 				2C086DE7DCC7FA58C14E8F4D /* SiriIntents.swift in Sources */,
+				BF9619BB6835880D5F39BCD0 /* SystemControlController.swift in Sources */,
 				7F4F7292BD6BE69A90207535 /* SystemSensorReader.swift in Sources */,
 				3CAD750A5DB0ED29E3342148 /* SystemStatReader.swift in Sources */,
 				026B2D9C22BEF19A758564DA /* ThermalPanel.swift in Sources */,
@@ -1014,7 +1119,26 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		587916997460CB332F6AEBD5 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				8B1FD5E4EC75578215BAD2E6 /* AcpiCtl.swift in Sources */,
+				7C7203DADFC8CBA46ED2CBFE /* OcConfigController.swift in Sources */,
+				777290E33FE838B24D9B1DBB /* SMCControl.swift in Sources */,
+				83A2C5EA5DBA4DAB51995C61 /* main.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		A2043136672769E3618FE5FB /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 48B19C27AC5D23E2758CB772 /* AlienMACFanHelper */;
+			targetProxy = 4918F2C3370AF81B3926491A /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		08D504F611A07F3E6FCF6DE9 /* Release */ = {
@@ -1130,6 +1254,38 @@
 			};
 			name = Release;
 		};
+		AE1BF91CE3282AD55603B2EA /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				COMBINE_HIDPI_IMAGES = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				OTHER_LDFLAGS = "-framework IOKit -framework CoreFoundation";
+				PRODUCT_BUNDLE_IDENTIFIER = com.alienmac.AlienMACFanHelper;
+				PRODUCT_NAME = AlienMACFanHelper;
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		D4927926119C2DEB5F9E75F6 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				COMBINE_HIDPI_IMAGES = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				OTHER_LDFLAGS = "-framework IOKit -framework CoreFoundation";
+				PRODUCT_BUNDLE_IDENTIFIER = com.alienmac.AlienMACFanHelper;
+				PRODUCT_NAME = AlienMACFanHelper;
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
 		E179C448DA540D3AF5B933C8 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -1225,6 +1381,15 @@
 			buildConfigurations = (
 				FF02B0A27468A6DEF051E40A /* Debug */,
 				2BF69230CBC96205F93ADF24 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		18DB30E2E7BBE754F439BF86 /* Build configuration list for PBXNativeTarget "AlienMACFanHelper" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AE1BF91CE3282AD55603B2EA /* Debug */,
+				D4927926119C2DEB5F9E75F6 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

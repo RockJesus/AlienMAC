@@ -17,6 +17,12 @@ final class UpdateChecker: NSObject, ObservableObject {
         case failed(String)
     }
 
+    /// 发布包里能装的两种形态：CI 出 zip，历史上出过 dmg
+    enum ArtifactKind: String {
+        case dmg
+        case zip
+    }
+
     @Published private(set) var state: State = .idle
 
     /// 自动检查（默认开），间隔 12 小时
@@ -155,10 +161,26 @@ final class UpdateChecker: NSObject, ObservableObject {
             ?? URL(string: "https://github.com/\(repo)/releases")!
 
         var download: URL?
+        var kind: ArtifactKind = .dmg
         if let assets = json["assets"] as? [[String: Any]] {
-            let dmg = assets.first { ($0["name"] as? String)?.hasSuffix(".dmg") == true }
-            download = (dmg?["browser_download_url"] as? String).flatMap(URL.init(string:))
+            // 统一小写匹配：GitHub 资产名大小写不固定
+            let named: [(String, URL)] = assets.compactMap { item in
+                guard let name = item["name"] as? String,
+                      let raw = item["browser_download_url"] as? String,
+                      let url = URL(string: raw) else { return nil }
+                return (name.lowercased(), url)
+            }
+            if let dmg = named.first(where: { $0.0.hasSuffix(".dmg") }) {
+                download = dmg.1
+                kind = .dmg
+            } else if let zip = named.first(where: { $0.0.hasSuffix(".zip") }) {
+                // CI 只出 AlienMAC.app.zip，以前这里只认 dmg，于是「立即更新」永远拿不到地址、
+                // 点下去只弹一句没有 dmg，等于自动更新不动。zip 同样能装，走 ditto 解压分支。
+                download = zip.1
+                kind = .zip
+            }
         }
+        availableKind = kind
 
         if Self.isNewer(latest, than: Self.currentVersion) {
             state = .available(version: latest, notes: notes, pageURL: page, downloadURL: download)
@@ -209,10 +231,15 @@ final class UpdateChecker: NSObject, ObservableObject {
         return URLSession(configuration: cfg)
     }()
     private var pendingVersion = ""
+    /// 当前可选更新提供的资产形态；installUpdate 时固化到 pendingKind
+    private(set) var availableKind: ArtifactKind = .dmg
+    private var pendingKind: ArtifactKind = .dmg
     private var candidates: [URL] = []
     private var candidateIndex = 0
     private var lastProgressAt = Date()
     private var lastProgressBytes: Int64 = 0
+    /// 最近一次测得的下载速度（字节/秒），用于在进度行里显示速度和剩余时间
+    private var transferSpeed: Double = 0
     private var stallTimer: Timer?
     private var currentHost = ""
 
@@ -227,7 +254,7 @@ final class UpdateChecker: NSObject, ObservableObject {
     func installUpdate() {
         guard !isInstalling else { return }
         guard case .available(let version, _, _, let downloadURL?) = state else {
-            installError = "这个版本没有可下载的 dmg，请到发布页手动下载"
+            installError = "这个版本没有可下载的安装包，请到发布页手动下载"
             return
         }
         isInstalling = true
@@ -235,6 +262,7 @@ final class UpdateChecker: NSObject, ObservableObject {
         installStage = "正在测速选择下载线路"
         installProgress = 0
         pendingVersion = version
+        pendingKind = availableKind
 
         let urls = Self.candidateURLs(for: downloadURL)
         Task { [weak self] in
@@ -275,13 +303,9 @@ final class UpdateChecker: NSObject, ObservableObject {
         }
         let alive = speeds.filter { $0.1 > 0 }
         guard !alive.isEmpty else { return [] }
-        let direct = alive.filter { $0.0.host == "github.com" }
-        let mirrors = alive.filter { $0.0.host != "github.com" }.sorted { $0.1 > $1.1 }
-        // 加速站通常比直连快很多；直连只有快到 1.5 倍以上才压过镜像
-        if let d = direct.first, d.1 > (mirrors.first?.1 ?? 0) * 1.5 {
-            return [d.0] + mirrors.map { $0.0 }
-        }
-        return mirrors.map { $0.0 } + direct.map { $0.0 }
+        // 谁实测快就先用谁，不再给直连加偏置：
+        // 直连的 1MB 探测经常很快，真正下整包时被压到 50KB/s，偏置会让它顶掉更快的加速站。
+        return alive.sorted { $0.1 > $1.1 }.map { $0.0 }
     }
 
     /// 抓 1MB 测速度（MB/s），失败返回 nil
@@ -320,6 +344,7 @@ final class UpdateChecker: NSObject, ObservableObject {
         installStage = "正在从 \(host) 下载 v\(pendingVersion)"
         lastProgressAt = Date()
         lastProgressBytes = 0
+        transferSpeed = 0
 
         var request = URLRequest(url: url)
         request.timeoutInterval = 30
@@ -360,7 +385,7 @@ final class UpdateChecker: NSObject, ObservableObject {
     }
 
     /// 下载完成后在后台做校验/替换
-    private func stageAndInstall(dmg: URL, version: String) {
+    private func stageAndInstall(file: URL, version: String, kind: ArtifactKind) {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self else { return }
             func report(_ text: String, _ progress: Double) {
@@ -369,45 +394,67 @@ final class UpdateChecker: NSObject, ObservableObject {
                     self.installProgress = progress
                 }
             }
+            /// 这条线路给的东西不能用：还有候选就换线路，没有就报错
+            func retryOrFail(_ message: String) {
+                try? FileManager.default.removeItem(at: file)
+                DispatchQueue.main.async {
+                    if self.candidateIndex < self.candidates.count {
+                        self.startNextCandidate()
+                    } else {
+                        self.fail(message)
+                    }
+                }
+            }
 
             let fm = FileManager.default
             let work = fm.temporaryDirectory.appendingPathComponent("AlienMACUpdate", isDirectory: true)
             try? fm.createDirectory(at: work, withIntermediateDirectories: true)
 
-            // 1. 整包校验
-            report("正在校验安装包", 0.45)
-            let verify = Self.run(["/usr/bin/hdiutil", "verify", dmg.path])
-            guard verify == 0 else {
-                // 这条线路给的不是完整 dmg（镜像返回了错误页之类），换下一条重下
-                try? fm.removeItem(at: dmg)
-                DispatchQueue.main.async {
-                    if self.candidateIndex < self.candidates.count {
-                        self.startNextCandidate()
-                    } else {
-                        self.fail("安装包校验失败（所有线路都试过了）")
-                    }
-                }
-                return
-            }
-
-            // 2. 挂载
-            report("正在挂载安装包", 0.55)
-            let mount = work.appendingPathComponent("mnt")
-            try? fm.removeItem(at: mount)
-            guard Self.run(["/usr/bin/hdiutil", "attach", dmg.path, "-nobrowse", "-readonly", "-quiet", "-mountpoint", mount.path]) == 0 else {
-                return self.fail("挂载安装包失败")
-            }
-            defer { _ = Self.run(["/usr/bin/hdiutil", "detach", mount.path, "-quiet"]) }
-
-            let srcApp = mount.appendingPathComponent("AlienMAC.app")
-            guard fm.fileExists(atPath: srcApp.path) else { return self.fail("安装包里没找到 AlienMAC.app") }
-
-            // 3. 解到暂存目录
-            report("正在准备新版本", 0.65)
             let stage = work.appendingPathComponent("AlienMAC.app")
             try? fm.removeItem(at: stage)
-            guard Self.run(["/usr/bin/ditto", srcApp.path, stage.path]) == 0 else {
-                return self.fail("解压新版本失败")
+
+            switch kind {
+            case .dmg:
+                // 1. 整包校验
+                report("正在校验安装包", 0.45)
+                guard Self.run(["/usr/bin/hdiutil", "verify", file.path]) == 0 else {
+                    return retryOrFail("安装包校验失败（所有线路都试过了）")
+                }
+                // 2. 挂载
+                report("正在挂载安装包", 0.55)
+                let mount = work.appendingPathComponent("mnt")
+                try? fm.removeItem(at: mount)
+                guard Self.run(["/usr/bin/hdiutil", "attach", file.path, "-nobrowse", "-readonly", "-quiet", "-mountpoint", mount.path]) == 0 else {
+                    return self.fail("挂载安装包失败")
+                }
+                let inner = mount.appendingPathComponent("AlienMAC.app")
+                guard fm.fileExists(atPath: inner.path) else {
+                    _ = Self.run(["/usr/bin/hdiutil", "detach", mount.path, "-quiet"])
+                    return self.fail("安装包里没找到 AlienMAC.app")
+                }
+                // 3. 解到暂存目录，随后卸载镜像
+                report("正在准备新版本", 0.65)
+                let ok = Self.run(["/usr/bin/ditto", inner.path, stage.path]) == 0
+                _ = Self.run(["/usr/bin/hdiutil", "detach", mount.path, "-quiet"])
+                guard ok else { return self.fail("解压新版本失败") }
+
+            case .zip:
+                // 1. 解压（ditto 保留签名与扩展属性，zip 里的 .app 解出来仍可 codesign 校验）
+                report("正在解压安装包", 0.55)
+                let unzipped = work.appendingPathComponent("unzip", isDirectory: true)
+                try? fm.removeItem(at: unzipped)
+                try? fm.createDirectory(at: unzipped, withIntermediateDirectories: true)
+                guard Self.run(["/usr/bin/ditto", "-x", "-k", file.path, unzipped.path]) == 0 else {
+                    return retryOrFail("安装包解压失败（所有线路都试过了）")
+                }
+                guard let found = Self.findAppBundle(in: unzipped) else {
+                    return self.fail("安装包里没找到 AlienMAC.app")
+                }
+                report("正在准备新版本", 0.65)
+                guard Self.run(["/usr/bin/ditto", found.path, stage.path]) == 0 else {
+                    return self.fail("解压新版本失败")
+                }
+                try? fm.removeItem(at: unzipped)
             }
 
             // 4. 版本 + 签名双校验，防止半截包
@@ -425,6 +472,11 @@ final class UpdateChecker: NSObject, ObservableObject {
             // 5. 写替换脚本，脚本等本进程退出后换 bundle 再拉起
             report("正在替换并重启", 0.9)
             let target = Self.installTarget()
+            // 提前把「根本没权限写目标目录」挑出来，别等脚本换包失败再回滚，那样用户只看到一句失败
+            let targetParent = target.deletingLastPathComponent()
+            guard fm.isWritableFile(atPath: targetParent.path) else {
+                return self.fail("没有写入 \(targetParent.path) 的权限，请手动下载安装包覆盖")
+            }
             let script = work.appendingPathComponent("selfupdate.sh")
             let scriptBody = """
             #!/bin/bash
@@ -544,6 +596,28 @@ final class UpdateChecker: NSObject, ObservableObject {
         return current
     }
 
+    /// 在解压目录里找 AlienMAC.app：CI 的 zip 把 .app 打在根层，兜底再递归找一层
+    static func findAppBundle(in dir: URL) -> URL? {
+        let fm = FileManager.default
+        let direct = dir.appendingPathComponent("AlienMAC.app")
+        if fm.fileExists(atPath: direct.path) { return direct }
+        guard let enumerator = fm.enumerator(at: dir, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) else {
+            return nil
+        }
+        for case let url as URL in enumerator where url.pathExtension == "app" { return url }
+        return nil
+    }
+
+    /// 把秒数写成「1 分 20 秒」这种人读形式
+    static func etaText(_ seconds: Double) -> String {
+        let total = Int(seconds.rounded())
+        if total < 60 { return "\(total) 秒" }
+        let minutes = total / 60
+        let rest = total % 60
+        if minutes < 60 { return rest == 0 ? "\(minutes) 分" : "\(minutes) 分 \(rest) 秒" }
+        return "\(minutes / 60) 小时 \(minutes % 60) 分"
+    }
+
     static func run(_ args: [String]) -> Int32 {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: args[0])
@@ -578,16 +652,30 @@ extension UpdateChecker: URLSessionDownloadDelegate {
         let ratio = Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)
         let now = Date()
         DispatchQueue.main.async {
-            self.lastProgressAt = now
-            self.lastProgressBytes = totalBytesWritten
-            self.installStage = "正在从 \(self.currentHost) 下载 \(ByteCountFormatter.string(fromByteCount: totalBytesWritten, countStyle: .file)) / \(ByteCountFormatter.string(fromByteCount: totalBytesExpectedToWrite, countStyle: .file))"
+            // 这一行要让人看得出“确实在动”：带速度、带剩余时间，而不是只有两个数字慢慢变大
+            let elapsed = now.timeIntervalSince(self.lastProgressAt)
+            let delta = totalBytesWritten - self.lastProgressBytes
+            if elapsed > 0.8 {
+                self.transferSpeed = Double(delta) / elapsed
+                self.lastProgressAt = now
+                self.lastProgressBytes = totalBytesWritten
+            }
+            let fmt = { (bytes: Int64) in ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) }
+            var stage = "正在从 \(self.currentHost) 下载 \(fmt(totalBytesWritten)) / \(fmt(totalBytesExpectedToWrite))"
+            if self.transferSpeed > 1024 {
+                stage += " · \(fmt(Int64(self.transferSpeed)))/s"
+                let left = Double(totalBytesExpectedToWrite - totalBytesWritten) / self.transferSpeed
+                if left.isFinite, left > 0, left < 3600 { stage += " · 约剩 \(Self.etaText(left))" }
+            }
+            self.installStage = stage
             self.installProgress = min(ratio * 0.4, 0.4)
         }
     }
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
+        let suffix = pendingKind.rawValue
         let keep = FileManager.default.temporaryDirectory
-            .appendingPathComponent("AlienMAC-\(pendingVersion).dmg")
+            .appendingPathComponent("AlienMAC-\(pendingVersion).\(suffix)")
         try? FileManager.default.removeItem(at: keep)
         do { try FileManager.default.moveItem(at: location, to: keep) } catch {
             return fail("下载文件保存失败：\(error.localizedDescription)")
@@ -595,7 +683,7 @@ extension UpdateChecker: URLSessionDownloadDelegate {
         session.invalidateAndCancel()
         DispatchQueue.main.async { self.stopWatching() }
         installSession = nil
-        stageAndInstall(dmg: keep, version: pendingVersion)
+        stageAndInstall(file: keep, version: pendingVersion, kind: pendingKind)
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {

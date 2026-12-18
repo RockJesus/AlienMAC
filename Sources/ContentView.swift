@@ -2225,8 +2225,8 @@ struct ContentView: View {
                     Label("更新怎么走", systemImage: "shippingbox")
                         .font(.system(size: 12.5 * AppTheme.fontScale, weight: .semibold))
                         .foregroundColor(.secondary)
-                    updateInfoRow("arrow.down.circle", "dmg 安装包会覆盖 /Applications/AlienMAC.app，装完自动重启，灯效设置保持不变")
-                    updateInfoRow("clock.arrow.circlepath", "启动时自动检查每 12 小时一次；也可以在这里手动点「检查更新」")
+                    updateInfoRow("arrow.down.circle", "安装包（zip / dmg）会覆盖 /Applications/AlienMAC.app，装完自动重启，灯效设置保持不变")
+                    updateInfoRow("clock.arrow.circlepath", "启动时自动检查一次，运行中每 6 小时再查；也可以在这里手动点「检查更新」")
                     updateInfoRow("checkmark.seal", "包里带签名哈希，下载后先校验再替换，装坏了可以用 ZIP 手动覆盖")
                 }
                 .padding(14)
@@ -2256,7 +2256,7 @@ struct ContentView: View {
 
             HStack(spacing: 10) {
                 Button("打开发布页") { updater.openReleasePage() }
-                Button("下载 dmg 到浏览器") { updater.openDownloadPage() }
+                Button("下载安装包到浏览器") { updater.openDownloadPage() }
                 Spacer()
                 if case .available = updater.state {
                     Button("稍后") { showUpdate = false }
