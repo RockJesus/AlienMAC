@@ -1,10 +1,19 @@
-# AlienMAC
+<p align="center">
+  <img src="Docs/images/logo.png" alt="AlienMAC" width="140">
+</p>
 
-**在 macOS 上控制 Alienware 17 R4 的 AlienFX 灯效。** 纯用户态 IOKit HID 实现，不需要 kext、不用关 SIP，为黑苹果环境打磨。
+<h1 align="center">AlienMAC</h1>
 
-[![platform](https://img.shields.io/badge/platform-macOS%2013%2B-blue)](https://github.com/RockJesus/AlienMAC/releases)
-[![swift](https://img.shields.io/badge/Swift-5.9-orange)](https://github.com/RockJesus/AlienMAC)
-[![license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+<p align="center">
+  在 macOS 上控制 Alienware 17 R4 的 AlienFX 灯效。<br>
+  纯用户态 IOKit HID 实现，不需要 kext、不用关 SIP，为黑苹果环境打磨。
+</p>
+
+<p align="center">
+  <a href="https://github.com/RockJesus/AlienMAC/releases"><img src="https://img.shields.io/badge/platform-macOS%2013%2B-blue" alt="platform"></a>
+  <a href="https://github.com/RockJesus/AlienMAC"><img src="https://img.shields.io/badge/Swift-5.9-orange" alt="swift"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="license"></a>
+</p>
 
 ![AlienMAC 主界面](Docs/screenshots/hero.jpg)
 
