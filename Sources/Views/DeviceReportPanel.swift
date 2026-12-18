@@ -2,7 +2,7 @@
 //  DeviceReportPanel.swift
 //  AlienMAC
 //
-//  右下角「提交设备」浮层。用户点一下 → 一次采集本机全部可接入设备（机身 + 外设 + 显示器 + 音频）
+//  右下角「提交设备」浮层。用户点一下 → 一次采集本机全部可接入设备（机身 + 外设 + 显示器 + USB/蓝牙设备树）
 //  → 分类清单预览 → 三种出口：复制 / 存桌面 / 直接打开预填好的 GitHub issue。
 //  不弹独立窗口，全部内嵌在当前界面右下角。
 //
@@ -154,6 +154,26 @@ struct DeviceReportPanel: View {
             if let machine = payload?.system["chassisType"], !machine.isEmpty {
                 row("机箱", machine)
             }
+            if let auth = payload?.system["bluetoothAuth"], auth != "已授权" {
+                HStack(spacing: 6) {
+                    Text("蓝牙授权：\(auth)")
+                        .font(.system(size: 10 * AppTheme.fontScale))
+                        .foregroundStyle(.orange)
+                    Button {
+                        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Bluetooth") {
+                            NSWorkspace.shared.open(url)
+                        }
+                    } label: {
+                        Text("去打开")
+                            .font(.system(size: 9.5 * AppTheme.fontScale, weight: .medium))
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background(Capsule().fill(Color.orange.opacity(0.2)))
+                    }
+                    .buttonStyle(.plain)
+                    Spacer(minLength: 0)
+                }
+            }
             if let candidates = payload?.modelMatch["candidates"], !candidates.isEmpty {
                 // 同一个 PID 对上多款机器时把候选亮出来，别让人以为已经认准了
                 row("候选机型", candidates)
@@ -215,7 +235,7 @@ struct DeviceReportPanel: View {
             // 只在 USB 树里出现、不暴露 HID 的设备（耳机、集线器、扩展坞）单独补一行
             for usb in (payload.usb ?? []) where usb.kind == kind && !usb.inHID {
                 rows.append(DeviceRow(title: "\(kind) · \(usb.product)",
-                                      detail: "\(usb.vid):\(usb.pid) · USB \(usb.speed) · \(usb.deviceClass)"))
+                                      detail: "\(usb.vid):\(usb.pid) · USB \(usb.speed) · \(usb.deviceClass) · 第 \(usb.depth) 级"))
             }
             for bt in (payload.bluetooth ?? []) where bt.kind == kind {
                 var detail = "蓝牙 · \(bt.classOfDevice)"

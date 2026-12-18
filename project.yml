@@ -47,7 +47,7 @@ targets:
         INFOPLIST_FILE: Resources/Info.plist
         CODE_SIGN_ENTITLEMENTS: Resources/AlienMAC.entitlements
         # 链接 IOKit 框架
-        OTHER_LDFLAGS: "-framework IOKit -framework CoreFoundation -framework Carbon -framework Network -framework CryptoKit -framework AudioToolbox -framework AVFoundation -framework IOBluetooth -framework CoreAudio"
+        OTHER_LDFLAGS: "-framework IOKit -framework CoreFoundation -framework Carbon -framework Network -framework CryptoKit -framework AudioToolbox -framework AVFoundation -framework IOBluetooth -framework CoreAudio -framework CoreBluetooth"
         # 禁用沙盒可提高 HID 访问兼容性（黑苹果推荐）
         # 如需上架 Mac App Store 则开启沙盒
         # ENABLE_APP_SANDBOX: NO
@@ -55,6 +55,7 @@ targets:
       - sdk: IOKit.framework
       - sdk: CoreFoundation.framework
       - sdk: IOBluetooth.framework
+      - sdk: CoreBluetooth.framework
       # 只建立构建依赖，不链接、不自动 embed：helper 由下面的 script phase
       # 拷进 Contents/MacOS 并单独签名，位置与 build-clt.sh 保持一致。
       - target: AlienMACFanHelper

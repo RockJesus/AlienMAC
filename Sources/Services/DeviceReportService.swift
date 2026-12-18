@@ -74,7 +74,8 @@ enum DeviceReportService {
         if let smbios = SMBIOS.type1Summary() { system["smbios"] = smbios }
         // 机箱类型比 hw.model 可靠：黑苹果常把 SMBIOS 改成 iMac，机箱仍报笔记本
         if let chassisType = SMBIOS.chassisType() {
-            system["chassisType"] = "\(chassisType.text)（代码 \(chassisType.code)）"
+            system["bluetoothAuth"] = DeviceInventory.bluetoothAuthText()
+        system["chassisType"] = "\(chassisType.text)（代码 \(chassisType.code)）"
         }
         if let kind = SMBIOS.machineKind() { system["machineKind"] = kind }
         system["cores"] = "\(ProcessInfo.processInfo.processorCount)（逻辑 \(ProcessInfo.processInfo.activeProcessorCount)）"
@@ -178,7 +179,7 @@ enum DeviceReportService {
                                    role: role, catalog: d.catalog)
         }
 
-        return DeviceReportPayload(
+        let payload = DeviceReportPayload(
             generatedAt: ISO8601DateFormatter().string(from: Date()),
             appVersion: AppVersion.full,
             system: system,
@@ -194,6 +195,9 @@ enum DeviceReportService {
             hid: hid,
             note: "一次采集覆盖机身与全部可接入 HID 外设（键盘/鼠标/耳机/显示器等）；只含设备识别字段，不含序列号、UUID、用户名、路径、按键与剪贴板内容。"
         )
+        // 存一份快照（只留最近 3 份）并算出与上次的差异，摘要里会带出来
+        saveSnapshot(payload)
+        return payload
     }
 
     /// 分类一行摘要，面板和 issue 标题都用它
@@ -342,15 +346,95 @@ enum DeviceReportService {
             let nonHID = usb.filter { !$0.inHID }.count
             lines.append("**USB 设备树**：\(usb.count) 台（其中未走 HID \(nonHID) 台）")
         }
+        if let auth = payload.system["bluetoothAuth"], auth != "已授权" {
+            lines.append("**蓝牙授权**：\(auth)（在「系统设置 › 隐私与安全性 › 蓝牙」里允许本 App 才能读到已配对设备）")
+        }
         if let bt = payload.bluetooth, !bt.isEmpty {
             lines.append("**蓝牙已配对**：\(bt.count) 台")
         } else {
             lines.append("**蓝牙**：未读到已配对设备（首次采集需在系统弹窗允许「蓝牙」访问）")
         }
+        if let usb = payload.usb, !usb.isEmpty {
+            // 按层级缩进，多级 Hub 下也能看出谁挂在谁下面
+            lines.append("")
+            lines.append("**USB 拓扑**：")
+            for device in usb.prefix(24) {
+                let indent = String(repeating: "　", count: min(device.depth, 4))
+                let mark = device.inHID ? "" : "（非 HID）"
+                lines.append("\(indent)└ \(device.product) \(device.vid):\(device.pid) \(device.speed)\(mark)")
+            }
+        }
+        if let diff = lastDiff, !diff.isEmpty { lines.append("**较上次**：\(diff)") }
         if let mac = payload.system["macOS"] { lines.append("**系统**：\(mac)") }
         if let ms = payload.captureMS { lines.append("**采集耗时**：\(ms) ms") }
         lines.append("")
         return lines.joined(separator: "\n")
+    }
+
+    /// 上一次采集与这一次的差异文字（进程内缓存，供摘要与面板复用）
+    private(set) static var lastDiff: String?
+
+    private static func snapshotsDir() -> URL? {
+        guard let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
+        let dir = base.appendingPathComponent("AlienMAC/DeviceReports", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    /// 一台设备在差异比较里的身份串（不含序列号，只用分类 + 名字 + VID:PID）
+    private static func deviceKeys(_ payload: DeviceReportPayload) -> Set<String> {
+        var keys = Set<String>()
+        for device in payload.devices ?? [] {
+            keys.insert("\(device.kind)|\(device.product)|\(device.vid):\(device.pid)")
+        }
+        for display in payload.displays ?? [] {
+            keys.insert("\(display.kind)|\(display.name)|\(display.vendor):\(display.model)")
+        }
+        for usb in payload.usb ?? [] where !usb.inHID {
+            keys.insert("\(usb.kind)|\(usb.product)|\(usb.vid):\(usb.pid)")
+        }
+        for bt in payload.bluetooth ?? [] {
+            keys.insert("\(bt.kind)|\(bt.name)|蓝牙")
+        }
+        return keys
+    }
+
+    private static func readSnapshotKeys(_ url: URL) -> Set<String>? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        guard let payload = try? decoder.decode(DeviceReportPayload.self, from: data) else { return nil }
+        return deviceKeys(payload)
+    }
+
+    /// 落一份快照，只保留最近 3 份；同时算出与上一份的差异
+    static func saveSnapshot(_ payload: DeviceReportPayload) {
+        guard let dir = snapshotsDir() else { return }
+        let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey]))?
+            .filter { $0.lastPathComponent.hasPrefix("snap-") }
+            .sorted { $0.lastPathComponent > $1.lastPathComponent } ?? []
+        let previousKeys = files.first.flatMap { readSnapshotKeys($0) }
+
+        if let previousKeys {
+            let current = deviceKeys(payload)
+            let added = current.subtracting(previousKeys)
+            let removed = previousKeys.subtracting(current)
+            var parts: [String] = []
+            if !added.isEmpty { parts.append("新增 \(added.count) 台（\(added.prefix(3).map { $0.components(separatedBy: "|")[1] }.joined(separator: "、"))）") }
+            if !removed.isEmpty { parts.append("移除 \(removed.count) 台（\(removed.prefix(3).map { $0.components(separatedBy: "|")[1] }.joined(separator: "、"))）") }
+            lastDiff = parts.isEmpty ? "与上次一致" : parts.joined(separator: " · ")
+        } else {
+            lastDiff = nil
+        }
+
+        let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
+        let file = dir.appendingPathComponent("snap-\(stamp).json")
+        _ = write(payload, to: file)
+        // 只留最近 3 份
+        let all = ((try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [])
+            .filter { $0.lastPathComponent.hasPrefix("snap-") }
+            .sorted { $0.lastPathComponent > $1.lastPathComponent }
+        for old in all.dropFirst(3) { try? FileManager.default.removeItem(at: old) }
     }
 
     /// 存进任意路径（无界面导出 / 自测用）

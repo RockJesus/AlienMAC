@@ -24,6 +24,7 @@ import AppKit
 import CoreGraphics
 import IOKit.hid
 import IOBluetooth
+import CoreBluetooth
 
 // MARK: - 数据结构
 
@@ -90,6 +91,8 @@ struct InventoryUSB: Codable, Hashable {
     var deviceClass: String
     /// 这台 USB 设备是否也在 HID 清单里（true 表示可操作的那份在 HID 里）
     var inHID: Bool
+    /// 拓扑层级：0 = 直接挂在控制器/根 Hub 上，1 = 挂在一级 Hub 下，依此类推
+    var depth: Int
 }
 
 /// 一台已配对的蓝牙设备（地址不采集）
@@ -595,7 +598,9 @@ enum DeviceInventory {
                 guard vid != 0 || pid != 0 else { continue }
                 let product = str("USB Product Name")
                 let manufacturer = str("USB Vendor Name")
-                let key = String(format: "%04X:%04X:%@", vid, pid, product)
+                // 同型号两台设备（比如两个一样的 Hub）物理位置不同，层级要参与去重
+                let depth = usbDepth(service)
+                let key = String(format: "%04X:%04X:%@:%d", vid, pid, product, depth)
                 guard seen.insert(key).inserted else { continue }
 
                 let hidHit = hidDevices.first { $0.vid == String(format: "%04X", vid) && $0.pid == String(format: "%04X", pid) }
@@ -611,7 +616,8 @@ enum DeviceInventory {
                     bcdDevice: String(format: "0x%04X", int("bcdDevice")),
                     speed: usbSpeed(int("Device Speed")),
                     deviceClass: usbClassText(deviceClass),
-                    inHID: hidHit != nil
+                    inHID: hidHit != nil,
+                    depth: depth
                 ))
             }
         }
@@ -620,6 +626,43 @@ enum DeviceInventory {
             let ri = kindOrder.firstIndex(of: rhs.kind) ?? 99
             if li != ri { return li < ri }
             return lhs.product.localizedStandardCompare(rhs.product) == .orderedAscending
+        }
+    }
+
+    /// 往上数还有几级 USB 设备在祖先链上（Hub 越多层数越大）
+    private static func usbDepth(_ service: io_registry_entry_t) -> Int {
+        var depth = 0
+        var current = service
+        IOObjectRetain(current)
+        while depth < 8 {
+            var parent: io_registry_entry_t = 0
+            guard IORegistryEntryGetParentEntry(current, kIOServicePlane, &parent) == KERN_SUCCESS, parent != 0 else {
+                IOObjectRelease(current)
+                return depth
+            }
+            var buffer = [CChar](repeating: 0, count: 128)
+            IOObjectGetClass(parent, &buffer)
+            let name = String(cString: buffer)
+            IOObjectRelease(current)
+            current = parent
+            if name == "IOUSBHostDevice" || name == "IOUSBDevice" {
+                depth += 1
+            } else if name == "IOUSBHostController" || name == "AppleUSBHostController" || name == "IOUSBController" {
+                break
+            }
+        }
+        IOObjectRelease(current)
+        return depth
+    }
+
+    /// 蓝牙授权状态：没授权时 pairedDevices() 只会静默返回空，必须单独说清楚
+    static func bluetoothAuthText() -> String {
+        switch CBCentralManager.authorization {
+        case .allowedAlways: return "已授权"
+        case .denied: return "已拒绝"
+        case .restricted: return "受限"
+        case .notDetermined: return "未决定"
+        @unknown default: return "未知"
         }
     }
 
