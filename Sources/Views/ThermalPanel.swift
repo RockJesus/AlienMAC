@@ -2,6 +2,9 @@ import SwiftUI
 import AppKit
 
 struct ThermalPanel: View {
+    /// true = 内嵌到灯效页二级 tab（外层已有滚动区，自己不再套 ScrollView）
+    var inline: Bool = false
+
     static let tempRange: ClosedRange<Double> = 30...100
     @State private var snap = SMCReader.Snapshot()
     @State private var lastUpdated = Date()
@@ -71,89 +74,18 @@ struct ThermalPanel: View {
     }
 
     var body: some View {
-        ScrollView(.vertical) {
-            VStack(alignment: .leading, spacing: PanelMetrics.cardSpacing) {
-                PanelPageHeader(title: "散热与传感器",
-                                subtitle: "\(snap.machineClass) · SMC 全键扫描 \(snap.scannedKeys) 键 · \(Int(sampleSeconds)) 秒采样") {
-                    Text(lastUpdated.formatted(date: .omitted, time: .standard))
-                        .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
-                        .foregroundColor(.secondary)
+        Group {
+            if inline {
+                contentBody
+                    .padding(.top, 4)
+                    .padding(.bottom, PanelMetrics.bottomInset)
+            } else {
+                ScrollView(.vertical) {
+                    contentBody
+                        .padding(PanelMetrics.pagePadding)
+                        .panelScrollGutter()
                 }
-
-                if !hasAnyReading {
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text("这台机器没读到 SMC 温度/风扇键")
-                            .font(.system(size: 12.5 * AppTheme.fontScale, weight: .semibold))
-                            .foregroundColor(.orange)
-                        Text("已按 #KEY 逐索引枚举全表，对温度、转速、功耗、电压逐键解码，电池与适配器另走 IOKit 的电池节点；全部读空说明这台机器确实没有对外暴露这些传感器，面板不会编造数值。")
-                            .font(.system(size: 11 * AppTheme.fontScale))
-                            .foregroundColor(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.orange.opacity(0.10)))
-                }
-
-                temperatureOverview
-
-                cpuUsageSection
-
-                networkSection
-
-                processSection
-
-                systemInfoSection
-
-                if !snap.allTemps.isEmpty {
-                    allTempsSection
-                }
-
-                if !snap.cpuCores.isEmpty {
-                    section(title: "CPU 核心", trailing: "\(snap.cpuCores.count) 路") {
-                        HStack(spacing: 8) {
-                            ForEach(snap.cpuCores) { core in
-                                coreCell(core)
-                            }
-                        }
-                    }
-                }
-
-                // 有风扇时它已经在「其它传感器 · 风扇」类里；没风扇的机型才单独给说明卡
-                if snap.fans.isEmpty, snap.fanKeysPresent == false, snap.scannedKeys > 30 {
-                    // 键表里连 F0Ac 都没有：这是无风扇机型（MacBook Air 全系、部分 M 系无风扇
-                    // 设计），不是读取失败。照实说明，别让用户以为传感器坏了。
-                    fanlessCard
-                }
-
-                if !otherGroups.isEmpty {
-                    otherSensorsSection
-                }
-
-                chartSection
-
-                systemControlSection
-
-                fanControlSection
-
-                gpuModeSection
-
-                fnKeySection
-
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("AWCC 三段曲线口径")
-                        .font(.system(size: 12.5 * AppTheme.fontScale, weight: .semibold))
-                    Text("初始温度→初始转速、中段温度→中段转速、终止温度→终止转速，另可固定 RPM。默认情况下 AlienMAC 只读取并展示；主动接管风扇需在上方「风扇受控」区块手动选档，受 20 秒间隔与回读校验门控，异常即停写。")
-                        .font(.system(size: 11.5 * AppTheme.fontScale))
-                        .foregroundColor(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .panelCard()
-
-                readReport
             }
-            .padding(PanelMetrics.pagePadding)
-            .panelScrollGutter()
         }
         .onAppear {
             // 截图 / 自检用的直达开关：两个折叠区一次性展开，省得手点
@@ -179,6 +111,90 @@ struct ThermalPanel: View {
             timer = nil
             activityObservers.forEach { NotificationCenter.default.removeObserver($0) }
             activityObservers.removeAll()
+        }
+    }
+
+    /// 面板正文：独立页时自己套 ScrollView，内嵌到灯效页时由外层滚动区承载
+    private var contentBody: some View {
+        VStack(alignment: .leading, spacing: PanelMetrics.cardSpacing) {
+            PanelPageHeader(title: "散热与传感器",
+                            subtitle: "\(snap.machineClass) · SMC 全键扫描 \(snap.scannedKeys) 键 · \(Int(sampleSeconds)) 秒采样") {
+                Text(lastUpdated.formatted(date: .omitted, time: .standard))
+                    .font(.system(size: 10.5 * AppTheme.fontScale, design: .monospaced))
+                    .foregroundColor(.secondary)
+            }
+
+            if !hasAnyReading {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("这台机器没读到 SMC 温度/风扇键")
+                        .font(.system(size: 12.5 * AppTheme.fontScale, weight: .semibold))
+                        .foregroundColor(.orange)
+                    Text("已按 #KEY 逐索引枚举全表，对温度、转速、功耗、电压逐键解码，电池与适配器另走 IOKit 的电池节点；全部读空说明这台机器确实没有对外暴露这些传感器，面板不会编造数值。")
+                        .font(.system(size: 11 * AppTheme.fontScale))
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.orange.opacity(0.10)))
+            }
+
+            temperatureOverview
+
+            cpuUsageSection
+
+            networkSection
+
+            processSection
+
+            systemInfoSection
+
+            if !snap.allTemps.isEmpty {
+                allTempsSection
+            }
+
+            if !snap.cpuCores.isEmpty {
+                section(title: "CPU 核心", trailing: "\(snap.cpuCores.count) 路") {
+                    HStack(spacing: 8) {
+                        ForEach(snap.cpuCores) { core in
+                            coreCell(core)
+                        }
+                    }
+                }
+            }
+
+            // 有风扇时它已经在「其它传感器 · 风扇」类里；没风扇的机型才单独给说明卡
+            if snap.fans.isEmpty, snap.fanKeysPresent == false, snap.scannedKeys > 30 {
+                // 键表里连 F0Ac 都没有：这是无风扇机型（MacBook Air 全系、部分 M 系无风扇
+                // 设计），不是读取失败。照实说明，别让用户以为传感器坏了。
+                fanlessCard
+            }
+
+            if !otherGroups.isEmpty {
+                otherSensorsSection
+            }
+
+            chartSection
+
+            systemControlSection
+
+            fanControlSection
+
+            gpuModeSection
+
+            fnKeySection
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("AWCC 三段曲线口径")
+                    .font(.system(size: 12.5 * AppTheme.fontScale, weight: .semibold))
+                Text("初始温度→初始转速、中段温度→中段转速、终止温度→终止转速，另可固定 RPM。默认情况下 AlienMAC 只读取并展示；主动接管风扇需在上方「风扇受控」区块手动选档，受 20 秒间隔与回读校验门控，异常即停写。")
+                    .font(.system(size: 11.5 * AppTheme.fontScale))
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .panelCard()
+
+            readReport
         }
     }
 

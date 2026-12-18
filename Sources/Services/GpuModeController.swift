@@ -68,7 +68,10 @@ final class GpuModeController: ObservableObject {
         // 启动时若 NVRAM 已有标记，视为「待重启由 OC 加载」状态回显；
         // macOS 26 读不出独显拓扑，不做方向回滚（见 detectActualIsDiscrete）。
         if let marked { pendingReboot = marked }
-        refreshOcStatus()
+        // OC 状态要走提权 XPC，同步调用会泵一次 runloop；若此时正好在求值 SwiftUI body
+        // （比如 App 启动就直接落在灯效页的散热 tab），就会重入本单例的 dispatch_once 崩溃。
+        // 因此这里只做延后查询，init 内不碰 XPC。
+        DispatchQueue.main.async { [weak self] in self?.refreshOcStatus() }
     }
 
     // MARK: - 读取
@@ -79,33 +82,16 @@ final class GpuModeController: ObservableObject {
     }
 
     private static func readMark() -> GpuMode? {
-        let pipe = Pipe()
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/usr/sbin/nvram")
-        p.arguments = ["-p"]
-        p.standardOutput = pipe
-        p.standardError = Pipe()
-        guard runProcess(p) == 0 else { return nil }
-        let out = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-        for line in out.split(separator: "\n") where line.hasPrefix(nvramKey) {
-            let parts = line.split(separator: "\t")
-            if let value = parts.last { return GpuMode(rawValue: String(value)) }
-        }
-        return nil
-    }
-
-    /// 带 3 秒超时的子进程等待，避免 nvram 卡住主线程；仅供只读读取使用。
-    private static func runProcess(_ p: Process) -> Int32 {
-        do { try p.run() } catch { return -1 }
-        let deadline = Date().addingTimeInterval(3)
-        while p.isRunning, Date() < deadline {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
-        }
-        if p.isRunning {
-            p.terminate()
-            return -2
-        }
-        return p.terminationStatus
+        // 直接读 IORegistry 的 IODeviceTree:/options，不再拉起 nvram 子进程：
+        // 旧实现用 RunLoop.current.run(until:) 等子进程退出，在求值 SwiftUI body 期间泵 runloop，
+        // 会重入本单例的 dispatch_once 直接触发 ud2（EXC_BAD_INSTRUCTION）。这里只做一次只读查表。
+        let entry = IORegistryEntryFromPath(kIOMainPortDefault, "IODeviceTree:/options")
+        guard entry != 0 else { return nil }
+        defer { IOObjectRelease(entry) }
+        guard let raw = IORegistryEntryCreateCFProperty(entry, nvramKey as CFString, kCFAllocatorDefault, 0)?
+            .takeRetainedValue() as? Data else { return nil }
+        let value = String(decoding: raw, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        return GpuMode(rawValue: value)
     }
 
     /// 异步回读 OC 配置状态：是否屏蔽独显、是否有基线备份。

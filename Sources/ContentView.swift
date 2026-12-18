@@ -16,7 +16,7 @@ extension Notification.Name {
 
 /// 右侧竖排一级入口（原顶栏那一排按钮）
 enum SidebarPage: String, CaseIterable, Identifiable {
-    case light, touchpad, keys, presets, models, peripherals, thermal, vision, lan, sendspin, settings, debug
+    case light, touchpad, keys, presets, models, peripherals, vision, lan, sendspin, settings, debug
 
     var id: String { rawValue }
 
@@ -31,7 +31,6 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .presets: return "预设"
         case .models: return "机型"
         case .peripherals: return "外设"
-        case .thermal: return "散热"
         case .vision: return "视觉"
         case .lan: return "局域网"
         case .sendspin: return "扬声器"
@@ -48,7 +47,6 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .presets: return "square.grid.2x2"
         case .models: return "laptopcomputer.and.arrow.down"
         case .peripherals: return "keyboard.badge.ellipsis"
-        case .thermal: return SFSymbolPick.first(["thermometer.medium", "thermometer"])
         case .vision: return "eye"
         case .lan: return "network"
         case .sendspin: return "hifispeaker.fill"
@@ -94,7 +92,7 @@ struct ContentView: View {
             // 机型已并入调试页，旧入口回落到调试页
             if raw == "models" { return .debug }
             // 触摸板 / 按键已并入灯效页，旧入口落到灯效页
-            if raw == "touchpad" || raw == "keys" { return .light }
+            if raw == "touchpad" || raw == "keys" || raw == "thermal" { return .light }
             if raw == "compat" { return .debug }
             if let p = SidebarPage(rawValue: raw) { return p }
         }
@@ -119,6 +117,7 @@ struct ContentView: View {
         let pageRaw = ProcessInfo.processInfo.environment["ALIENMAC_PAGE"]
         if pageRaw == "touchpad" { return .touchpad }
         if pageRaw == "keys" { return .keys }
+        if pageRaw == "thermal" { return .thermal }
         return .fx
     }()
     @State private var showDebug = false
@@ -162,14 +161,16 @@ struct ContentView: View {
             LaptopSceneNSView.shared?.focusTouchpad()
         case .keys:
             LaptopSceneNSView.shared?.focusKeyboard()
-        case .fx, .presets:
+        case .fx, .presets, .thermal:
             LaptopSceneNSView.shared?.clearDetailFocus()
         }
     }
 
     /// 灯区描边只在编辑灯效的页面出现
     private func syncOutlines() {
-        let editing = (page == .light && module != .presets) || SidebarPage.outlinePages.contains(page)
+        // 二级 tab 里只有真正在编辑灯区的三个才画描边（预设 / 散热都不画）
+        let lightingTabs: Set<AlienModule> = [.fx, .touchpad, .keys]
+        let editing = (page == .light && lightingTabs.contains(module)) || SidebarPage.outlinePages.contains(page)
         if viewModel.outlinesEnabled != editing { viewModel.outlinesEnabled = editing }
     }
 
@@ -980,6 +981,11 @@ struct ContentView: View {
                             keyMapSheet
                         case .presets:
                             presetsPane(inline: true)
+                        case .thermal:
+                            ThermalPanel(inline: true)
+                                .padding(.horizontal, PanelMetrics.pagePadding)
+                                .padding(.top, 4)
+                                .padding(.bottom, PanelMetrics.bottomInset)
                         }
                     }
                 }
@@ -1010,8 +1016,6 @@ struct ContentView: View {
                     AWCCModelLibraryView()
                 case .peripherals:
                     PeripheralPanel(startPage: .console)
-                case .thermal:
-                    ThermalPanel()
                 case .vision:
                     VisionPanel()
                 case .lan:
