@@ -31,7 +31,7 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .presets: return "预设"
         case .models: return "机型"
         case .peripherals: return "外设"
-        case .vision: return "视觉"
+        case .vision: return "视听"
         case .lan: return "网络"
         case .sendspin: return "扬声器"
         case .settings: return "设置"
@@ -56,7 +56,7 @@ enum SidebarPage: String, CaseIterable, Identifiable {
     }
 }
 
-/// 视觉页的二级 tab：摄像头 / 扬声器（扬声器原先是左侧一级入口，现并入视觉页）
+/// 视听页（原「视觉」）的二级 tab：摄像头 / 扬声器（扬声器原先是左侧一级入口，现并入视听页）
 enum VisionTab: String, CaseIterable, Identifiable {
     case camera, speaker
 
@@ -122,7 +122,7 @@ struct ContentView: View {
             // 触摸板 / 按键已并入灯效页，旧入口落到灯效页
             if raw == "touchpad" || raw == "keys" || raw == "thermal" { return .light }
             if raw == "compat" { return .debug }
-            // 扬声器已并入视觉页二级 tab，旧入口落到视觉页
+            // 扬声器已并入视听页二级 tab，旧入口落到视听页
             if raw == "sendspin" { return .vision }
             if let p = SidebarPage(rawValue: raw) { return p }
         }
@@ -1106,7 +1106,7 @@ struct ContentView: View {
         }
     }
 
-    /// 视觉页二级 tab：摄像头 / 扬声器
+    /// 视听页二级 tab：摄像头 / 扬声器
     private var visionTabs: some View {
         HStack(spacing: 8) {
             GlassPillGroup {
