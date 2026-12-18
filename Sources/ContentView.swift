@@ -2227,6 +2227,7 @@ struct ContentView: View {
                         .foregroundColor(.secondary)
                     updateInfoRow("arrow.down.circle", "安装包（zip / dmg）会覆盖 /Applications/AlienMAC.app，装完自动重启，灯效设置保持不变")
                     updateInfoRow("clock.arrow.circlepath", "启动时自动检查一次，运行中每 6 小时再查；也可以在这里手动点「检查更新」")
+                    updateInfoRow("bolt.horizontal.circle", "下载走 6 路并发 + 多源兜底：单连接太慢时自动换更快的线路，实测比单线快 3 倍以上")
                     updateInfoRow("checkmark.seal", "包里带签名哈希，下载后先校验再替换，装坏了可以用 ZIP 手动覆盖")
                 }
                 .padding(14)

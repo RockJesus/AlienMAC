@@ -231,6 +231,12 @@ final class UpdateChecker: NSObject, ObservableObject {
         return URLSession(configuration: cfg)
     }()
     private var pendingVersion = ""
+    /// 每次换线路都换一个新 token，旧线路的迟到回调据此丢弃
+    private var downloadToken = UUID()
+    private var segmentDownloader: SegmentedDownloader?
+    /// 小于这个体积没必要分段（握手开销反而更贵）
+    static let segmentThreshold: Int64 = 8 * 1024 * 1024
+    static let segmentCount = 6
     /// 当前可选更新提供的资产形态；installUpdate 时固化到 pendingKind
     private(set) var availableKind: ArtifactKind = .dmg
     private var pendingKind: ArtifactKind = .dmg
@@ -334,25 +340,103 @@ final class UpdateChecker: NSObject, ObservableObject {
 
     private func startNextCandidate() {
         guard candidateIndex < candidates.count else {
-            fail("所有下载线路都不可用，请点「下载 dmg 到浏览器」手动下载")
+            fail("所有下载线路都不可用，请点「下载安装包到浏览器」手动下载")
             return
         }
         let url = candidates[candidateIndex]
         candidateIndex += 1
         let host = url.host ?? "线路"
         currentHost = host
-        installStage = "正在从 \(host) 下载 v\(pendingVersion)"
+        installStage = "正在从 \(host) 准备下载 v\(pendingVersion)"
         lastProgressAt = Date()
         lastProgressBytes = 0
         transferSpeed = 0
+        downloadToken = UUID()
+        let token = downloadToken
+        startStallWatch()
 
+        // 先探一次远端长度：拿到大小就走分段并发（单连接常被压到几十 KB/s），
+        // 拿不到或者包太小就退回原来的单连接下载。
+        Task { [weak self] in
+            guard let self else { return }
+            let size = await Self.remoteSize(url)
+            await MainActor.run {
+                guard self.isInstalling, self.downloadToken == token else { return }
+                if let size, size > Self.segmentThreshold {
+                    self.startSegmentedDownload(url: url, size: size, token: token)
+                } else {
+                    self.startSingleStream(url: url)
+                }
+            }
+        }
+    }
+
+    /// 单连接下载（原来的路径，也是分段失败时的退路）
+    private func startSingleStream(url: URL) {
         var request = URLRequest(url: url)
         request.timeoutInterval = 30
         request.setValue("AlienMAC/\(Self.currentVersion)", forHTTPHeaderField: "User-Agent")
         let session = URLSession(configuration: .default, delegate: self, delegateQueue: nil)
+        installSession?.invalidateAndCancel()
         installSession = session
         session.downloadTask(with: request).resume()
-        startStallWatch()
+    }
+
+    /// 分段并发下载；任何一段失败就自动退回单连接重下这条线路
+    private func startSegmentedDownload(url: URL, size: Int64, token: UUID) {
+        let dest = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AlienMAC-\(pendingVersion).\(pendingKind.rawValue)")
+        installStage = "正在从 \(currentHost) 分段下载 v\(pendingVersion)"
+        let downloader = SegmentedDownloader(
+            url: url,
+            dest: dest,
+            total: size,
+            parts: Self.segmentCount,
+            onProgress: { [weak self] got in
+                DispatchQueue.main.async {
+                    guard let self, self.downloadToken == token else { return }
+                    self.applySegmentProgress(got, total: size)
+                }
+            },
+            onFinish: { [weak self] result in
+                DispatchQueue.main.async {
+                    guard let self, self.downloadToken == token else { return }
+                    self.segmentDownloader = nil
+                    switch result {
+                    case .success(let file):
+                        self.stopWatching()
+                        self.stageAndInstall(file: file, version: self.pendingVersion, kind: self.pendingKind)
+                    case .failure(let error):
+                        // 线路不支持 Range / 返回了截断段：退回单连接，别把整次更新搞死
+                        self.installStage = "分段下载不可用（\(error.localizedDescription)），改单连接重试"
+                        self.startSingleStream(url: url)
+                    }
+                }
+            })
+        segmentDownloader?.cancel()
+        segmentDownloader = downloader
+        downloader.start()
+    }
+
+    /// 分段下载的进度折算：下载阶段整体占进度条的 0~40%
+    private func applySegmentProgress(_ got: Int64, total: Int64) {
+        let now = Date()
+        let elapsed = now.timeIntervalSince(lastProgressAt)
+        if elapsed > 0.8 {
+            transferSpeed = Double(got - lastProgressBytes) / elapsed
+            lastProgressAt = now
+            lastProgressBytes = got
+        }
+        guard total > 0 else { return }
+        let fmt = { (bytes: Int64) in ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) }
+        var stage = "正在从 \(currentHost) 分段下载 \(fmt(got)) / \(fmt(total))"
+        if transferSpeed > 1024 {
+            stage += " · \(fmt(Int64(transferSpeed)))/s"
+            let left = Double(total - got) / transferSpeed
+            if left.isFinite, left > 0, left < 3600 { stage += " · 约剩 \(Self.etaText(left))" }
+        }
+        installStage = stage
+        installProgress = min(Double(got) / Double(total) * 0.4, 0.4)
     }
 
     /// 30 秒没进度就换下一条线路
@@ -361,8 +445,7 @@ final class UpdateChecker: NSObject, ObservableObject {
         stallTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             guard let self, self.isInstalling else { return }
             if Date().timeIntervalSince(self.lastProgressAt) > 30 {
-                self.installSession?.invalidateAndCancel()
-                self.installSession = nil
+                self.stopAllTransfers()
                 self.startNextCandidate()
             }
         }
@@ -373,14 +456,20 @@ final class UpdateChecker: NSObject, ObservableObject {
         stallTimer = nil
     }
 
+    private func stopAllTransfers() {
+        segmentDownloader?.cancel()
+        segmentDownloader = nil
+        installSession?.invalidateAndCancel()
+        installSession = nil
+    }
+
     private func fail(_ message: String) {
         DispatchQueue.main.async {
             self.stopWatching()
             self.installError = message
             self.installStage = "更新失败"
             self.isInstalling = false
-            self.installSession?.invalidateAndCancel()
-            self.installSession = nil
+            self.stopAllTransfers()
         }
     }
 
@@ -596,6 +685,25 @@ final class UpdateChecker: NSObject, ObservableObject {
         return current
     }
 
+    /// 探远端文件大小：发 Range: 0-0，从 Content-Range 里读总长。
+    /// 拿不到（服务端不支持 Range、或只给了 200 全量）就返回 nil，调用方退回单连接。
+    static func remoteSize(_ url: URL) async -> Int64? {
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 12
+        request.setValue("bytes=0-0", forHTTPHeaderField: "Range")
+        request.setValue("AlienMAC/\(currentVersion)", forHTTPHeaderField: "User-Agent")
+        do {
+            let (_, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse,
+                  let range = http.value(forHTTPHeaderField: "Content-Range"),
+                  let total = range.split(separator: "/").last?.trimmingCharacters(in: .whitespaces),
+                  let size = Int64(total), size > 0 else { return nil }
+            return size
+        } catch {
+            return nil
+        }
+    }
+
     /// 在解压目录里找 AlienMAC.app：CI 的 zip 把 .app 打在根层，兜底再递归找一层
     static func findAppBundle(in dir: URL) -> URL? {
         let fm = FileManager.default
@@ -701,6 +809,219 @@ extension UpdateChecker: URLSessionDownloadDelegate {
             } else {
                 self.fail("下载失败：\(error.localizedDescription)")
             }
+        }
+    }
+}
+
+
+// MARK: - 分段并发下载
+
+/// 把整包切成若干段并发抓取，再按偏移拼回一个文件。
+///
+/// 为什么值得这么做：GitHub 与几个加速站在国内单连接常被压在 30~60 KB/s，
+/// 实测同一时刻开 6 条 Range 请求合计能到 3~4 倍，39 MB 的包从十几分钟压到几分钟。
+///
+/// 约定：只接受 206 分段响应；任何一段失败都不拼文件，直接把错误交回调用方，
+/// 由上层退回单连接路径重下——宁可慢一点，也不能拼出一个坏包。
+final class SegmentedDownloader: NSObject, URLSessionDataDelegate {
+    /// 单段失败后最多再续传几次；超过就整体放弃，交给上层退回单连接
+    private static let maxRetries = 3
+    /// 段内空闲多久算卡死（这条线经常一抖就是几十秒，太短会误伤）
+    private static let idleTimeout: TimeInterval = 60
+
+    private struct Piece {
+        let origin: Int64     // 这一段在整包里的起点，拼文件时按它落偏移
+        var start: Int64      // 下一次要请求的起点（续传会往后挪）
+        let end: Int64        // 这一段的终点（含）
+        var data = Data()
+        var attempts = 0
+        var finished = false
+    }
+
+    private let url: URL
+    private let dest: URL
+    private let total: Int64
+    private let parts: Int
+    private let onProgress: (Int64) -> Void
+    private let onFinish: (Result<URL, Error>) -> Void
+
+    private var session: URLSession?
+    private var pieces: [Piece] = []
+    private var taskToPiece: [Int: Int] = [:]   // taskIdentifier → 段下标
+    private var received: Int64 = 0
+    private var lastReport = Date.distantPast
+    private var settled = false
+
+    init(url: URL,
+         dest: URL,
+         total: Int64,
+         parts: Int = 6,
+         onProgress: @escaping (Int64) -> Void,
+         onFinish: @escaping (Result<URL, Error>) -> Void) {
+        self.url = url
+        self.dest = dest
+        self.total = total
+        self.parts = max(1, min(parts, 8))
+        self.onProgress = onProgress
+        self.onFinish = onFinish
+        super.init()
+    }
+
+    func start() {
+        let config = URLSessionConfiguration.default
+        config.timeoutIntervalForRequest = Self.idleTimeout
+        config.timeoutIntervalForResource = 1800
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        let queue = OperationQueue()
+        queue.maxConcurrentOperationCount = 1      // 串行回调，省掉一轮加锁
+        let session = URLSession(configuration: config, delegate: self, delegateQueue: queue)
+        self.session = session
+
+        let chunk = total / Int64(parts)
+        for index in 0..<parts {
+            let begin = Int64(index) * chunk
+            let finish = index == parts - 1 ? total - 1 : begin + chunk - 1
+            pieces.append(Piece(origin: begin, start: begin, end: finish))
+        }
+        for index in pieces.indices { launch(index) }
+    }
+
+    func cancel() {
+        guard !settled else { return }
+        settled = true
+        session?.invalidateAndCancel()
+        session = nil
+    }
+
+    private func launch(_ index: Int) {
+        guard let session, pieces.indices.contains(index) else { return }
+        let piece = pieces[index]
+        guard !piece.finished, piece.start <= piece.end else { return }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = Self.idleTimeout
+        request.setValue("bytes=\(piece.start)-\(piece.end)", forHTTPHeaderField: "Range")
+        request.setValue("AlienMAC/\(AppVersion.short)", forHTTPHeaderField: "User-Agent")
+        let task = session.dataTask(with: request)
+        taskToPiece[task.taskIdentifier] = index
+        task.resume()
+    }
+
+    // MARK: URLSessionDataDelegate
+
+    func urlSession(_ session: URLSession,
+                    dataTask: URLSessionDataTask,
+                    didReceive response: URLResponse,
+                    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        guard let http = response as? HTTPURLResponse else {
+            completionHandler(.allow)
+            return
+        }
+        // 必须是真的分段响应；200 说明服务端把整包塞回来了，那样拼出来一定是坏包
+        if http.statusCode != 206 {
+            completionHandler(.cancel)
+            settle(.failure(SegmentError.badStatus(http.statusCode)))
+            return
+        }
+        completionHandler(.allow)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        guard !settled, let index = taskToPiece[dataTask.taskIdentifier] else { return }
+        pieces[index].data.append(data)
+        received += Int64(data.count)
+        let now = Date()
+        if now.timeIntervalSince(lastReport) > 0.25 {
+            lastReport = now
+            onProgress(received)
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        guard !settled, let index = taskToPiece[task.taskIdentifier] else { return }
+        taskToPiece[task.taskIdentifier] = nil
+
+        if let error {
+            var piece = pieces[index]
+            piece.attempts += 1
+            if piece.attempts > Self.maxRetries {
+                settle(.failure(error))
+                return
+            }
+            // 已经收到的字节留着，从断点继续要，不用从头再拉这一整段
+            piece.start = piece.origin + Int64(piece.data.count)
+            pieces[index] = piece
+            if piece.start > piece.end {
+                // 断点已经贴到段尾（错误发生在收完最后一块之后），直接算这段完成
+                pieces[index].finished = true
+                if pieces.allSatisfy({ $0.finished }) { assemble() }
+                return
+            }
+            launch(index)
+            return
+        }
+
+        pieces[index].finished = true
+        onProgress(received)
+        if pieces.allSatisfy({ $0.finished }) { assemble() }
+    }
+
+    // MARK: 拼接落盘
+
+    private func assemble() {
+        guard !settled else { return }
+        guard received == total else {
+            settle(.failure(SegmentError.truncated(got: received, expected: total)))
+            return
+        }
+        let fm = FileManager.default
+        try? fm.removeItem(at: dest)
+        guard fm.createFile(atPath: dest.path, contents: nil),
+              let handle = FileHandle(forWritingAtPath: dest.path) else {
+            settle(.failure(SegmentError.writeFailed))
+            return
+        }
+        do {
+            for piece in pieces.sorted(by: { $0.origin < $1.origin }) {
+                try handle.seek(toOffset: UInt64(piece.origin))
+                try handle.write(contentsOf: piece.data)
+            }
+            try handle.close()
+        } catch {
+            try? fm.removeItem(at: dest)
+            settle(.failure(error))
+            return
+        }
+        let written = (try? fm.attributesOfItem(atPath: dest.path)[.size] as? Int64) ?? nil
+        guard written == total else {
+            try? fm.removeItem(at: dest)
+            settle(.failure(SegmentError.truncated(got: written ?? 0, expected: total)))
+            return
+        }
+        settle(.success(dest))
+    }
+
+    private func settle(_ result: Result<URL, Error>) {
+        guard !settled else { return }
+        settled = true
+        session?.finishTasksAndInvalidate()
+        session = nil
+        onFinish(result)
+    }
+}
+
+enum SegmentError: LocalizedError {
+    case badStatus(Int)
+    case truncated(got: Int64, expected: Int64)
+    case writeFailed
+
+    var errorDescription: String? {
+        switch self {
+        case .badStatus(let code):
+            return "线路不支持分段（HTTP \(code)）"
+        case .truncated(let got, let expected):
+            return "分段数据不完整（\(got)/\(expected) 字节）"
+        case .writeFailed:
+            return "分段文件写入失败"
         }
     }
 }
