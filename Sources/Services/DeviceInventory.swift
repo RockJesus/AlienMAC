@@ -72,6 +72,8 @@ struct InventoryDisplay: Codable, Hashable {
     var vendor: String
     /// EDID 型号码
     var model: String
+    /// 型号码没写（0xFFFF/0x0000）时，用 EDID 0xFC 产品名做识别兜底
+    var modelFallback: String? = nil
     var widthPixels: Int
     var heightPixels: Int
     var isBuiltIn: Bool
@@ -122,8 +124,23 @@ enum DeviceInventory {
     }
 
     /// 一次采集全部可接入设备
+    /// 建一次 CBCentralManager 才会弹出「允许访问蓝牙」的授权框；
+    /// 必须持有静态引用，否则弹窗还没点就随对象一起释放了
+    private static var bluetoothPrompt: CBCentralManager?
+
+    /// 无界面的 `--dump-device-report` 不弹授权框，免得自测时被人点掉
+    static var promptBluetooth = true
+
+    static func requestBluetoothAccess() {
+        guard promptBluetooth else { return }
+        guard CBCentralManager.authorization == .notDetermined, bluetoothPrompt == nil else { return }
+        bluetoothPrompt = CBCentralManager(delegate: nil, queue: nil)
+    }
+
     static func capture() -> Result {
         let started = Date()
+        // 先把授权框弹出来，后面的 USB / 显示器扫描刚好给它留出点击时间
+        requestBluetoothAccess()
         var result = Result()
         let machineKind = SMBIOS.machineKind() ?? "笔记本"
         let lampMap = Dictionary(LampArrayProbe.scan().map { ($0.key, $0) },
@@ -528,12 +545,17 @@ enum DeviceInventory {
                     : String(format: "0x%04X（%@）", cgVendor, entry.manufacturer)
             } ?? String(format: "0x%04X", cgVendor)
             let model = edid.map { $0.productHex } ?? String(format: "0x%04X", cgModel)
+            // 不少屏（DIY 面板、改过 EDID 的）型号码写 0xFFFF，名称却正常；
+            // 这时把 0xFC 名称当型号兜底，报告里就不会出现「有厂商、没型号」
+            let modelFallback: String? = (model == "0xFFFF" || model == "0x0000")
+                ? edid?.name.flatMap { $0.isEmpty ? nil : $0 } : nil
 
             return InventoryDisplay(
                 kind: "显示器",
                 name: names[id] ?? edid?.name ?? (builtIn ? "内建显示屏" : "外接显示器"),
                 vendor: vendor,
                 model: model,
+                modelFallback: modelFallback,
                 widthPixels: CGDisplayPixelsWide(id),
                 heightPixels: CGDisplayPixelsHigh(id),
                 isBuiltIn: builtIn,

@@ -19,6 +19,10 @@ struct DeviceReportPanel: View {
     @State private var submissions = 0
     /// false = 看分类清单（人读）；true = 看完整 JSON（复制/核对用）
     @State private var showJSON = false
+    /// 系统内部件默认收起，点标题才展开明细
+    @State private var internalExpanded = false
+    /// 蓝牙授权还是「未决定」时，2.5 秒后自动重采一次（用户点了允许就能读到已配对）
+    @State private var bluetoothRescanScheduled = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -73,21 +77,30 @@ struct DeviceReportPanel: View {
                 } else {
                     VStack(alignment: .leading, spacing: 5) {
                         ForEach(deviceRows, id: \.self) { row in
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(row.title)
-                                    .font(.system(size: 10 * AppTheme.fontScale, weight: .medium))
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
-                                if let detail = row.detail {
-                                    Text(detail)
-                                        .font(.system(size: 9 * AppTheme.fontScale))
+                            rowView(row)
+                        }
+                        if !internalRows.isEmpty {
+                            Button {
+                                internalExpanded.toggle()
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Text("系统内部件 · \(internalRows.count) 台")
+                                        .font(.system(size: 10 * AppTheme.fontScale, weight: .medium))
                                         .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                        .truncationMode(.middle)
+                                    Image(systemName: internalExpanded ? "chevron.down" : "chevron.right")
+                                        .font(.system(size: 8, weight: .bold))
+                                        .foregroundStyle(.tertiary)
+                                    Spacer(minLength: 0)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            if internalExpanded {
+                                ForEach(internalRows, id: \.self) { row in
+                                    rowView(row, indented: true)
                                 }
                             }
                         }
-                        if deviceRows.isEmpty {
+                        if deviceRows.isEmpty && internalRows.isEmpty {
                             Text("没扫到任何 HID 设备：多半是没给这个 App「输入监控」权限")
                                 .font(.system(size: 10 * AppTheme.fontScale))
                                 .foregroundStyle(.orange)
@@ -171,7 +184,7 @@ struct DeviceReportPanel: View {
             }
             if let auth = payload?.system["bluetoothAuth"], auth != "已授权" {
                 HStack(spacing: 6) {
-                    Text("蓝牙授权：\(auth)")
+                    Text(auth == "未决定" ? "蓝牙授权：\(auth)（已弹窗，允许后自动重采）" : "蓝牙授权：\(auth)")
                         .font(.system(size: 10 * AppTheme.fontScale))
                         .foregroundStyle(.orange)
                     Button {
@@ -224,6 +237,24 @@ struct DeviceReportPanel: View {
 
     // MARK: - 分类清单
 
+    /// 清单一行：标题 + 次要说明，长文本从中间截断
+    private func rowView(_ row: DeviceRow, indented: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(row.title)
+                .font(.system(size: 10 * AppTheme.fontScale, weight: .medium))
+                .lineLimit(1)
+                .truncationMode(.middle)
+            if let detail = row.detail {
+                Text(detail)
+                    .font(.system(size: 9 * AppTheme.fontScale))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+        }
+        .padding(.leading, indented ? 10 : 0)
+    }
+
     private struct DeviceRow: Hashable {
         var title: String
         var detail: String?
@@ -236,7 +267,6 @@ struct DeviceReportPanel: View {
     private var deviceRows: [DeviceRow] {
         guard let payload else { return [] }
         var rows: [DeviceRow] = []
-        var internalNames: [String] = []
         let devices = payload.devices ?? []
         for kind in DeviceInventory.kindOrder where !Self.internalKinds.contains(kind) {
             for device in devices where device.kind == kind {
@@ -248,7 +278,9 @@ struct DeviceReportPanel: View {
             for display in (payload.displays ?? []) where display.kind == kind {
                 let size = "\(display.widthPixels)×\(display.heightPixels)"
                 let where_ = display.isBuiltIn ? "内建" : (display.isMain ? "主屏" : "外接")
-                let model = display.model == "0xFFFF" ? "EDID 未写型号" : display.model
+                let model = display.model == "0xFFFF"
+                    ? (display.modelFallback.map { "0xFFFF（按名称 \($0) 识别）" } ?? "EDID 未写型号")
+                    : display.model
                 rows.append(DeviceRow(title: "\(kind) · \(display.name)",
                                       detail: "\(display.vendor):\(model) · \(size) · \(where_)"))
             }
@@ -263,15 +295,21 @@ struct DeviceReportPanel: View {
             }
         }
 
-        for kind in DeviceInventory.kindOrder where Self.internalKinds.contains(kind) {
-            internalNames += (payload.usb ?? []).filter { $0.kind == kind && !$0.inHID }.map(\.product)
+        return rows
+    }
+
+    /// 系统内部件明细（默认收起，点标题展开）：存储 / 网络 / 蓝牙适配器 / 集线器
+    private var internalRows: [DeviceRow] {
+        guard let payload else { return [] }
+        var rows: [DeviceRow] = []
+        for usb in payload.usb ?? [] where Self.internalKinds.contains(usb.kind) {
+            rows.append(DeviceRow(title: "\(usb.kind) · \(usb.product)",
+                                  detail: "\(usb.vid):\(usb.pid) · USB \(usb.speed) · 第 \(usb.depth) 级"))
         }
-        internalNames += (payload.usb ?? []).filter { $0.kind == "集线器" }.map(\.product)
-        if !internalNames.isEmpty {
-            let unique = Array(NSOrderedSet(array: internalNames)) as? [String] ?? internalNames
-            let sample = unique.prefix(3).joined(separator: "、")
-            rows.append(DeviceRow(title: "系统内部件 · \(unique.count) 台",
-                                  detail: "\(sample)\(unique.count > 3 ? " 等" : "") · 不计入设备分类"))
+        for bt in payload.bluetooth ?? [] where bt.kind == "蓝牙设备" {
+            var detail = "蓝牙 · \(bt.classOfDevice)"
+            if bt.connected { detail += " · 已连接" }
+            rows.append(DeviceRow(title: "蓝牙 · \(bt.name)", detail: detail))
         }
         return rows
     }
@@ -282,6 +320,18 @@ struct DeviceReportPanel: View {
         let p = DeviceReportService.collect()
         payload = p
         preview = DeviceReportService.json(p)
+        scheduleBluetoothRescan(p)
+    }
+
+    /// 采集时已经弹了系统蓝牙授权框；用户点「允许」需要点时间，
+    /// 所以 2.5 秒后自动重采一次，别让人手动再点一次才看到已配对设备
+    private func scheduleBluetoothRescan(_ p: DeviceReportPayload) {
+        guard !bluetoothRescanScheduled, p.system["bluetoothAuth"] == "未决定" else { return }
+        bluetoothRescanScheduled = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
+            bluetoothRescanScheduled = false
+            collect()
+        }
     }
 
     private func submit() {

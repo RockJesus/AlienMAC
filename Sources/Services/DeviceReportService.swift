@@ -478,6 +478,7 @@ enum DeviceReportService {
     /// 采集一份、把分类摘要打到 stdout，然后直接退出，不弹任何窗口。
     static func dumpIfRequested() -> Bool {
         let args = CommandLine.arguments
+        DeviceInventory.promptBluetooth = false
         guard let index = args.firstIndex(of: "--dump-device-report"),
               index + 1 < args.count else { return false }
         let url = URL(fileURLWithPath: args[index + 1])
