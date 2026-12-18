@@ -50,6 +50,15 @@ enum AcpiCtl {
         return connection
     }
 
+    /// 只读自检：能否打开 kext 的 IOUserClient。返回 nil 表示通路正常。
+    static func availability() -> String? {
+        guard let connection = openConnection() else {
+            return "未找到 AlienACPIProbe kext（OC 未注入或未加载）"
+        }
+        IOServiceClose(connection)
+        return nil
+    }
+
     private static func call(_ selector: UInt32) -> Result {
         guard let connection = openConnection() else {
             return Result(ok: false, rc: -1, note: "未找到 AlienACPIProbe kext（OC 未注入或未加载）", value: nil)

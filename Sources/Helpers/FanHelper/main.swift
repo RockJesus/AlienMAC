@@ -12,6 +12,7 @@
 //    AlienMACFanHelper oc restore              恢复 OC 基线备份
 //    AlienMACFanHelper oc status               只读 OC 屏蔽状态与备份情况
 //    AlienMACFanHelper probe                   只读探测写键是否存在
+//    AlienMACFanHelper selfcheck               只读自检：架构 / 身份 / SMC / kext / OC
 //    AlienMACFanHelper acpi gops               只读经 kext 调 GOPS 读 CDSP 位图
 //    AlienMACFanHelper acpi swuv               经 kext 投递 SWUV toggle mux
 //
@@ -141,6 +142,64 @@ func runOc(_ args: [String]) {
                            shielded: result.shielded, hasBackup: result.hasBackup))
 }
 
+/// 自检报告：把「签名 / 权限 / 设备通路 / OC 状态」四类失败原因分开上报，
+/// 主 App 直接逐行展示，不用再靠差分猜测风扇写档为什么失败。
+struct SelfCheckReport: Codable {
+    var ok: Bool
+    var note: String
+    var arch: String
+    var uid: Int32
+    var euid: Int32
+    var root: Bool
+    var smc: String
+    var kext: String
+    var oc: String
+    var helper: String
+}
+
+func currentArch() -> String {
+    var uts = utsname()
+    _ = uname(&uts)
+    let size = MemoryLayout.size(ofValue: uts.machine)
+    return withUnsafePointer(to: &uts.machine) { ptr in
+        ptr.withMemoryRebound(to: CChar.self, capacity: size) { String(cString: $0) }
+    }
+}
+
+func runSelfCheck() {
+    let uid = Int32(bitPattern: getuid())
+    let euid = Int32(bitPattern: geteuid())
+    let smcProblem = SMCControl.connectivity()
+    let kextProblem = AcpiCtl.availability()
+    let oc = OcConfig.status()
+    let ocText: String
+    if oc.ok {
+        let shield = oc.shielded.map { $0 ? "已屏蔽独显" : "独显未屏蔽" } ?? "屏蔽状态未知"
+        let backup = oc.hasBackup.map { $0 ? "有基线备份" : "无基线备份" } ?? ""
+        ocText = backup.isEmpty ? shield : "\(shield)，\(backup)"
+    } else {
+        ocText = "读不到 OC 配置：\(oc.note)"
+    }
+
+    let report = SelfCheckReport(
+        ok: smcProblem == nil,
+        note: smcProblem == nil ? "SMC 通路可用" : (smcProblem ?? ""),
+        arch: currentArch(),
+        uid: uid,
+        euid: euid,
+        root: euid == 0,
+        smc: smcProblem ?? "正常",
+        kext: kextProblem ?? "正常",
+        oc: ocText,
+        helper: CommandLine.arguments.first ?? "AlienMACFanHelper"
+    )
+    if let data = try? JSONEncoder().encode(report),
+       let text = String(data: data, encoding: .utf8) {
+        print(text)
+    }
+    exit(report.ok ? 0 : 1)
+}
+
 let arguments = CommandLine.arguments.dropFirst()
 guard let command = arguments.first else {
     printReply(HelperReply(ok: false, rc: -1, rpm: nil, note: "缺少子命令（fan / nvram / oc / probe）",
@@ -158,6 +217,8 @@ case "acpi":
     runAcpi(Array(arguments.dropFirst()))
 case "probe":
     runProbe()
+case "selfcheck":
+    runSelfCheck()
 default:
     printReply(HelperReply(ok: false, rc: -1, rpm: nil, note: "未知命令 \(command)",
                            shielded: nil, hasBackup: nil))

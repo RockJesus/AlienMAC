@@ -813,6 +813,29 @@ struct ThermalPanel: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
+                // helper 自检：只读，不提权。写档 / 切换失败时先看这里，能分出是签名、权限还是设备通路。
+                HStack(spacing: 8) {
+                    PanelPillButton(title: gpu.helperChecking ? "自检中…" : "helper 自检",
+                                    icon: "stethoscope") {
+                        gpu.runHelperSelfCheck()
+                    }
+                    .disabled(gpu.helperChecking)
+                    Spacer(minLength: 0)
+                }
+                if let lines = gpu.helperCheckLines {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                            Text(line)
+                                .font(.system(size: 10 * AppTheme.fontScale))
+                                .foregroundColor(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .padding(8)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(Color.white.opacity(0.05)))
+                }
+
                 Button { gpu.clear() } label: {
                     Label("恢复基线（回到改动前配置）", systemImage: "arrow.uturn.backward")
                         .frame(maxWidth: .infinity)

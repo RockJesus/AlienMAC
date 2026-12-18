@@ -34,6 +34,25 @@ struct OcReply {
     var hasBackup: Bool?
 }
 
+/// helper 自检回传：字段与 helper target 的 SelfCheckReport 对齐
+struct HelperSelfCheck {
+    var ok: Bool
+    var lines: [String]
+}
+
+private struct HelperSelfCheckWire: Codable {
+    var ok: Bool
+    var note: String
+    var arch: String
+    var uid: Int32
+    var euid: Int32
+    var root: Bool
+    var smc: String
+    var kext: String
+    var oc: String
+    var helper: String
+}
+
 final class AdminPrivilegeBridge {
 
     static let shared = AdminPrivilegeBridge()
@@ -105,6 +124,68 @@ final class AdminPrivilegeBridge {
     func probe(completion: @escaping (Bool, Int32, String) -> Void) {
         runHelper(["probe"]) { ok, rc, _, note in
             completion(ok, rc, note)
+        }
+    }
+
+    /// helper 只读自检（普通用户态直跑，不提权、不弹密码框）。
+    /// 把架构 / 身份 / SMC / kext / OC 分开报，方便判断风扇写档失败到底卡在哪一层。
+    func selfCheck(completion: @escaping (HelperSelfCheck) -> Void) {
+        queue.async {
+            let helper = self.helperPath
+            guard FileManager.default.fileExists(atPath: helper) else {
+                DispatchQueue.main.async {
+                    completion(HelperSelfCheck(ok: false, lines: [
+                        "helper 路径：\(helper)",
+                        "状态：文件不存在，说明这个 app 包没带 AlienMACFanHelper"
+                    ]))
+                }
+                return
+            }
+
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: helper)
+            process.arguments = ["selfcheck"]
+            let pipe = Pipe()
+            process.standardOutput = pipe
+            process.standardError = pipe
+
+            process.terminationHandler = { proc in
+                let data = pipe.fileHandleForReading.readDataToEndOfFile()
+                let raw = String(data: data, encoding: .utf8)?
+                    .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                var lines: [String]
+                var ok = false
+                if let wire = try? JSONDecoder().decode(HelperSelfCheckWire.self,
+                                                        from: Data(raw.utf8)) {
+                    ok = wire.ok
+                    lines = [
+                        "helper 路径：\(helper)",
+                        "架构：\(wire.arch) · 身份：\(wire.root ? "root(\(wire.euid))" : "用户(\(wire.uid))")",
+                        "SMC 通路：\(wire.smc)",
+                        "ACPI kext：\(wire.kext)",
+                        "OC 配置：\(wire.oc)"
+                    ]
+                } else {
+                    lines = [
+                        "helper 路径：\(helper)",
+                        "状态：helper 返回无法解析（退出码 \(proc.terminationStatus)）",
+                        raw.isEmpty ? "输出：空" : "输出：\(raw)"
+                    ]
+                }
+                let out = HelperSelfCheck(ok: ok, lines: lines)
+                DispatchQueue.main.async { completion(out) }
+            }
+
+            do {
+                try process.run()
+            } catch {
+                DispatchQueue.main.async {
+                    completion(HelperSelfCheck(ok: false, lines: [
+                        "helper 路径：\(helper)",
+                        "状态：无法启动（\(error.localizedDescription)），可能签名被系统拒绝"
+                    ]))
+                }
+            }
         }
     }
 

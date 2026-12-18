@@ -58,6 +58,10 @@ final class GpuModeController: ObservableObject {
     @Published private(set) var ocHasBackup: Bool?
     /// 是否检测到 OpenCore EFI
     @Published private(set) var ocDetected: Bool = false
+    /// helper 自检结果逐行文本；nil = 还没跑过
+    @Published private(set) var helperCheckLines: [String]?
+    /// helper 自检进行中
+    @Published private(set) var helperChecking = false
 
     private init() {
         refresh()
@@ -119,8 +123,21 @@ final class GpuModeController: ObservableObject {
         }
     }
 
-    // MARK: - 写入
+    /// 跑一次 helper 自检：架构 / 身份 / SMC 通路 / kext / OC 状态逐行回报。
+    /// 只读、不提权；风扇写档或显卡切换失败时先看这里，能立刻分出是签名、权限还是设备通路。
+    func runHelperSelfCheck() {
+        guard !helperChecking else { return }
+        helperChecking = true
+        AdminPrivilegeBridge.shared.selfCheck { [weak self] report in
+            guard let self else { return }
+            DispatchQueue.main.async {
+                self.helperCheckLines = report.lines
+                self.helperChecking = false
+            }
+        }
+    }
 
+    // MARK: - 写入
     /// F7 命中后只挂起待确认目标；确认前不写 NVRAM，避免误触 toggle 两次。
     func armPendingToggle() {
         let target = marked?.inverted ?? .integrated

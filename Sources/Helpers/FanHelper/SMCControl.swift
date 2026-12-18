@@ -123,6 +123,17 @@ enum SMCControl {
         return [manualEnableKey, modeKey, targetKey].filter { keyExists(conn, $0) }
     }
 
+    /// 只读自检：能否打开 AppleSMC 用户客户端（不读不写任何键）。
+    /// 返回 nil 表示通路正常，否则为失败原因，供 helper selfcheck 上报。
+    static func connectivity() -> String? {
+        var conn: io_connect_t = 0
+        guard open(&conn) else {
+            return "打不开 AppleSMC（VirtualSMC 未加载或被拒绝）"
+        }
+        IOObjectRelease(conn)
+        return nil
+    }
+
     // MARK: 底层 SMC 调用
 
     private static func open(_ conn: inout io_connect_t) -> Bool {
