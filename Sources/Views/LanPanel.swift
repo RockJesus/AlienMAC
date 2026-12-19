@@ -23,6 +23,10 @@ struct LanPanel: View {
     @State private var manualHost = ""
     @State private var manualPort = "8899"
     @State private var copiedAddress = false
+    /// 键鼠共享体检结果。体检原本只走 /api/kvm/selftest，界面上看不到，
+    /// 排查时还得另开终端；这里把同一份报告内嵌在卡片里，可直接复制。
+    @State private var diagLines: [String] = []
+    @State private var diagCopied = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -369,10 +373,81 @@ struct LanPanel: View {
                     .foregroundColor(Color(red: 0.35, green: 0.9, blue: 1.0))
                 }
             }
+
+            diagSection
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(cardBackground)
+    }
+
+    // MARK: 键鼠共享诊断（内嵌，不弹窗）
+
+    /// 体检结果原本只能靠 /api/kvm/selftest 在终端里看，重签后想确认「是不是旧授权对不上」
+    /// 得来回切窗口。这里把它直接铺进卡片，报告可整段复制给对端核对。
+    private var diagSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text("诊断")
+                    .font(.system(size: 11.5 * AppTheme.fontScale, weight: .semibold))
+                    .foregroundColor(.secondary)
+                Button(diagLines.isEmpty ? "运行体检" : "重新体检") {
+                    runDiag()
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 10.5 * AppTheme.fontScale, weight: .semibold))
+                .foregroundColor(Color(red: 0.35, green: 0.9, blue: 1.0))
+                if !diagLines.isEmpty {
+                    Button(diagCopied ? "已复制" : "复制报告") {
+                        let text = diagLines.joined(separator: "\n")
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(text, forType: .string)
+                        diagCopied = true
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { diagCopied = false }
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 10.5 * AppTheme.fontScale, weight: .semibold))
+                    .foregroundColor(diagCopied ? Color(red: 0.2, green: 0.95, blue: 0.6) : .secondary)
+                }
+                Spacer()
+                if diagLines.isEmpty {
+                    Text("查通道通不通、权限真不真、这版程序的签名指纹")
+                        .font(.system(size: 10 * AppTheme.fontScale))
+                        .foregroundColor(.secondary.opacity(0.75))
+                }
+            }
+            if !diagLines.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(Array(diagLines.enumerated()), id: \.offset) { _, line in
+                        Text(line)
+                            .font(.system(size: 10 * AppTheme.fontScale, design: .monospaced))
+                            .foregroundColor(diagColor(for: line))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Color.black.opacity(0.18)))
+            }
+        }
+        .padding(.top, 2)
+    }
+
+    /// 只按报告里的关键字上色：结论行最重，出问题的那几行给橙，其余压成次要色
+    private func diagColor(for line: String) -> Color {
+        if line.hasPrefix("结论：") { return Color(red: 0.35, green: 0.9, blue: 1.0) }
+        if line.contains("❌") || line.contains("没起来") || line.contains("未授权")
+            || line.contains("已失效") || line.contains("对不上") || line.contains("有漏") {
+            return .orange
+        }
+        return .secondary
+    }
+
+    private func runDiag() {
+        let report = KVMService.shared.selfTestReport()
+        let text = (report["report"] as? String) ?? ""
+        diagLines = text.isEmpty ? ["体检没返回内容"] : text.components(separatedBy: "\n")
+        diagCopied = false
     }
 
     // MARK: 对端列表
