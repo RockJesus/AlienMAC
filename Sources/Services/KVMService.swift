@@ -264,7 +264,7 @@ final class KVMService: ObservableObject {
 
     /// 未授权时状态栏该说的话（stale 与 never 必须分开，见 AXState 注释）
     private var notTrustedText: String {
-        axState == .stale ? "辅助功能授权已失效，请取消勾选后重勾" : "需要在系统设置里允许辅助功能"
+        axState == .stale ? "辅助功能授权已失效，点「重置授权」重建" : "需要在系统设置里允许辅助功能"
     }
 
     /// 唯一一处把「系统怎么说」翻译成「UI 该怎么讲」的地方
@@ -283,12 +283,12 @@ final class KVMService: ObservableObject {
             // 升级到这一版之前授过的权没有留下标记（旧版不记），所以「从未授权」这一档
             // 也要把「列表里明明开着却失效」的情况一起讲清楚，否则用户会卡在开关上反复点。
             axHint = axEverTrusted
-                ? "这个程序以前授过权，现在失效了（签名变过，系统里的旧授权对不上它）：列表里 AlienMAC 的开关可能还亮着——先关掉再打开；开关点不动就按「−」删掉，再点「去授权」把它加回来。"
-                : "如果列表里 AlienMAC 已经在、开关也是开的，说明系统里的授权对不上当前这个程序：先把开关关掉再打开；开关点不动就按「−」删掉，再点「去授权」重新加回来。"
+                ? "这个程序以前授过权，现在失效了（签名变过，系统里的旧授权对不上它）：点「重置授权」，把旧条目清掉、重新申请一次，再在设置页把开关打开即可。"
+                : "如果列表里 AlienMAC 已经在、开关也是开的，说明系统里的授权对不上当前这个程序：先点「重置授权」再开启；不行就按「−」删掉，再点「去授权」重新加回来。"
         }
         axTrusted = now
         status = now ? (enabled ? "已就绪" : "已关闭")
-                     : (axState == .stale ? "辅助功能授权已失效，请取消勾选后重勾" : "需要在系统设置里允许辅助功能")
+                     : (axState == .stale ? "辅助功能授权已失效，点「重置授权」重建" : "需要在系统设置里允许辅助功能")
     }
 
     func refreshTrust() { refreshAX() }
@@ -297,6 +297,35 @@ final class KVMService: ObservableObject {
         let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
         _ = AXIsProcessTrustedWithOptions(opts)
         refreshAX()
+    }
+
+    /// 签名变了以后，系统里那条旧授权记录指向的是上一版二进制的签名，
+    /// 列表里的开关通常还亮着、点也点不动，用户只能靠「−」删掉再手动加回来。
+    /// 这里直接让 tccutil 把本 App 的辅助功能条目清掉，再重新申请一次，
+    /// 新条目就会绑定到当前签名，用户只需要在设置页把开关拨一次。
+    @discardableResult
+    func resetAXGrant() -> Bool {
+        let bundleID = Bundle.main.bundleIdentifier ?? "com.alienmac.AlienMAC"
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
+        p.arguments = ["reset", "Accessibility", bundleID]
+        do {
+            try p.run()
+            p.waitUntilExit()
+            let ok = p.terminationStatus == 0
+            dbg("ax 重置授权：" + (ok ? "已清除旧条目" : "tccutil 退出码 \(p.terminationStatus)"))
+            // 旧条目的「授过权」标记一并作废，否则界面还会按 stale 讲故事
+            if ok {
+                axEverTrusted = false
+                defaults.set(false, forKey: "kvm.axCredited")
+            }
+            refreshAX()
+            return ok
+        } catch {
+            dbg("ax 重置授权失败：" + error.localizedDescription)
+            refreshAX()
+            return false
+        }
     }
 
     /// 键鼠共享自检：把「通道是否通、权限是否真生效」压成一段人能看懂的话。

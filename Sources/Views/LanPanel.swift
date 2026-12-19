@@ -350,6 +350,16 @@ struct LanPanel: View {
                         .buttonStyle(.plain)
                         .font(.system(size: 11 * AppTheme.fontScale, weight: .semibold))
                         .foregroundColor(.secondary)
+                    // 签名变过以后旧授权条目对不上当前程序，开关往往点不动；
+                    // 这个按钮直接清掉旧条目并重新申请，设置页里只需拨一次开关
+                    Button("重置授权") {
+                        kvm.resetAXGrant()
+                        kvm.requestAccessibility()
+                        kvm.openAccessibilitySettings()
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11 * AppTheme.fontScale, weight: .semibold))
+                    .foregroundColor(.orange)
                     Button("去授权") {
                         kvm.requestAccessibility()
                         kvm.openAccessibilitySettings()
