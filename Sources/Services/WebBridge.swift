@@ -604,7 +604,8 @@ final class WebBridge: ObservableObject {
                 "status": KVMService.shared.status,
                 "cx": Double(KVMService.shared.cursorPoint.x),
                 "cy": Double(KVMService.shared.cursorPoint.y),
-                "curtest": KVMService.shared.lastCursorTest
+                "curtest": KVMService.shared.lastCursorTest,
+                "escExits": KVMService.shared.escExits
             ]
             let data = (try? JSONSerialization.data(withJSONObject: js)) ?? Data()
             respond(conn, status: 200, type: "application/json; charset=utf-8", body: data)

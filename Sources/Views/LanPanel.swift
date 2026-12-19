@@ -338,6 +338,11 @@ struct LanPanel: View {
                             .foregroundColor(.orange.opacity(0.9))
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    // 抓取期间本机输入全被吞掉，必须留一条本地的自救说明
+                    Text("控着对端时连按两下 Esc，可立刻把控制权退回本机。")
+                        .font(.system(size: 10 * AppTheme.fontScale))
+                        .foregroundColor(.secondary.opacity(0.8))
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
                 if !kvm.axTrusted {

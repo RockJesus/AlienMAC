@@ -135,6 +135,8 @@ final class KVMService: ObservableObject {
     private(set) var tapLayer = "none"  // 事件 tap 实际装在哪一层：hid（能吞）/ session（吞不掉光标）
     private var pinStreak = 0           // 连续出现漂移的 tick 数，用于升级为硬钉
     private(set) var hardPin = false    // 解耦没生效时的兜底：每 tick 强制把指针钉回去
+    private var escAt: TimeInterval = 0 // 上一次按 Esc 的时刻（1.2s 内连按两次 = 逃生退回）
+    private(set) var escExits = 0       // 用 Esc×2 手动退回的次数（诊断用）
     // 拖拽/单击语义（2.29.7）：采集端记按住哪个键，接收端还原 dragged 与连击数
     private var heldBtn = -1            // -1 无，0 左，1 右，2 中（accLock 保护）
     private var remoteHeld = -1
@@ -312,6 +314,23 @@ final class KVMService: ObservableObject {
         let peer = peerHost ?? ""
         lines.append("对端：" + (peer.isEmpty ? "还没连上任何一台" : peer + (latencyMs > 0 ? "（\(latencyMs)ms）" : "")))
         lines.append("剪贴板：" + (clipboardEnabled ? "开启，最近 \(lastClipSummary.isEmpty ? "无收发" : lastClipSummary)" : "关闭"))
+        // 光标这一行是「两台鼠标一起动」的现场读数：抓取中必须藏住 + 解耦 + 不漏
+        if capturing {
+            let hide = cursorHidden ? "已隐藏" : "❌还没藏住"
+            let dec = cursorDecoupledNow ? "已解耦" : "❌未解耦"
+            lines.append("本机光标：抓取中（\(hide) / \(dec)，被带走 \(driftLeaks) 次）")
+        } else {
+            lines.append("本机光标：未抓取，正常显示")
+        }
+        if !lastCursorTest.isEmpty {
+            let drift = (lastCursorTest["drift"] as? Double) ?? -1
+            let settled = (lastCursorTest["driftSettled"] as? Double) ?? -1
+            let consumed = (lastCursorTest["consumed"] as? Int) ?? 0
+            let steps = (lastCursorTest["steps"] as? Int) ?? 0
+            lines.append("光标自测：" + (drift <= 1 && settled <= 1
+                ? "通过（吞 \(consumed)/\(steps)，本机没被带走）"
+                : "有漏（即时 \(drift)px / 300ms 后 \(settled)px，吞 \(consumed)/\(steps)）"))
+        }
         lines.append("结论：" + ((axOK && listenOK)
             ? "两台都授权后即可跨屏键鼠"
             : (listenOK ? "通道正常，缺辅助功能授权，只能用剪贴板" : "端口没起来，先看防火墙或端口占用")))
@@ -323,6 +342,11 @@ final class KVMService: ObservableObject {
             "listening": listenOK,
             "peer": peer,
             "clip": clipboardEnabled,
+            "curtest": lastCursorTest,
+            "curHidden": cursorHidden,
+            "curDecoupled": cursorDecoupledNow,
+            "driftLeaks": driftLeaks,
+            "escExits": escExits,
             "report": lines.joined(separator: "\n")
         ]
     }
@@ -715,6 +739,21 @@ final class KVMService: ObservableObject {
                 queueSend(o)
                 return nil
             case .keyDown:
+                // Esc 连按两次 = 本地强制退回（逃生口）。
+                // 抓取期间本机吞掉了全部输入：远端的连接没断、但指针又顶不到返回边缘时，
+                // 用户会被困在这台机器上，什么都点不了。单按 Esc 照旧转发给对端
+                // （远端可能正拿它关弹窗），只有 1.2 秒内连按两次才算逃生。
+                if event.getIntegerValueField(.keyboardEventKeycode) == 53 {
+                    let now = Date().timeIntervalSince1970
+                    accLock.lock(); let prev = escAt; escAt = now; accLock.unlock()
+                    if now - prev < 1.2 {
+                        accLock.lock(); escAt = 0; escExits += 1; accLock.unlock()
+                        let existed = self._cap
+                        self.queue.async { self.abortCapture("已按 Esc×2 手动退回本机") }
+                        // 第二次 Esc 连对端都不发：它已经被当成逃生指令用掉了
+                        return existed ? nil : Unmanaged.passUnretained(event)
+                    }
+                }
                 sendKey(event, down: true)
                 return nil
             case .keyUp:
@@ -1806,7 +1845,9 @@ final class KVMService: ObservableObject {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { CGWarpMouseCursorPosition(pin) }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { CGWarpMouseCursorPosition(pin) }
         }
-        pub { self.status = self.axTrusted ? "已就绪" : self.notTrustedText }
+        // 交还时说清楚「是谁交还给谁」：接收端把指针推到返回边缘那一刻，
+        // 用户最需要知道的是控制权已经在本机了，而不是又看到一句「已就绪」
+        pub { self.status = "对端已交还，控制权在本机" }
         sendOnInbound(["t": "leave", "sid": inSid], on: lastReplyConn)
         suppressUntil = Date().timeIntervalSince1970 + 0.12
     }
