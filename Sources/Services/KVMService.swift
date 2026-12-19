@@ -12,6 +12,7 @@ import AppKit
 import Network
 import SwiftUI
 import Carbon.HIToolbox
+import Security
 
 enum ShareSide: String, CaseIterable, Identifiable {
     case right, left, up, down
@@ -299,6 +300,27 @@ final class KVMService: ObservableObject {
         refreshAX()
     }
 
+    /// 当前这版程序自己的签名指纹。
+    /// TCC 记的就是它：重签之后 cdhash 变了，系统里那条旧记录就对不上了，
+    /// 于是「开关还亮着但 App 报未授权」——体检里把这串指纹写出来，方便对照。
+    func selfSigningDigest() -> (cdhash: String, identifier: String) {
+        var code: SecCode?
+        guard SecCodeCopySelf(SecCSFlags(rawValue: 0), &code) == errSecSuccess, let code else {
+            return ("", "")
+        }
+        // 签名信息挂在静态代码对象上，运行中的 SecCode 要先转过去
+        var staticCode: SecStaticCode?
+        guard SecCodeCopyStaticCode(code, SecCSFlags(rawValue: 0), &staticCode) == errSecSuccess,
+              let staticCode else { return ("", "") }
+        var info: CFDictionary?
+        guard SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
+              let dict = info as? [String: Any] else { return ("", "") }
+        let unique = (dict["unique"] as? Data) ?? Data()
+        let hex = unique.map { String(format: "%02x", $0) }.joined()
+        let ident = (dict["identifier"] as? String) ?? ""
+        return (hex, ident)
+    }
+
     /// 签名变了以后，系统里那条旧授权记录指向的是上一版二进制的签名，
     /// 列表里的开关通常还亮着、点也点不动，用户只能靠「−」删掉再手动加回来。
     /// 这里直接让 tccutil 把本 App 的辅助功能条目清掉，再重新申请一次，
@@ -338,6 +360,15 @@ final class KVMService: ObservableObject {
         lines.append("辅助功能：" + (axOK ? "已生效" : (axState == .stale ? "已失效（签名变更，需重勾）" : "未授权")))
         let tapOK = (tapLayer != "none")
         lines.append("键盘事件监听：" + (tapOK ? "已挂上（\(tapLayer)）" : "未挂上（没权限时挂不上，属正常）"))
+        // 系统那条授权记录认的是「当前这版二进制的 cdhash」，重签一次就会对不上。
+        // 把指纹写进体检，出问题时能一眼分清是没授权、还是旧记录没清掉。
+        let sign = selfSigningDigest()
+        lines.append("签名指纹：" + (sign.cdhash.isEmpty
+            ? "取不到（ad-hoc 或未签名时正常）"
+            : String(sign.cdhash.prefix(12)) + "…（" + sign.identifier + "）"))
+        if axState == .stale {
+            lines.append("授权对不上：系统里那条记录记的是上一版签名，点「重置授权」重建即可")
+        }
         let listenOK = (listener != nil)
         lines.append("输入端口 8898：" + (listenOK ? "在监听" : "没起来"))
         let peer = peerHost ?? ""
@@ -360,9 +391,17 @@ final class KVMService: ObservableObject {
                 ? "通过（吞 \(consumed)/\(steps)，本机没被带走）"
                 : "有漏（即时 \(drift)px / 300ms 后 \(settled)px，吞 \(consumed)/\(steps)）"))
         }
-        lines.append("结论：" + ((axOK && listenOK)
-            ? "两台都授权后即可跨屏键鼠"
-            : (listenOK ? "通道正常，缺辅助功能授权，只能用剪贴板" : "端口没起来，先看防火墙或端口占用")))
+        let verdict: String
+        if axOK && listenOK {
+            verdict = "两台都授权后即可跨屏键鼠"
+        } else if !listenOK {
+            verdict = "端口没起来，先看防火墙或端口占用"
+        } else if axState == .stale {
+            verdict = "通道正常，系统里的旧授权对不上当前签名，点「重置授权」重建"
+        } else {
+            verdict = "通道正常，缺辅助功能授权，只能用剪贴板"
+        }
+        lines.append("结论：" + verdict)
         return [
             "trusted": axOK,
             "axState": axState.rawValue,
@@ -376,6 +415,8 @@ final class KVMService: ObservableObject {
             "curDecoupled": cursorDecoupledNow,
             "driftLeaks": driftLeaks,
             "escExits": escExits,
+            "cdhash": sign.cdhash,
+            "signID": sign.identifier,
             "report": lines.joined(separator: "\n")
         ]
     }
