@@ -730,7 +730,12 @@ final class KVMService: ObservableObject {
 
         // 没在捕获：先看指针是否已离开那条边足够远，再允许重新接管
         if type == .mouseMoved {
-            let loc = NSEvent.mouseLocation
+            // 坐标直接用事件自带的 location（CG 坐标，原点左上），换算成 NS 坐标（原点左下）。
+            // 绝不能再调 NSEvent.mouseLocation：那是每个事件一次 WindowServer 往返，
+            // 1000Hz 鼠标就是每秒 1000 次 IPC，tap 回调必然超预算，系统直接
+            // tapDisabledByTimeout 把整个 tap 停掉 —— 停掉的那段时间事件全部漏给
+            // WindowServer，物理鼠标把本机指针推着走，用户看到的就是「两台鼠标同时动」。
+            let loc = CGPoint(x: event.location.x, y: cachedPrimaryHeight - event.location.y)
             // 只认「正朝这条边推过去」的动作：停在边缘不动不该反复触发接管，
             // 这是之前「来回闪、指针冻住」的直接来源
             let dx = loc.x - prevTapLoc.x, dy = loc.y - prevTapLoc.y
@@ -1064,6 +1069,65 @@ final class KVMService: ObservableObject {
         send(["t": "b", "btn": btn, "down": down])
     }
 
+    // MARK: - 光标被带动的硬测量
+
+    /// 上一次 `/api/kvm/cursortest` 的结果（给 status 读）
+    private(set) var lastCursorTest: [String: Any] = [:]
+
+    /// 抓取期间从 HID 层注入一段「长得像真实鼠标」的移动，用系统真实位移量出
+    /// 本机光标到底有没有被带走。这是「两边一起动」唯一能落地的证据：
+    ///  - consumed  == steps ：事件确实被 HID 层的 tap 吞掉了
+    ///  - drift     ≈ 0      ：吞掉之后 WindowServer 没再挪光标
+    ///  - drift     > 3      ：漏了，本机指针在跟着动（就是用户看到的「同步动」）
+    ///  - tapDisabled > 0    ：回调超时被系统停过，那段时间必漏
+    func runCursorLeakTest(steps: Int, dx: Double, dy: Double) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            guard self._cap else {
+                self.lastCursorTest = ["error": "未在抓取态，请先进入控制对端"]
+                return
+            }
+            let before = NSEvent.mouseLocation
+            let mv0 = self.captureMoves
+            let td0 = self.tapDisabledCount
+            let leak0 = self.driftLeaks
+            var p = self.cgPoint(fromNS: before)
+            let src = CGEventSource(stateID: .hidSystemState)
+            let n = max(1, min(200, steps))
+            for _ in 0..<n {
+                // 关键：位置字段固定不动，位移只放进 delta —— 这才是真实鼠标的形态。
+                // 若每条事件都自带「往前走一格」的坐标，post 本身就把光标挪了，量出来必是假的漏。
+                if let e = CGEvent(mouseEventSource: src, mouseType: .mouseMoved,
+                                   mouseCursorPosition: p, mouseButton: .left) {
+                    e.setIntegerValueField(.mouseEventDeltaX, value: Int64(dx.rounded()))
+                    e.setIntegerValueField(.mouseEventDeltaY, value: Int64(dy.rounded()))
+                    e.post(tap: .cghidEventTap)
+                }
+                usleep(2000)
+            }
+            // 先立刻量一次（这一下才是「有没有漏」，晚了就被 250Hz 的钉子拽回去了），
+            // 再等一拍量一次（这一下证明钉子能把漏掉的拽回来）
+            let after = NSEvent.mouseLocation
+            let driftNow = hypot(after.x - before.x, after.y - before.y)
+            usleep(300_000)
+            let settled = NSEvent.mouseLocation
+            let driftSettled = hypot(settled.x - before.x, settled.y - before.y)
+            self.lastCursorTest = [
+                "steps": n,
+                "consumed": self.captureMoves - mv0,
+                "tapDisabled": self.tapDisabledCount - td0,
+                "drift": (driftNow * 10).rounded() / 10,
+                "driftSettled": (driftSettled * 10).rounded() / 10,
+                "leaks": self.driftLeaks - leak0,
+                "maxDrift": (self.maxDrift * 10).rounded() / 10,
+                "visible": self.cursorVisibleNow,
+                "hidden": self.cursorHidden,
+                "decoupled": self.cursorDecoupled
+            ]
+            self.dbg("cursortest steps=\(n) consumed=\(self.captureMoves - mv0) drift=\(Int(driftNow))px settled=\(Int(driftSettled))px tapOff=\(self.tapDisabledCount - td0)")
+        }
+    }
+
     /// 抓取期间把光标和鼠标硬件解耦：不动光标、不产生合成移动事件，只从事件里取原始增量。
     /// 早先是每来一条移动就 warp 一次把光标钉在边缘，warp 本身又会生成新的移动事件，
     /// 那个「钉回去」的位移被当成用户移动发给对端，指针就在两边来回闪。
@@ -1154,6 +1218,13 @@ final class KVMService: ObservableObject {
                     if self.pinStreak == 5 {
                         self.dbg("⚠️ 指针漂移 drift=\(Int(d))px leaks=\(self.driftLeaks) tapOff=\(self.tapDisabledCount) layer=\(self.tapLayer)")
                     }
+                    // 安全阀：连续 30 次抓到「光标真被推动」，说明这台机器的 tap 已经吞不住了
+                    // （系统把 tap 停用、或者别的程序在抢事件）。这时继续控制对端，
+                    // 用户看到的就是「两台指针一起动」—— 宁可退回本机也不留这个状态。
+                    if self.driftLeaks >= 30 {
+                        self.abortCapture("本机光标被系统带动，已退回本机（可重新试一次）")
+                        return
+                    }
                 } else {
                     self.pinStreak = 0
                 }
@@ -1169,13 +1240,18 @@ final class KVMService: ObservableObject {
             // 压一次就让物理鼠标把本机指针推一下 —— 用户看到的正是「两台机器的鼠标同时动」。
             // 现在最多补压 2 次，且用 NSCursor.hide（纯 AppKit 层，不动 association），
             // 压完立刻重申解耦。
+            // 补压必须走 CGDisplayHideCursor，不能只靠 NSCursor.hide()：
+            // NSCursor 只作用于「本 App 前台时的光标」，用户在控对端时前台是别的 App，
+            // NSCursor.hide 完全没效果，系统光标照样画在屏幕上 —— 两台各自一个指针，
+            // 看起来就是「两个鼠标一起动」。CGDisplay 隐藏是全局的，跟谁前台无关。
+            // 计数有精确账本（hideApplied），压几次就在 showCursor 里还几次，不会磨爆。
             if self.reassertDecoupleTick % 25 == 0,
-               self.cursorHidden, self.cursorVisibleNow, self.hideRetry < 2 {
-                self.hideRetry += 1
+               self.cursorHidden, self.cursorVisibleNow, self.hideApplied < 40 {
+                self.hideApplied += 1
                 self.cursorLeakFixes += 1
                 self.cursorRehides += 1
-                self.nsHideCount += 1
-                DispatchQueue.main.async { NSCursor.hide() }
+                CGDisplayHideCursor(CGMainDisplayID())
+                DispatchQueue.main.async { NSCursor.hide(); KVMService.invisibleCursor.set() }
                 CGAssociateMouseAndMouseCursorPosition(0)
             }
         }

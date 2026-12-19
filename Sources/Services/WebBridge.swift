@@ -542,6 +542,15 @@ final class WebBridge: ObservableObject {
             }
             respond(conn, status: 200, type: "application/json; charset=utf-8", body: Data("{\"ok\":true}".utf8))
 
+        case ("POST", "/api/kvm/cursortest"):
+            let o = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:]
+            let steps = o["steps"] as? Int ?? 60
+            let dx = o["dx"] as? Double ?? 3
+            let dy = o["dy"] as? Double ?? 1
+            KVMService.shared.runCursorLeakTest(steps: steps, dx: dx, dy: dy)
+            respond(conn, status: 200, type: "application/json; charset=utf-8",
+                    body: Data("{\"ok\":true,\"hint\":\"2 秒后读 /api/kvm/status 的 curtest\"}".utf8))
+
         case ("GET", "/api/kvm/log"):
             respond(conn, status: 200, type: "text/plain; charset=utf-8", body: Data(KVMService.shared.debugLog.utf8))
 
@@ -594,7 +603,8 @@ final class WebBridge: ObservableObject {
                 "armed": KVMService.shared.armed,
                 "status": KVMService.shared.status,
                 "cx": Double(KVMService.shared.cursorPoint.x),
-                "cy": Double(KVMService.shared.cursorPoint.y)
+                "cy": Double(KVMService.shared.cursorPoint.y),
+                "curtest": KVMService.shared.lastCursorTest
             ]
             let data = (try? JSONSerialization.data(withJSONObject: js)) ?? Data()
             respond(conn, status: 200, type: "application/json; charset=utf-8", body: data)
