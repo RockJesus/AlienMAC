@@ -139,6 +139,10 @@ final class KVMService: ObservableObject {
     private(set) var dblClicks = 0      // 接收端识别出的连击（>=2）次数
     private(set) var cursorRehides = 0  // 抓取期间压回隐藏的次数
     private(set) var cursorLeakFixes = 0 // 重压前抓到「光标其实还看得见」的次数（藏不住的硬证据）
+    private(set) var focusReasserts = 0 // 焦点切走后重申抓取的次数（App 没焦点时两边一起动的对策）
+    private(set) var tapDecoupleReasserts = 0 // 事件当拍把「鼠标/光标关联」按回解耦的次数（诊断用）
+    private var lastTapDecoupleAt: CFTimeInterval = 0 // 上一次在 tap 里重申解耦的时刻，节流用（tap 线程独占）
+    private var napActivity: NSObjectProtocol? // 抓取期间压住 App Nap：退到后台后定时源被合并，补压就断档
     private(set) var tapLayer = "none"  // 事件 tap 实际装在哪一层：hid（能吞）/ session（吞不掉光标）
     private var pinStreak = 0           // 连续出现漂移的 tick 数，用于升级为硬钉
     private(set) var hardPin = false    // 解耦没生效时的兜底：每 tick 强制把指针钉回去
@@ -826,6 +830,17 @@ final class KVMService: ObservableObject {
                 let hdx = event.getDoubleValueField(.mouseEventDeltaX)
                 let hdy = event.getDoubleValueField(.mouseEventDeltaY)
                 captureMoves += 1
+                // 本 App 一失去前台，新前台的 AppKit 就会把「鼠标/光标关联」重置回 1
+                // （它那边要正常画指针）。只靠 4ms 的补压定时源挡不住：后台态被 App Nap
+                // 合并后可能只剩几 Hz，空窗里物理鼠标直接推动本机光标 —— 用户看到的就是
+                // 「App 没有焦点时，两边的鼠标同时动」。所以事件到手这一拍就自己按回去，
+                // 节流到最短 10ms 一次，避免 1000Hz 鼠标把 tap 回调拖到超预算被系统停用。
+                let nowTick = CACurrentMediaTime()
+                if nowTick - lastTapDecoupleAt > 0.010 {
+                    lastTapDecoupleAt = nowTick
+                    CGAssociateMouseAndMouseCursorPosition(0)
+                    tapDecoupleReasserts += 1
+                }
                 // CG 事件增量的 y 已经是「屏幕坐标向下为正」，必须原样转发；
                 // 之前取反导致对端垂直方向颠倒（上推变下移）
                 if abs(hdx) < 400, abs(hdy) < 400 {
@@ -1342,6 +1357,24 @@ final class KVMService: ObservableObject {
         pinnedWarpCount += 1
     }
 
+    /// 抓取期间压住 App Nap：一旦本 App 退到后台，系统会把它的定时源合并/降频，
+    /// 4ms 的补压与 48ms 的重压就会断档，光标藏不住、解耦也会被顶掉。
+    /// userInitiated + latencyCritical 让这段时间内的定时源保持高精度，抓取一结束立刻还回去。
+    private func beginNapGuard() {
+        guard napActivity == nil else { return }
+        napActivity = ProcessInfo.processInfo.beginActivity(
+            options: [.userInitiated, .latencyCritical],
+            reason: "跨屏键鼠抓取：保持光标压制与解耦定时源精度")
+        dbg("App Nap 已压住（抓取期间）")
+    }
+
+    private func endNapGuard() {
+        guard let a = napActivity else { return }
+        ProcessInfo.processInfo.endActivity(a)
+        napActivity = nil
+        dbg("App Nap 已恢复")
+    }
+
     private func startPinTimer() {
         stopPinTimer()
         // Timer 会被系统合并成 ~7Hz，钉不住；用 GCD 定时源才能真的跑到 120Hz。
@@ -1492,6 +1525,16 @@ final class KVMService: ObservableObject {
                                                object: nil, queue: .main) { [weak self] _ in
             self?.restoreAppCursor(reason: "回到前台")
         }
+        // 失焦/换前台这两件事发生时，接手的新 App 会做一轮光标管理（show 光标 + 关联复位），
+        // 抓取状态必须在当拍重申一次，否则下一次移动就同时推动两台。
+        NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification,
+                                               object: nil, queue: .main) { [weak self] _ in
+            self?.reassertCaptureForFocus(reason: "本 App 失焦")
+        }
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in
+                self?.reassertCaptureForFocus(reason: "其他 App 激活")
+            }
         let t = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
             self?.fixStuckInvisibleCursor()
         }
@@ -1511,6 +1554,21 @@ final class KVMService: ObservableObject {
             self.cursorGlobalShows += 1
             self.dbg("光标可见性复核：系统仍判不可见，补一次 show（\(tag)）")
         }
+    }
+
+    /// 焦点变化后重申一次抓取：把「鼠标/光标关联」按回解耦、把系统光标重新藏起来。
+    /// 这两件事都能被新前台的 AppKit 撤销，撤销后本机指针立刻跟着物理鼠标走。
+    private func reassertCaptureForFocus(reason: String) {
+        guard _cap, cursorHidden else { return }
+        focusReasserts += 1
+        CGAssociateMouseAndMouseCursorPosition(0)
+        CGDisplayHideCursor(CGMainDisplayID())
+        hideApplied += 1
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.cursorHidden else { return }
+            self.appHide()
+        }
+        dbg("焦点变化后重申抓取（\(reason)）")
     }
 
     /// 把 App 级光标状态清零：换回箭头，并撤掉「鼠标不动就一直藏着」的标志。
@@ -1644,6 +1702,7 @@ final class KVMService: ObservableObject {
         if lastHopMs < 0 || lastHopMs > 2000 { lastHopMs = 0 }
         dbg("begin capture host=\(host) side=\(side.rawValue) hop=\(lastHopMs)ms")
         setCap(true)
+        beginNapGuard()
         setRcv(false)
         flushRecvPost()
         stopRecvPost()
@@ -1726,6 +1785,7 @@ final class KVMService: ObservableObject {
         stopEnterWatchdog()
         stopCaptureWatchdog()
         stopPinTimer()
+        endNapGuard()
         if let host = captureHost {
             if outboundHost == host, outboundReady, let conn = outbound,
                let data = (try? JSONSerialization.data(withJSONObject: ["t": "leave", "sid": sid])).map({ $0 + Data("\n".utf8) }) {
@@ -1770,6 +1830,7 @@ final class KVMService: ObservableObject {
         stopEnterWatchdog()
         stopCaptureWatchdog()
         stopPinTimer()
+        endNapGuard()
         if let host = captureHost {
             connectOutbound(to: host)
             if outboundReady, let conn = outbound,

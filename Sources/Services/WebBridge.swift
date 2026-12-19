@@ -586,6 +586,8 @@ final class WebBridge: ObservableObject {
                 "curRestores": KVMService.shared.appCursorRestores,
                 "curShows": KVMService.shared.cursorGlobalShows,
                 "hideDrains": KVMService.shared.hideDrains,
+                "focusReasserts": KVMService.shared.focusReasserts,
+                "tapDecouple": KVMService.shared.tapDecoupleReasserts,
                 "decoupled": KVMService.shared.cursorDecoupledNow,
                 "tapDisabled": KVMService.shared.tapDisabledCount,
                 "receiving": KVMService.shared.receiving,
