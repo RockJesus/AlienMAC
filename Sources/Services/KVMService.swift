@@ -59,6 +59,20 @@ final class KVMService: ObservableObject {
     // 接收看门狗时间戳：m 路径只写一个 Double，不再每条事件都重启主线程 Timer
     private var lastRecvAt: TimeInterval = 0
     @Published private(set) var axTrusted = false
+    /// 辅助功能授权的三种实况。系统设置里的开关只说「用户想给」，
+    /// 不保证当前二进制真的被认可：重签证书后 TCC 里存的旧 csreq 对不上，
+    /// 开关照样是蓝的、AXIsProcessTrusted 照样是 false。这两种情况必须分开告诉用户，
+    /// 否则「明明开着怎么还不行」会被当成 App 的 bug。
+    enum AXState: String {
+        case ok      // 当前二进制已被系统认可
+        case never   // 一次都没授过
+        case stale   // 授过，但签名变过，旧授权失效
+    }
+    @Published private(set) var axState: AXState = .never
+    @Published private(set) var axHint = ""
+    private var axEverTrusted: Bool
+    /// 最近一次从对端收到的剪贴板文件落在哪个目录（空串表示最近一次收到的不是文件）
+    @Published private(set) var lastClipDir = ""
     @Published private(set) var status = "未启动"
     @Published private(set) var lastClipSummary = ""
     @Published private(set) var latencyMs = 0
@@ -209,7 +223,12 @@ final class KVMService: ObservableObject {
         enabled = defaults.object(forKey: "kvm.enabled") as? Bool ?? true
         clipboardEnabled = defaults.object(forKey: "kvm.clipboard") as? Bool ?? true
         side = ShareSide(rawValue: defaults.string(forKey: "kvm.side") ?? "right") ?? .right
+        axEverTrusted = defaults.bool(forKey: "kvm.axCredited")
         axTrusted = AXIsProcessTrusted()
+        if axTrusted {
+            axEverTrusted = true
+            defaults.set(true, forKey: "kvm.axCredited")
+        }
     }
 
     // MARK: 生命周期
@@ -234,22 +253,84 @@ final class KVMService: ObservableObject {
             guard let self else { return }
             let now = AXIsProcessTrusted()
             if now != self.axTrusted {
-                self.axTrusted = now
-                self.status = now ? (self.enabled ? "已就绪" : "已关闭") : "需要在系统设置里允许辅助功能"
+                self.refreshAX()
             }
             if now, self.tap == nil, self.enabled { self.installTap() }
         }
         RunLoop.main.add(trustTimer!, forMode: .common)
     }
 
-    func refreshTrust() {
-        axTrusted = AXIsProcessTrusted()
-        status = axTrusted ? (enabled ? "已就绪" : "已关闭") : "需要在系统设置里允许辅助功能"
+    /// 未授权时状态栏该说的话（stale 与 never 必须分开，见 AXState 注释）
+    private var notTrustedText: String {
+        axState == .stale ? "辅助功能授权已失效，请取消勾选后重勾" : "需要在系统设置里允许辅助功能"
     }
+
+    /// 唯一一处把「系统怎么说」翻译成「UI 该怎么讲」的地方
+    func refreshAX() {
+        let now = AXIsProcessTrusted()
+        if now {
+            if !axEverTrusted {
+                axEverTrusted = true
+                defaults.set(true, forKey: "kvm.axCredited")
+                dbg("ax 首次授权")
+            }
+            axState = .ok
+            axHint = ""
+        } else {
+            axState = axEverTrusted ? .stale : .never
+            // 升级到这一版之前授过的权没有留下标记（旧版不记），所以「从未授权」这一档
+            // 也要把「列表里明明开着却失效」的情况一起讲清楚，否则用户会卡在开关上反复点。
+            axHint = axEverTrusted
+                ? "这个程序以前授过权，现在失效了（签名变过，系统里的旧授权对不上它）：列表里 AlienMAC 的开关可能还亮着——先关掉再打开；开关点不动就按「−」删掉，再点「去授权」把它加回来。"
+                : "如果列表里 AlienMAC 已经在、开关也是开的，说明系统里的授权对不上当前这个程序：先把开关关掉再打开；开关点不动就按「−」删掉，再点「去授权」重新加回来。"
+        }
+        axTrusted = now
+        status = now ? (enabled ? "已就绪" : "已关闭")
+                     : (axState == .stale ? "辅助功能授权已失效，请取消勾选后重勾" : "需要在系统设置里允许辅助功能")
+    }
+
+    func refreshTrust() { refreshAX() }
 
     func requestAccessibility() {
         let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-        axTrusted = AXIsProcessTrustedWithOptions(opts)
+        _ = AXIsProcessTrustedWithOptions(opts)
+        refreshAX()
+    }
+
+    /// 键鼠共享自检：把「通道是否通、权限是否真生效」压成一段人能看懂的话。
+    /// 传输层和权限层经常被混为一谈（能收到事件 ≠ 能把事件打进系统），
+    /// 分开列出来，排查时不用再靠猜。
+    func selfTestReport() -> [String: Any] {
+        refreshAX()
+        var lines: [String] = []
+        let axOK = axTrusted
+        lines.append("辅助功能：" + (axOK ? "已生效" : (axState == .stale ? "已失效（签名变更，需重勾）" : "未授权")))
+        let tapOK = (tapLayer != "none")
+        lines.append("键盘事件监听：" + (tapOK ? "已挂上（\(tapLayer)）" : "未挂上（没权限时挂不上，属正常）"))
+        let listenOK = (listener != nil)
+        lines.append("输入端口 8898：" + (listenOK ? "在监听" : "没起来"))
+        let peer = peerHost ?? ""
+        lines.append("对端：" + (peer.isEmpty ? "还没连上任何一台" : peer + (latencyMs > 0 ? "（\(latencyMs)ms）" : "")))
+        lines.append("剪贴板：" + (clipboardEnabled ? "开启，最近 \(lastClipSummary.isEmpty ? "无收发" : lastClipSummary)" : "关闭"))
+        lines.append("结论：" + ((axOK && listenOK)
+            ? "两台都授权后即可跨屏键鼠"
+            : (listenOK ? "通道正常，缺辅助功能授权，只能用剪贴板" : "端口没起来，先看防火墙或端口占用")))
+        return [
+            "trusted": axOK,
+            "axState": axState.rawValue,
+            "axHint": axHint,
+            "tapLayer": tapLayer,
+            "listening": listenOK,
+            "peer": peer,
+            "clip": clipboardEnabled,
+            "report": lines.joined(separator: "\n")
+        ]
+    }
+
+    /// 在访达里选中对端刚发过来的文件
+    func revealLastClip() {
+        guard !lastClipDir.isEmpty else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: lastClipDir)])
     }
 
     func openAccessibilitySettings() {
@@ -268,7 +349,7 @@ final class KVMService: ObservableObject {
         if enabled {
             startListener()
             installTap()
-            status = axTrusted ? "已就绪" : "需要在系统设置里允许辅助功能"
+            status = axTrusted ? "已就绪" : notTrustedText
         } else {
             stopTap()
             releaseCapture()
@@ -336,7 +417,7 @@ final class KVMService: ObservableObject {
                     self.flushRecvPost()
                     self.stopRecvPost()
                     self.setRcv(false)
-                    self.pub { if !self._cap { self.status = self.axTrusted ? "已就绪" : "未授权" } }
+                    self.pub { if !self._cap { self.status = self.axTrusted ? "已就绪" : self.notTrustedText } }
                 }
             } else { self.receiveLoop(conn, isInbound: isInbound) }
         }
@@ -1372,7 +1453,7 @@ final class KVMService: ObservableObject {
         recoupleCursor(at: innerPoint(defaultsTo: NSEvent.mouseLocation))
         frozenPoint = .zero
         suppressUntil = Date().timeIntervalSince1970 + 0.12
-        status = axTrusted ? "已就绪" : "未授权"
+        status = axTrusted ? "已就绪" : notTrustedText
     }
 
     /// 交还后指针落点：沿离开的那条边往屏内退 40pt，避免停在边线又立刻被抓回去
@@ -1527,7 +1608,7 @@ final class KVMService: ObservableObject {
             flushRecvPost()
             stopRecvPost()
             setRcv(false)
-            pub { self.status = self.axTrusted ? "已就绪" : "未授权" }
+            pub { self.status = self.axTrusted ? "已就绪" : self.notTrustedText }
         case "m":
             guard _rcv else { return }
             idleStrikes = 0
@@ -1649,7 +1730,7 @@ final class KVMService: ObservableObject {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { CGWarpMouseCursorPosition(pin) }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { CGWarpMouseCursorPosition(pin) }
         }
-        pub { self.status = self.axTrusted ? "已就绪" : "未授权" }
+        pub { self.status = self.axTrusted ? "已就绪" : self.notTrustedText }
         sendOnInbound(["t": "leave", "sid": inSid], on: lastReplyConn)
         suppressUntil = Date().timeIntervalSince1970 + 0.12
     }
@@ -1844,11 +1925,13 @@ final class KVMService: ObservableObject {
         case "text":
             if let s = body["text"] as? String { applied = pb.setString(s, forType: .string) }
             lastClipSummary = applied ? "收到文本" : "文本为空"
+            lastClipDir = ""
         case "image":
             if let b64 = body["png"] as? String, let d = Data(base64Encoded: b64), let img = NSImage(data: d) {
                 applied = pb.writeObjects([img])
             }
             lastClipSummary = applied ? "收到图片" : "图片数据无法解析"
+            lastClipDir = ""
         case "files":
             let list = body["items"] as? [[String: Any]] ?? []
             let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first!
@@ -1864,6 +1947,8 @@ final class KVMService: ObservableObject {
             }
             if !urls.isEmpty { applied = pb.writeObjects(urls as [NSURL]) }
             lastClipSummary = applied ? "收到文件 \(urls.count) 个" : "文件写入失败"
+            // 记下落地目录：文件在 Caches 深处，不给个「在访达中显示」用户根本找不到
+            lastClipDir = applied ? (urls.first?.path ?? "") : ""
         default:
             lastClipError = "未知 kind=\(kind)，已丢弃"
             dbg("clip 拒收：kind=\(kind)")

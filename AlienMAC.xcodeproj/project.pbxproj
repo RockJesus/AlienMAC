@@ -20,6 +20,7 @@
 		0A95E8C440F53F405A2E4F01 /* LightChannelPlanTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7092FDFBDA2CEF7DCB53DD34 /* LightChannelPlanTests.swift */; };
 		0E3E3DA4957ED31E3A4821C7 /* PeripheralCatalog.json in Resources */ = {isa = PBXBuildFile; fileRef = 26969434DBA50FD36EB93B14 /* PeripheralCatalog.json */; };
 		0E631CC91FC12BD9276C9135 /* FnKeyMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3D3A8113E672E007F1D3E6D /* FnKeyMonitor.swift */; };
+		0F40D61FDE4F45ABA10786B9 /* SMBIOSReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FD513357C731833D4856E30 /* SMBIOSReader.swift */; };
 		0FC5FD6978BFB96F660556D8 /* AW558GLBModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D65A51C0A5704095D0B1E49 /* AW558GLBModel.swift */; };
 		0FEDFF6FE870D15B9E65467C /* LanPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF1419E5986F224204BFD59C /* LanPanel.swift */; };
 		0FFA36EFBC4F59D2B37E8E57 /* sticker_glyph_apple.png in Resources */ = {isa = PBXBuildFile; fileRef = EB5E42F77720038A0801BD46 /* sticker_glyph_apple.png */; };
@@ -56,6 +57,7 @@
 		3CAD750A5DB0ED29E3342148 /* SystemStatReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = F43424BC1EF3AF0FE146D716 /* SystemStatReader.swift */; };
 		3CF0135F764C0D504482A832 /* ModelCatalog.json in Resources */ = {isa = PBXBuildFile; fileRef = C99A6B6A5ED974512D57B702 /* ModelCatalog.json */; };
 		3CF3CDC4FA2937DAF9FA6896 /* AlienwareModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57CCA44253146629922C6253 /* AlienwareModels.swift */; };
+		3D3A9C754F95FE9706E10858 /* IOBluetooth.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C57308EE31CBDB1824DC6722 /* IOBluetooth.framework */; };
 		3DAE4716496841C65575EFD5 /* PeripheralFrameExportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F46C1EBED05F8F3D63813186 /* PeripheralFrameExportTests.swift */; };
 		3E03C560A8E4D6DE5F4E09FD /* MobileWebPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE9535C05E5CD832AB2CBC3D /* MobileWebPage.swift */; };
 		3FC89609E456CB368280EC53 /* reward_wx.png in Resources */ = {isa = PBXBuildFile; fileRef = 38BA1846D9A69E431161638C /* reward_wx.png */; };
@@ -78,6 +80,7 @@
 		586E8F43CBE9C08B2716EBA3 /* GpuModeController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5295A01074DCB0A9464CE2FD /* GpuModeController.swift */; };
 		596BDBDE863B541F2091D13A /* SendspinLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = B34C89526959182FB58B6A35 /* SendspinLog.swift */; };
 		5975EB28859B953E3162CDA3 /* LocalDNSResponder.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCDC2321CD59C888DFB8467B /* LocalDNSResponder.swift */; };
+		5AC2B4B6355B37400E686505 /* CoreBluetooth.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 639FAF94D55A7EBA6AA2DFCC /* CoreBluetooth.framework */; };
 		5B2DA7416924355B1A63EC05 /* AW558Sync.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB88BB6C901C5B1DBCD09B15 /* AW558Sync.swift */; };
 		5B372396B0DBC8B25BFED82D /* ChannelMemory.swift in Sources */ = {isa = PBXBuildFile; fileRef = E60F4B6FAE72C7224FB4A43A /* ChannelMemory.swift */; };
 		5C11FD366B696A31D32964FE /* AlienwareModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57CCA44253146629922C6253 /* AlienwareModels.swift */; };
@@ -118,8 +121,10 @@
 		7F97B1FBF2AB600B95B9B2B7 /* PowerInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2135F1E0BDF8CA1AE31D04A /* PowerInfo.swift */; };
 		816799CAEA72CF4DDD06ED76 /* PeripheralCatalogPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E270CCC6C72729592976F17E /* PeripheralCatalogPanel.swift */; };
 		82599CD1754DF36685FCACC2 /* ZoneAction.swift in Sources */ = {isa = PBXBuildFile; fileRef = 316465BCA9AE6F2ED07D719C /* ZoneAction.swift */; };
+		827D790F2623336DEF03455C /* DeviceInventory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 701A5D0BC75832F92FAF955C /* DeviceInventory.swift */; };
 		82D6038E46D2A78451F3F0BE /* AWCC6Presets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5787EE94FA63347571C93576 /* AWCC6Presets.swift */; };
 		83A2C5EA5DBA4DAB51995C61 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F6DBFAFCE71AB34E1AE1600 /* main.swift */; };
+		85E741EF30DE286B440DD42E /* mirrors.json in Resources */ = {isa = PBXBuildFile; fileRef = BCF365BE261B2EDD012714FB /* mirrors.json */; };
 		87142F27D30DC973D185B763 /* ModelCatalog.json in Resources */ = {isa = PBXBuildFile; fileRef = C99A6B6A5ED974512D57B702 /* ModelCatalog.json */; };
 		87A35BEE719AC2C8BDB34BE2 /* ProbeArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = C83818A6F054F377402CEFBA /* ProbeArchive.swift */; };
 		88BF3C3781D4020B9F05FB6E /* AppVersion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53FB0A524A98FBE6D26B0878 /* AppVersion.swift */; };
@@ -302,10 +307,12 @@
 		5C08BE9A4C5D4B8A002CA654 /* PeripheralCatalogTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeripheralCatalogTypes.swift; sourceTree = "<group>"; };
 		61476E8764D8C10F8370B91A /* PeripheralAutoApply.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeripheralAutoApply.swift; sourceTree = "<group>"; };
 		630CDAAB41BD6274B8707854 /* AlienMAC.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AlienMAC.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		639FAF94D55A7EBA6AA2DFCC /* CoreBluetooth.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreBluetooth.framework; path = System/Library/Frameworks/CoreBluetooth.framework; sourceTree = SDKROOT; };
 		649853204853DC3523219FD5 /* laptop_bg.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = laptop_bg.png; sourceTree = "<group>"; };
 		650B85E092C54124A810D97B /* CustomPreset.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomPreset.swift; sourceTree = "<group>"; };
 		6B79FE0F9DD660CD1D0BDC79 /* SMCControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SMCControl.swift; sourceTree = "<group>"; };
 		6DD82777EEEE04F53774739C /* PeripheralProtocolMap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeripheralProtocolMap.swift; sourceTree = "<group>"; };
+		701A5D0BC75832F92FAF955C /* DeviceInventory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceInventory.swift; sourceTree = "<group>"; };
 		7092FDFBDA2CEF7DCB53DD34 /* LightChannelPlanTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LightChannelPlanTests.swift; sourceTree = "<group>"; };
 		70EE1421A6800F665600BD5B /* ATHThemeImporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ATHThemeImporter.swift; sourceTree = "<group>"; };
 		715427A904B5BD53400D8773 /* PeripheralCatalogTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeripheralCatalogTests.swift; sourceTree = "<group>"; };
@@ -323,6 +330,7 @@
 		7CA0270588408248785535AD /* aplayer-skin.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = "aplayer-skin.css"; sourceTree = "<group>"; };
 		7E67A3FB58A2A62F836C715E /* LightingViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LightingViewModel.swift; sourceTree = "<group>"; };
 		7F72C85AB904F72088CD4ECF /* FXKeyboardZoneRule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FXKeyboardZoneRule.swift; sourceTree = "<group>"; };
+		7FD513357C731833D4856E30 /* SMBIOSReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SMBIOSReader.swift; sourceTree = "<group>"; };
 		804431C9C419CB869965044F /* AppTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTheme.swift; sourceTree = "<group>"; };
 		812B312FBF9619B46A8DE880 /* reward_zfb.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = reward_zfb.png; sourceTree = "<group>"; };
 		83E9C54C66962C200F4D7CED /* AlienChassisPIDs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlienChassisPIDs.swift; sourceTree = "<group>"; };
@@ -370,9 +378,11 @@
 		B34C89526959182FB58B6A35 /* SendspinLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SendspinLog.swift; sourceTree = "<group>"; };
 		B4262C8427F70AC621DB85F8 /* SendspinIdentity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SendspinIdentity.swift; sourceTree = "<group>"; };
 		B8E3761DC22BDD800FAB6508 /* PanelChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PanelChrome.swift; sourceTree = "<group>"; };
+		BCF365BE261B2EDD012714FB /* mirrors.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = mirrors.json; sourceTree = "<group>"; };
 		BD0EAC8C1242F255A5E5918E /* app_logo.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = app_logo.png; sourceTree = "<group>"; };
 		BEA50176B024660638AA8A97 /* player.standalone.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = player.standalone.js; sourceTree = "<group>"; };
 		BF9F5C117CBF95106A70B099 /* ScrollBarStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScrollBarStyle.swift; sourceTree = "<group>"; };
+		C57308EE31CBDB1824DC6722 /* IOBluetooth.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = IOBluetooth.framework; path = System/Library/Frameworks/IOBluetooth.framework; sourceTree = SDKROOT; };
 		C6D3B7D7BABDC08B2D985C81 /* AWCCModelLibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AWCCModelLibraryView.swift; sourceTree = "<group>"; };
 		C71F54D11A2C4BB5468C655D /* AWCCModelCodes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AWCCModelCodes.swift; sourceTree = "<group>"; };
 		C83818A6F054F377402CEFBA /* ProbeArchive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProbeArchive.swift; sourceTree = "<group>"; };
@@ -426,6 +436,8 @@
 			files = (
 				A68C05A366944AD7C6089EC2 /* IOKit.framework in Frameworks */,
 				C03A7A4764794C189F9805A3 /* CoreFoundation.framework in Frameworks */,
+				3D3A9C754F95FE9706E10858 /* IOBluetooth.framework in Frameworks */,
+				5AC2B4B6355B37400E686505 /* CoreBluetooth.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -451,6 +463,7 @@
 				E60F4B6FAE72C7224FB4A43A /* ChannelMemory.swift */,
 				DC07BFCA15FD92140FD2B0F3 /* CompatMatrix.swift */,
 				8B113045342BD5403D5F12A0 /* DesktopWebPage.swift */,
+				701A5D0BC75832F92FAF955C /* DeviceInventory.swift */,
 				2F2C422BF6203068C209D9BE /* DeviceReportService.swift */,
 				CE597E9C1DF390A550555CF9 /* DiskTempReader.swift */,
 				4B33BF883BDB1792E86D55F4 /* FanController.swift */,
@@ -497,6 +510,7 @@
 				8A5D004A266571F2FB640351 /* SecretStore.swift */,
 				A38B381E34D1E51B00B0F85B /* SettingsStore.swift */,
 				E02FFB264FDC3263194847C4 /* SiriIntents.swift */,
+				7FD513357C731833D4856E30 /* SMBIOSReader.swift */,
 				E450A5B7888969275154CC83 /* SMCReader.swift */,
 				A445E8ACF3553637576EA3B2 /* SystemControlController.swift */,
 				24C6A9F12E3667D2FC4EE48B /* SystemSensorReader.swift */,
@@ -531,7 +545,9 @@
 		207B27024AD2B9A4569598E4 /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
+				639FAF94D55A7EBA6AA2DFCC /* CoreBluetooth.framework */,
 				04728B4A3134BEE93DC91B48 /* CoreFoundation.framework */,
+				C57308EE31CBDB1824DC6722 /* IOBluetooth.framework */,
 				34DF9A96510EABD7C38F74BA /* IOKit.framework */,
 			);
 			name = Frameworks;
@@ -584,6 +600,7 @@
 				72F570229E1304E538684EDD /* Info.plist */,
 				649853204853DC3523219FD5 /* laptop_bg.png */,
 				95ACAB5C9EEAA119336F7C5E /* lid_logo.png */,
+				BCF365BE261B2EDD012714FB /* mirrors.json */,
 				C99A6B6A5ED974512D57B702 /* ModelCatalog.json */,
 				59CF4D1E0A8605BAB6CAFAF3 /* peripheral-known-good.json */,
 				26969434DBA50FD36EB93B14 /* PeripheralCatalog.json */,
@@ -886,6 +903,7 @@
 				A684704E38360030ED9AD298 /* index.html in Resources */,
 				92F92CE3C92AA6F6D77D61C7 /* laptop_bg.png in Resources */,
 				9EB26D11E8381B511264D856 /* lid_logo.png in Resources */,
+				85E741EF30DE286B440DD42E /* mirrors.json in Resources */,
 				E13F75133281166891236232 /* peripheral-known-good.json in Resources */,
 				C5619BA9EC0955DF0A859931 /* pl-cover-default.webp in Resources */,
 				5EB1BD3DC7057935DD4E4D7A /* player.css in Resources */,
@@ -981,6 +999,7 @@
 				A566B64E5DF01631415CDC0D /* ContentView.swift in Sources */,
 				E3BDD1B408688CCE14AE9822 /* CustomPreset.swift in Sources */,
 				78CE8A70C204EF71BFEADDFB /* DesktopWebPage.swift in Sources */,
+				827D790F2623336DEF03455C /* DeviceInventory.swift in Sources */,
 				D76E5ACA3772200DF6A1814D /* DeviceReportPanel.swift in Sources */,
 				9B7FBAE05122CAD5B23AA2AA /* DeviceReportService.swift in Sources */,
 				8BF086AC13785A5728CDB7B6 /* DiskTempReader.swift in Sources */,
@@ -1050,6 +1069,7 @@
 				4D65FA211249ED287755CE86 /* PowerStateWatcher.swift in Sources */,
 				87A35BEE719AC2C8BDB34BE2 /* ProbeArchive.swift in Sources */,
 				964E0AB151F010BFE2171026 /* RewardPanel.swift in Sources */,
+				0F40D61FDE4F45ABA10786B9 /* SMBIOSReader.swift in Sources */,
 				60971A69BB2BECE8E3B38E77 /* SMCReader.swift in Sources */,
 				2742F34D6BFD83C61A5792A3 /* ScheduleController.swift in Sources */,
 				E06102FD6FD3876633533233 /* ScrollBarStyle.swift in Sources */,
@@ -1215,7 +1235,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				OTHER_LDFLAGS = "-framework IOKit -framework CoreFoundation -framework Carbon -framework Network -framework CryptoKit -framework AudioToolbox -framework AVFoundation";
+				OTHER_LDFLAGS = "-framework IOKit -framework CoreFoundation -framework Carbon -framework Network -framework CryptoKit -framework AudioToolbox -framework AVFoundation -framework IOBluetooth -framework CoreAudio -framework CoreBluetooth";
 				PRODUCT_BUNDLE_IDENTIFIER = com.alienmac.AlienMAC;
 				PRODUCT_NAME = AlienMAC;
 				SDKROOT = macosx;
@@ -1366,7 +1386,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				OTHER_LDFLAGS = "-framework IOKit -framework CoreFoundation -framework Carbon -framework Network -framework CryptoKit -framework AudioToolbox -framework AVFoundation";
+				OTHER_LDFLAGS = "-framework IOKit -framework CoreFoundation -framework Carbon -framework Network -framework CryptoKit -framework AudioToolbox -framework AVFoundation -framework IOBluetooth -framework CoreAudio -framework CoreBluetooth";
 				PRODUCT_BUNDLE_IDENTIFIER = com.alienmac.AlienMAC;
 				PRODUCT_NAME = AlienMAC;
 				SDKROOT = macosx;

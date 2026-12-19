@@ -104,8 +104,13 @@ SIGN_ID="${ALIENMAC_SIGN_ID:-AlienMAC Dev}"
 
 # 先单独签 helper 独立可执行，再签整个 app；否则 --deep 校验时
 # 会把未签名的 helper 判为 “code object is not signed at all”。
+HAVE_CERT=0
+if security find-certificate -c "${SIGN_ID}" -Z "$HOME/Library/Keychains/login.keychain-db" >/dev/null 2>&1; then
+  HAVE_CERT=1
+fi
+
 sign_helper() {
-  if [ "${ALIENMAC_SIGN:-}" != "adhoc" ] && security find-certificate -c "${SIGN_ID}" -Z "$HOME/Library/Keychains/login.keychain-db" >/dev/null 2>&1; then
+  if [ "${ALIENMAC_SIGN:-}" != "adhoc" ] && [ "$HAVE_CERT" = "1" ]; then
     codesign --force --sign "${SIGN_ID}" "$APP/Contents/MacOS/$HELPER_NAME" 2>/dev/null \
       || codesign --force --sign - "$APP/Contents/MacOS/$HELPER_NAME"
   else
@@ -114,14 +119,25 @@ sign_helper() {
 }
 sign_helper
 
-if [ "${ALIENMAC_SIGN:-}" = "adhoc" ] || ! security find-certificate -c "${SIGN_ID}" -Z "$HOME/Library/Keychains/login.keychain-db" >/dev/null 2>&1; then
-    echo "· 签名（ad-hoc，未找到本机证书「${SIGN_ID}」，权限每次重编后会失效）"
+# 没有固定身份就悄悄退回 ad-hoc，等于把两台机器的辅助功能授权一起废掉，
+# 而且下次打开 App 才发现「开关明明开着却不能用」。宁可直接失败。
+if [ "$HAVE_CERT" = "0" ] && [ "${ALIENMAC_SIGN:-}" != "adhoc" ]; then
+    echo "✗ 找不到签名身份「${SIGN_ID}」。"
+    echo "  直接用 ad-hoc 签会把已授予的辅助功能权限全部作废（cdhash 每次都变）。"
+    echo "  先执行：scripts/make-signing-cert.sh"
+    echo "  确认要 ad-hoc 才继续：ALIENMAC_SIGN=adhoc scripts/build-clt.sh"
+    exit 1
+fi
+
+if [ "${ALIENMAC_SIGN:-}" = "adhoc" ]; then
+    echo "· 签名（ad-hoc，显式要求；权限每次重编后会失效）"
     codesign --force --sign - "$APP"
 else
     echo "· 签名（本机自签身份「${SIGN_ID}」）"
     if ! codesign --force --sign "${SIGN_ID}" "$APP" 2>/dev/null; then
-        echo "  自签签名失败，退回 ad-hoc（首次使用私钥请在弹出的钥匙串框点「始终允许」）"
-        codesign --force --sign - "$APP"
+        echo "✗ 自签签名失败。首次使用私钥请在钥匙串弹框点「始终允许」，再重试。"
+        echo "  不要退回 ad-hoc：那会让两台的辅助功能授权立即失效。"
+        exit 1
     fi
 fi
 codesign --verify "$APP"

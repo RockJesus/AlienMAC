@@ -501,6 +501,14 @@ final class WebBridge: ObservableObject {
             let data = (try? JSONSerialization.data(withJSONObject: js)) ?? Data()
             respond(conn, status: 200, type: "application/json; charset=utf-8", body: data)
 
+        case ("GET", "/api/kvm/selftest"):
+            // 一段话把「通道通不通」和「权限真不真」分开讲清楚
+            DispatchQueue.main.async {
+                let js = KVMService.shared.selfTestReport()
+                let data = (try? JSONSerialization.data(withJSONObject: js)) ?? Data()
+                self.respond(conn, status: 200, type: "application/json; charset=utf-8", body: data)
+            }
+
         case ("POST", "/api/kvm/trust"):
             DispatchQueue.main.async { KVMService.shared.requestAccessibility(); KVMService.shared.openAccessibilitySettings() }
             respond(conn, status: 200, type: "application/json; charset=utf-8", body: Data("{\"ok\":true}".utf8))
@@ -569,6 +577,8 @@ final class WebBridge: ObservableObject {
                 "tapDisabled": KVMService.shared.tapDisabledCount,
                 "receiving": KVMService.shared.receiving,
                 "trusted": KVMService.shared.axTrusted,
+                "axState": KVMService.shared.axState.rawValue,
+                "axHint": KVMService.shared.axHint,
                 "side": KVMService.shared.side.rawValue,
                 "clip": KVMService.shared.clipboardEnabled,
                 "last": KVMService.shared.lastClipSummary,

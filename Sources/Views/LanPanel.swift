@@ -106,7 +106,7 @@ struct LanPanel: View {
             ForEach(Array([
                 ("1", "两台 Mac 都装 AlienMAC，连同一个路由器，并在各自的这一页打开上面的开关。"),
                 ("2", "选「对端在屏幕的」哪一侧：光标顶到那侧边缘就会滑到另一台，滑回来就回到本机。"),
-                ("3", "跨屏键鼠要两台都拿到「辅助功能」权限；只同步剪贴板不需要。"),
+                ("3", "跨屏键鼠要两台都拿到「辅助功能」权限；只同步剪贴板不需要。列表里开关亮着却提示未授权，就把它关掉再打开一次——升级后旧授权会对不上这个程序。"),
                 ("4", "剪贴板开着时，本机 ⌘C 的内容在对端直接 ⌘V，文本、图片、文件都走。")
             ].enumerated()), id: \.offset) { _, row in
                 HStack(alignment: .top, spacing: 8) {
@@ -310,20 +310,41 @@ struct LanPanel: View {
                         .font(.system(size: 10 * AppTheme.fontScale, design: .monospaced))
                         .foregroundColor(Color(red: 0.4, green: 0.9, blue: 1.0).opacity(0.8))
                 }
+                // 收到的文件落在 ~/Library/Caches/AlienMAC/clip，路径太深，给个直达入口
+                if !kvm.lastClipDir.isEmpty {
+                    Button("在访达中显示") { kvm.revealLastClip() }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 10 * AppTheme.fontScale, weight: .semibold))
+                        .foregroundColor(Color(red: 0.35, green: 0.9, blue: 1.0))
+                }
             }
 
-            HStack(spacing: 8) {
+            HStack(alignment: .top, spacing: 8) {
                 Image(systemName: kvm.axTrusted ? "checkmark.shield.fill" : "exclamationmark.triangle.fill")
                     .font(.system(size: 10))
                     .foregroundColor(kvm.axTrusted ? Color(red: 0.2, green: 0.95, blue: 0.6) : .orange)
-                Text(kvm.axTrusted
-                     ? "已获辅助功能权限，键鼠可以跨屏；两台都需开启才双向生效。"
-                     : "跨屏键鼠需要在「系统设置 › 隐私与安全性 › 辅助功能」里勾选 AlienMAC，否则只能同步剪贴板。")
-                    .font(.system(size: 10.5 * AppTheme.fontScale))
-                    .foregroundColor(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(kvm.axTrusted
+                         ? "已获辅助功能权限，键鼠可以跨屏；两台都需开启才双向生效。"
+                         : (kvm.axState == .stale
+                            ? "辅助功能授权已失效（签名变过，系统里的旧授权对不上这个程序）"
+                            : "跨屏键鼠需要在「系统设置 › 隐私与安全性 › 辅助功能」里勾选 AlienMAC"))
+                        .font(.system(size: 10.5 * AppTheme.fontScale))
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if !kvm.axHint.isEmpty {
+                        Text(kvm.axHint)
+                            .font(.system(size: 10 * AppTheme.fontScale))
+                            .foregroundColor(.orange.opacity(0.9))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
                 Spacer()
                 if !kvm.axTrusted {
+                    Button("复检") { kvm.refreshAX() }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 11 * AppTheme.fontScale, weight: .semibold))
+                        .foregroundColor(.secondary)
                     Button("去授权") {
                         kvm.requestAccessibility()
                         kvm.openAccessibilitySettings()
