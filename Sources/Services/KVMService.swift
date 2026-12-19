@@ -433,6 +433,45 @@ final class KVMService: ObservableObject {
         }
     }
 
+    /// 对端体检结果：只读，不带任何控制意图
+    struct PeerHealth {
+        var host: String = ""
+        var trusted: Bool = false
+        var axState: String = ""
+        var tapLayer: String = ""
+        var cdhash: String = ""
+    }
+
+    /// 键鼠不通最常见的两种情形——本机好了但对端没授权、或对端记的是旧签名——
+    /// 以前只能跑到对端那台电脑上翻一遍。这里直接问对端的 /api/kvm/selftest，
+    /// 把「它对不对、跟本机是不是同一份签名」一次拿回来。全程只读。
+    func probePeer(completion: @escaping (PeerHealth?) -> Void) {
+        let targets = peerTargets() ?? (peerHost.map { [$0] } ?? [])
+        guard let host = targets.first, !host.isEmpty else { completion(nil); return }
+        guard let url = URL(string: "http://\(host):8899/api/kvm/selftest") else { completion(nil); return }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 4
+        URLSession.shared.dataTask(with: req) { [weak self] data, _, err in
+            guard let self else { return }
+            if let err {
+                self.dbg("peer 体检→\(host) 失败：\(err.localizedDescription)")
+                completion(nil)
+                return
+            }
+            guard let data,
+                  let js = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+                completion(nil)
+                return
+            }
+            var h = PeerHealth(host: host)
+            h.trusted = (js["trusted"] as? Bool) ?? false
+            h.axState = (js["axState"] as? String) ?? ""
+            h.tapLayer = (js["tapLayer"] as? String) ?? ""
+            h.cdhash = (js["cdhash"] as? String) ?? ""
+            completion(h)
+        }.resume()
+    }
+
     deinit {
         pinSource?.cancel()
         if cursorHidden { CGDisplayShowCursor(CGMainDisplayID()) }

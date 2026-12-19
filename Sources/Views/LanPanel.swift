@@ -27,6 +27,9 @@ struct LanPanel: View {
     /// 排查时还得另开终端；这里把同一份报告内嵌在卡片里，可直接复制。
     @State private var diagLines: [String] = []
     @State private var diagCopied = false
+    /// 对端体检的一句话结论：键鼠不通时先分清是「本机的问题」还是「对端没授权」。
+    @State private var peerNote = ""
+    @State private var peerProbing = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -399,7 +402,8 @@ struct LanPanel: View {
                 .foregroundColor(Color(red: 0.35, green: 0.9, blue: 1.0))
                 if !diagLines.isEmpty {
                     Button(diagCopied ? "已复制" : "复制报告") {
-                        let text = diagLines.joined(separator: "\n")
+                        var text = diagLines.joined(separator: "\n")
+                        if !peerNote.isEmpty { text += "\n" + peerNote }
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(text, forType: .string)
                         diagCopied = true
@@ -409,6 +413,11 @@ struct LanPanel: View {
                     .font(.system(size: 10.5 * AppTheme.fontScale, weight: .semibold))
                     .foregroundColor(diagCopied ? Color(red: 0.2, green: 0.95, blue: 0.6) : .secondary)
                 }
+                Button(peerProbing ? "查询中…" : "查对端") { probePeer() }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 10.5 * AppTheme.fontScale, weight: .semibold))
+                    .foregroundColor(.secondary)
+                    .disabled(peerProbing)
                 Spacer()
                 if diagLines.isEmpty {
                     Text("查通道通不通、权限真不真、这版程序的签名指纹")
@@ -422,6 +431,13 @@ struct LanPanel: View {
                         Text(line)
                             .font(.system(size: 10 * AppTheme.fontScale, design: .monospaced))
                             .foregroundColor(diagColor(for: line))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if !peerNote.isEmpty {
+                        Text(peerNote)
+                            .font(.system(size: 10 * AppTheme.fontScale, design: .monospaced))
+                            .foregroundColor(peerNote.contains("未授权") || peerNote.contains("对不上") || peerNote.contains("没回应")
+                                             ? .orange : Color(red: 0.2, green: 0.95, blue: 0.6))
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -448,6 +464,32 @@ struct LanPanel: View {
         let text = (report["report"] as? String) ?? ""
         diagLines = text.isEmpty ? ["体检没返回内容"] : text.components(separatedBy: "\n")
         diagCopied = false
+    }
+
+    /// 问对端要它自己的体检：分不清是谁的问题时，这一步最快。
+    private func probePeer() {
+        peerProbing = true
+        peerNote = "正在问对端…"
+        KVMService.shared.probePeer { health in
+            DispatchQueue.main.async {
+                peerProbing = false
+                guard let health else {
+                    peerNote = "对端没回应（不在线、端口没起来，或版本太老没有体检接口）"
+                    return
+                }
+                let axText = health.trusted ? "已授权"
+                    : (health.axState == "stale" ? "旧授权对不上，要去它那台点重置授权" : "未授权，要去它那台勾选")
+                var s = "对端 \(health.host)：辅助功能 \(axText)，键盘监听 \(health.tapLayer.isEmpty ? "未知" : health.tapLayer)"
+                let mine = KVMService.shared.selfSigningDigest().cdhash
+                if !health.cdhash.isEmpty {
+                    s += "，签名 \(String(health.cdhash.prefix(12)))…"
+                    if !mine.isEmpty {
+                        s += mine == health.cdhash ? "（与本机同一份）" : "（与本机不同，各自签各自的，不影响）"
+                    }
+                }
+                peerNote = s
+            }
+        }
     }
 
     // MARK: 对端列表
