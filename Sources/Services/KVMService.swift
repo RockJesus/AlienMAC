@@ -108,6 +108,8 @@ final class KVMService: ObservableObject {
     private var lastWarpAt: TimeInterval = 0   // 最近一次人工 warp 的时刻，标定要跳过这之后的位移
     private(set) var cursorHidden = false
     private var hasHiddenOnce = false    // 这次运行里是否真藏过光标：没有就不去复位 App 光标，免得顶掉 I 形光标
+    private var appHideCalls = 0         // NSCursor.hide 的真实调用次数：hide/unhide 必须严格 1:1，App 级计数漏一次就永久没指针
+    private(set) var hideDrains = 0      // 隐藏计数磨到上限后「先等量还回去再重压」的次数（诊断用）
     private var reassertDecoupleTick = 0
     private var pinSource: DispatchSourceTimer?
     private(set) var captureMoves = 0     // 抓取期间真实收到的移动事件数（诊断用）
@@ -1313,7 +1315,7 @@ final class KVMService: ObservableObject {
             hasHiddenOnce = true
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.cursorHidden else { return }
-                KVMService.invisibleCursor.set()
+                self.appHide()
             }
         }
     }
@@ -1357,7 +1359,7 @@ final class KVMService: ObservableObject {
             // 光标位置不再每拍都查：NSEvent.mouseLocation 要问 WindowServer，
             // 250Hz 地查会把串行队列（同时也是收包队列）拖出抖动，指针就一卡一卡。
             // 改成每 25 拍（100ms）对一次真实位置——tap 已经不漏事件，不需要 32ms 那么密。
-            if self.reassertDecoupleTick % 25 == 0 {
+            if self.reassertDecoupleTick % 8 == 0 {
                 let cur = NSEvent.mouseLocation
                 let d = hypot(cur.x - self.frozenPoint.x, cur.y - self.frozenPoint.y)
                 if d > self.maxDrift { self.maxDrift = d }
@@ -1387,20 +1389,31 @@ final class KVMService: ObservableObject {
             // 用户就会看见两个指针。CGCursorIsVisible 已从 SDK 移除，这里靠 dlsym 自查（见 cursorVisibleNow）。
             // 只在「确实又被显示出来」时才补压一次，且上限 40 次、每次都在 hideApplied 里记账，
             // showCursor 里等量还回去，不会把隐藏计数磨爆。
-            // 补压只能走 CGDisplayHideCursor：NSCursor 只作用于「本 App 前台时的光标」，
-            // 用户在控对端时前台是别的 App，NSCursor.hide 完全没效果；
-            // 更要命的是它是计数式的，补压几十次等于给 App 留下几十次没还的隐藏 ——
-            // 交还后本 App 窗口里再也没有指针，这就是「点回 App 光标就消失」的真正原因。
-            // 所以这里一句 NSCursor.hide() 都不许出现，App 级只靠透明图（可重复、不计数）。
-            if self.reassertDecoupleTick % 25 == 0,
-               self.cursorHidden, self.cursorVisibleNow, self.hideApplied < 40 {
+            // 两条路都要：CGDisplayHideCursor 是全局的（与前台是谁无关），
+            // App 级 NSCursor.hide 只在「本 App 前台」时有效，但能挡住 AppKit 重画自己那只指针。
+            // App 级 hide 一律走 appHide()：那里有严格 1:1 的账本，
+            // 历史 bug（补压几十次只还一次 → 交还后本 App 里永久没指针）就是没记账造成的，
+            // 只要每次 hide 都记账、交还时按账本等量 unhide，这条泄漏就不可能再发生。
+            if self.reassertDecoupleTick % 12 == 0,
+               self.cursorHidden, self.cursorVisibleNow {
+                // 旧版这里有个「最多补压 40 次」的硬上限：iMac 上 AppKit 每秒把光标重新显示 7 次，
+                // 40 次只够撑 4 秒，之后本机指针就重新出现、跟着物理鼠标动 —— 用户看到的正是
+                // 「用一会儿，两边的鼠标又开始一起动」。计数本身有精确账本，不存在磨爆，
+                // 所以上限改成「磨到 120 就先把这 120 次等量还回去、再重压一次」：
+                // 同一拍内 show→hide，WindowServer 还没提交这一帧，肉眼看不到闪。
+                if self.hideApplied >= 120 {
+                    let n = self.hideApplied
+                    for _ in 0..<n { CGDisplayShowCursor(CGMainDisplayID()) }
+                    self.hideApplied = 0
+                    self.hideDrains += 1
+                }
                 self.hideApplied += 1
                 self.cursorLeakFixes += 1
                 self.cursorRehides += 1
                 CGDisplayHideCursor(CGMainDisplayID())
                 DispatchQueue.main.async { [weak self] in
                     guard let self, self.cursorHidden else { return }
-                    KVMService.invisibleCursor.set()
+                    self.appHide()
                 }
                 CGAssociateMouseAndMouseCursorPosition(0)
             }
@@ -1416,6 +1429,26 @@ final class KVMService: ObservableObject {
 
     /// 抓取期间把本机指针藏起来：肉眼看不到它，就不可能「还在动」；
     /// 交还时再显形并挪到边线内。
+    /// App 级藏光标的唯一入口：每喊一次 NSCursor.hide 必定记一笔，
+    /// 交还时按这笔账等量 unhide —— hide/unhide 是计数式的，
+    /// 只要有一处漏账，本 App 窗口里就会永久没有指针（2.43.1 之前的老 bug）。
+    private func appHide() {
+        appHideCalls += 1
+        NSCursor.hide()
+        KVMService.invisibleCursor.set()
+    }
+
+    /// 把 App 级的隐藏全部还回去，然后强制回到箭头。
+    private func appUnhideAll(force: Bool = false) {
+        let n = appHideCalls
+        appHideCalls = 0
+        for _ in 0..<n { NSCursor.unhide() }
+        if force || n > 0 {
+            NSCursor.arrow.set()
+            NSCursor.setHiddenUntilMouseMoves(false)
+        }
+    }
+
     /// 1x1 全透明光标。CGDisplayHideCursor 的隐藏会被 AppKit 的 NSCursor.set() 顶掉
     /// （iMac 上实测每秒被重新显示 7 次），所以再套一层「把光标本身换成透明图」，
     /// AppKit 怎么重画都还是看不见。
@@ -1438,7 +1471,7 @@ final class KVMService: ObservableObject {
         DispatchQueue.main.async { [weak self] in
             // 抓取可能在这一帧之前就被 Esc／异常退出了：再设透明光标就是“交还后光标消失”的元凶
             guard let self, self.cursorHidden else { return }
-            KVMService.invisibleCursor.set()
+            self.appHide()
         }
         // CGDisplayHideCursor 自己就会把 association 打回 1，藏完必须马上再解耦
         if _cap { CGAssociateMouseAndMouseCursorPosition(0) }
@@ -1484,8 +1517,7 @@ final class KVMService: ObservableObject {
     /// 只在这一次运行真的藏过光标之后才做，免得平白顶掉文本框的 I 形光标。
     private func restoreAppCursor(reason: String) {
         guard !cursorHidden, hasHiddenOnce else { return }
-        NSCursor.arrow.set()
-        NSCursor.setHiddenUntilMouseMoves(false)
+        appUnhideAll()
         appCursorRestores += 1
         dbg("光标复位（\(reason)）")
         ensureCursorVisible(tag: reason)
@@ -1502,10 +1534,7 @@ final class KVMService: ObservableObject {
             cursorGlobalShows += 1
         }
         hasHiddenOnce = false
-        DispatchQueue.main.async {
-            NSCursor.arrow.set()
-            NSCursor.setHiddenUntilMouseMoves(false)
-        }
+        DispatchQueue.main.async { self.appUnhideAll(force: true) }
         dbg("手动恢复光标")
     }
 
@@ -1528,10 +1557,7 @@ final class KVMService: ObservableObject {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             // 交还之后可能已经有新一轮抓取又藏起来了，这时候不能强行换箭头
-            if !self.cursorHidden {
-                NSCursor.arrow.set()
-                NSCursor.setHiddenUntilMouseMoves(false)
-            }
+            if !self.cursorHidden { self.appUnhideAll() }
         }
         hideApplied = 0
         hideRetry = 0
