@@ -116,6 +116,8 @@ final class KVMService: ObservableObject {
     private var hideApplied = 0          // 累计压了几次隐藏：CGDisplay 隐藏是计数式的，show 必须等量还
     private var hideRetry = 0            // 本轮会话补压次数（有上限，绝不再无限磨计数）
     private var nsHideCount = 0          // NSCursor.hide 的配对计数
+    private var cursorGuard: Timer?
+    private(set) var cursorGuardFixes = 0 // 透明光标残留被换回箭头的次数（诊断用）
 
     /// 系统光标此刻到底可不可见。
     /// CGCursorIsVisible 在 15.x SDK 头文件里已移除，但符号还在，dlsym 拿得到；
@@ -247,6 +249,7 @@ final class KVMService: ObservableObject {
         startListener()
         if enabled { installTap() }
         startClipboardWatch()
+        startCursorGuard()
         applyEnabled()
     }
 
@@ -1306,7 +1309,8 @@ final class KVMService: ObservableObject {
             hideApplied = 1
             cursorHidden = true
             nsHideCount = 1
-            DispatchQueue.main.async {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.cursorHidden else { return }
                 NSCursor.hide()
                 KVMService.invisibleCursor.set()
             }
@@ -1399,7 +1403,10 @@ final class KVMService: ObservableObject {
                 self.cursorLeakFixes += 1
                 self.cursorRehides += 1
                 CGDisplayHideCursor(CGMainDisplayID())
-                DispatchQueue.main.async { NSCursor.hide(); KVMService.invisibleCursor.set() }
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.cursorHidden else { return }
+                    NSCursor.hide(); KVMService.invisibleCursor.set()
+                }
                 CGAssociateMouseAndMouseCursorPosition(0)
             }
         }
@@ -1433,13 +1440,52 @@ final class KVMService: ObservableObject {
         CGDisplayHideCursor(CGMainDisplayID())
         hideApplied = 1
         cursorHidden = true
-        DispatchQueue.main.async {
+        DispatchQueue.main.async { [weak self] in
+            // 抓取可能在这一帧之前就被 Esc／异常退出了：再设透明光标就是“交还后光标消失”的元凶
+            guard let self, self.cursorHidden else { return }
             NSCursor.hide()
             KVMService.invisibleCursor.set()
         }
         // CGDisplayHideCursor 自己就会把 association 打回 1，藏完必须马上再解耦
         if _cap { CGAssociateMouseAndMouseCursorPosition(0) }
         dbg("cursor hidden")
+    }
+
+    /// 点回本 App 时光标「消失」的根因：抓取期间把本 App 的光标换成了 1×1 全透明图，
+    /// 这是 App 级状态，不是系统光标可见性。交还时那句 arrow.set() 若碰上“后到的 async 块
+    /// 又把透明图设回去”，本 App 之后就一直拿透明图重画：光标其实在，只是画不出来，
+    /// 一出 App 又一切正常——用户看到的就是「点 App 光标就没了」。
+    /// 这里给两个时机兜底：回到前台、低频看门狗。只在「当前光标确实还是那张透明图」时换回箭头，
+    /// 不做无条件重置，免得把文本框的 I 形光标也一起顶掉。
+    private func startCursorGuard() {
+        guard cursorGuard == nil else { return }
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification,
+                                               object: nil, queue: .main) { [weak self] _ in
+            self?.fixStuckInvisibleCursor()
+        }
+        let t = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
+            self?.fixStuckInvisibleCursor()
+        }
+        RunLoop.main.add(t, forMode: .common)
+        cursorGuard = t
+    }
+
+    /// 手动救回光标：诊断区那个「恢复光标」按钮直接调它。
+    /// 卡住的常见两种——透明光标还挂在本 App 上（只影响本 App 窗口内）、
+    /// 或者隐藏计数没还完（整块屏幕都没有指针）。两条都清一遍。
+    func restoreCursorNow() {
+        if cursorHidden { showCursor() }
+        CGDisplayShowCursor(CGMainDisplayID())
+        DispatchQueue.main.async { NSCursor.arrow.set() }
+        dbg("手动恢复光标")
+    }
+
+    private func fixStuckInvisibleCursor() {
+        guard !cursorHidden, NSApp.isActive else { return }
+        guard NSCursor.current === KVMService.invisibleCursor else { return }
+        NSCursor.arrow.set()
+        cursorGuardFixes += 1
+        dbg("光标守卫：透明光标残留，已换回箭头（第 \(cursorGuardFixes) 次）")
     }
 
     private func showCursor() {
@@ -1450,9 +1496,12 @@ final class KVMService: ObservableObject {
         let n = max(1, hideApplied)
         for _ in 0..<n { CGDisplayShowCursor(CGMainDisplayID()) }
         let ns = max(1, nsHideCount)
-        DispatchQueue.main.async {
+        DispatchQueue.main.async { [weak self] in
             for _ in 0..<ns { NSCursor.unhide() }
-            NSCursor.arrow.set()
+            // 交还之后可能已经有新一轮抓取又藏起来了，这时候不能强行换箭头
+            if !(self?.cursorHidden ?? false) {
+                NSCursor.arrow.set()
+            }
         }
         hideApplied = 0
         hideRetry = 0

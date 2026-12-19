@@ -418,6 +418,11 @@ struct LanPanel: View {
                     .font(.system(size: 10.5 * AppTheme.fontScale, weight: .semibold))
                     .foregroundColor(.secondary)
                     .disabled(peerProbing)
+                // 抓取/交还出错时指针可能被留在「透明光标」或隐藏计数里，这里给一条手动回来的路
+                Button("恢复光标") { KVMService.shared.restoreCursorNow() }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 10.5 * AppTheme.fontScale, weight: .semibold))
+                    .foregroundColor(.secondary)
                 Spacer()
                 if diagLines.isEmpty {
                     Text("查通道通不通、权限真不真、这版程序的签名指纹")
