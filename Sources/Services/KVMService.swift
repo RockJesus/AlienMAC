@@ -140,6 +140,11 @@ final class KVMService: ObservableObject {
     private(set) var cursorRehides = 0  // 抓取期间压回隐藏的次数
     private(set) var cursorLeakFixes = 0 // 重压前抓到「光标其实还看得见」的次数（藏不住的硬证据）
     private(set) var focusReasserts = 0 // 焦点切走后重申抓取的次数（App 没焦点时两边一起动的对策）
+    private var appFocused = true        // 主线程维护的前台标志：后台态补压要加密，后台队列不能直接问 NSApp
+    private var focusBurstUntil: TimeInterval = 0 // 焦点切换后的密集补压窗口
+    private(set) var bgRehides = 0       // 后台态补压次数（诊断用）
+    private(set) var refocuses = 0       // 抓取期间把前台抢回来的次数
+    private var lastRefocusAt: TimeInterval = 0
     private(set) var tapDecoupleReasserts = 0 // 事件当拍把「鼠标/光标关联」按回解耦的次数（诊断用）
     private var lastTapDecoupleAt: CFTimeInterval = 0 // 上一次在 tap 里重申解耦的时刻，节流用（tap 线程独占）
     private var napActivity: NSObjectProtocol? // 抓取期间压住 App Nap：退到后台后定时源被合并，补压就断档
@@ -1427,8 +1432,14 @@ final class KVMService: ObservableObject {
             // App 级 hide 一律走 appHide()：那里有严格 1:1 的账本，
             // 历史 bug（补压几十次只还一次 → 交还后本 App 里永久没指针）就是没记账造成的，
             // 只要每次 hide 都记账、交还时按账本等量 unhide，这条泄漏就不可能再发生。
-            if self.reassertDecoupleTick % 12 == 0,
-               self.cursorHidden, self.cursorVisibleNow {
+            // 失焦态要更密：别的 App 当了前台，它的 AppKit 会周期性把自己的光标画回来，
+            // 48ms 才查一次，足够让指针闪出来一下——用户看到的就是「App 没焦点时两只指针一起动」。
+            // 后台态把间隔压到 32ms；焦点刚切过来的 0.4 秒内更密（每 8ms 直接压，不查可见性，省 IPC）。
+            if !self.appFocused { self.keepCaptureFocus() }
+            let focusing = Date().timeIntervalSince1970 < self.focusBurstUntil
+            let rehideEvery = focusing ? 2 : (self.appFocused ? 12 : 8)
+            if self.reassertDecoupleTick % rehideEvery == 0,
+               self.cursorHidden, focusing || self.cursorVisibleNow {
                 // 旧版这里有个「最多补压 40 次」的硬上限：iMac 上 AppKit 每秒把光标重新显示 7 次，
                 // 40 次只够撑 4 秒，之后本机指针就重新出现、跟着物理鼠标动 —— 用户看到的正是
                 // 「用一会儿，两边的鼠标又开始一起动」。计数本身有精确账本，不存在磨爆，
@@ -1443,6 +1454,7 @@ final class KVMService: ObservableObject {
                 self.hideApplied += 1
                 self.cursorLeakFixes += 1
                 self.cursorRehides += 1
+                if !self.appFocused { self.bgRehides += 1 }
                 CGDisplayHideCursor(CGMainDisplayID())
                 DispatchQueue.main.async { [weak self] in
                     guard let self, self.cursorHidden else { return }
@@ -1523,17 +1535,23 @@ final class KVMService: ObservableObject {
         guard cursorGuard == nil else { return }
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification,
                                                object: nil, queue: .main) { [weak self] _ in
+            self?.appFocused = true
             self?.restoreAppCursor(reason: "回到前台")
         }
         // 失焦/换前台这两件事发生时，接手的新 App 会做一轮光标管理（show 光标 + 关联复位），
         // 抓取状态必须在当拍重申一次，否则下一次移动就同时推动两台。
         NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification,
                                                object: nil, queue: .main) { [weak self] _ in
+            self?.appFocused = false
             self?.reassertCaptureForFocus(reason: "本 App 失焦")
         }
         NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in
-                self?.reassertCaptureForFocus(reason: "其他 App 激活")
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
+                guard let self else { return }
+                let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                let mine = app?.bundleIdentifier == Bundle.main.bundleIdentifier
+                self.appFocused = mine
+                if !mine { self.reassertCaptureForFocus(reason: "其他 App 激活") }
             }
         let t = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
             self?.fixStuckInvisibleCursor()
@@ -1559,6 +1577,9 @@ final class KVMService: ObservableObject {
     /// 焦点变化后重申一次抓取：把「鼠标/光标关联」按回解耦、把系统光标重新藏起来。
     /// 这两件事都能被新前台的 AppKit 撤销，撤销后本机指针立刻跟着物理鼠标走。
     private func reassertCaptureForFocus(reason: String) {
+        // 切换后的 0.4 秒内密集补压（每 8ms 一次），把新前台 AppKit 连串的 show 直接按掉
+        focusBurstUntil = Date().timeIntervalSince1970 + 0.4
+        keepCaptureFocus()
         guard _cap, cursorHidden else { return }
         focusReasserts += 1
         CGAssociateMouseAndMouseCursorPosition(0)
@@ -1569,6 +1590,26 @@ final class KVMService: ObservableObject {
             self.appHide()
         }
         dbg("焦点变化后重申抓取（\(reason)）")
+    }
+
+    /// 抓取期间守住前台。
+    /// 2.43.5 双机实测：抓取中一旦把前台让给别的 App，`CGDisplayHideCursor` 在这套系统上就不再生效——
+    /// curVis 恒为 true，每秒重压 50 次也压不下去；而本 App 在前台时，1×1 透明光标立刻生效、curVis 变 false。
+    /// 所以抓取期间必须自己留住前台：被别的 App 抢走就抢回来（吞输入的那段时间本来也点不到别处）。
+    private func keepCaptureFocus() {
+        guard _cap else { return }
+        let now = Date().timeIntervalSince1970
+        if now - lastRefocusAt < 0.6 { return }
+        lastRefocusAt = now
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self._cap else { return }
+            if !NSApp.isActive {
+                self.refocuses += 1
+                NSApp.activate(ignoringOtherApps: true)
+                self.dbg("抓取期间抢回前台（第 \(self.refocuses) 次）")
+            }
+            self.appFocused = NSApp.isActive
+        }
     }
 
     /// 把 App 级光标状态清零：换回箭头，并撤掉「鼠标不动就一直藏着」的标志。
