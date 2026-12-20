@@ -542,12 +542,21 @@ final class WebBridge: ObservableObject {
             }
             respond(conn, status: 200, type: "application/json; charset=utf-8", body: Data("{\"ok\":true}".utf8))
 
+        case ("POST", "/api/kvm/keepfocus"):
+            // 抓取期间是否守住前台（默认开）。关掉后允许抓取时切去看别的 App，代价是那段时间指针会显形。
+            let o = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:]
+            if let on = o["on"] as? Bool { KVMService.shared.keepFocusEnabled = on }
+            let v = KVMService.shared.keepFocusEnabled
+            respond(conn, status: 200, type: "application/json; charset=utf-8",
+                    body: Data("{\"ok\":true,\"on\":\(v)}".utf8))
+
         case ("POST", "/api/kvm/cursortest"):
             let o = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:]
             let steps = o["steps"] as? Int ?? 60
             let dx = o["dx"] as? Double ?? 3
             let dy = o["dy"] as? Double ?? 1
-            KVMService.shared.runCursorLeakTest(steps: steps, dx: dx, dy: dy)
+            let bounce = o["bounce"] as? Bool ?? true
+            KVMService.shared.runCursorLeakTest(steps: steps, dx: dx, dy: dy, bounce: bounce)
             respond(conn, status: 200, type: "application/json; charset=utf-8",
                     body: Data("{\"ok\":true,\"hint\":\"2 秒后读 /api/kvm/status 的 curtest\"}".utf8))
 
@@ -613,7 +622,14 @@ final class WebBridge: ObservableObject {
                 "cx": Double(KVMService.shared.cursorPoint.x),
                 "cy": Double(KVMService.shared.cursorPoint.y),
                 "curtest": KVMService.shared.lastCursorTest,
-                "escExits": KVMService.shared.escExits
+                "escExits": KVMService.shared.escExits,
+                "keepFocus": KVMService.shared.keepFocusEnabled,
+                "leaveWhy": KVMService.shared.lastLeaveWhy,
+                "leaveEdge": KVMService.shared.leaveByEdge,
+                "leaveEsc": KVMService.shared.leaveByEsc,
+                "leaveAbort": KVMService.shared.leaveByAbort,
+                "leaveRelease": KVMService.shared.leaveByRelease,
+                "leaveTimeout": KVMService.shared.leaveByTimeout
             ]
             let data = (try? JSONSerialization.data(withJSONObject: js)) ?? Data()
             respond(conn, status: 200, type: "application/json; charset=utf-8", body: data)

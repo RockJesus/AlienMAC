@@ -46,6 +46,12 @@ final class KVMService: ObservableObject {
     @Published var side: ShareSide {
         didSet { defaults.set(side.rawValue, forKey: "kvm.side") }
     }
+    /// 抓取期间是否守住前台（2.43.6 起可在界面上关掉）。
+    /// 开：失焦那段时间 CGDisplayHideCursor 会失效、指针显形，所以必须守住前台；
+    /// 关：允许抓取中切去看别的 App，代价是那段时间本机指针会露出来。
+    @Published var keepFocusEnabled: Bool {
+        didSet { defaults.set(keepFocusEnabled, forKey: "kvm.keepFocus") }
+    }
 
     // capturing / receiving 仅作 UI 镜像（@Published 必须主线程写）。
     // 逻辑判断一律用 _cap / _rcv：接收事件在独立串行队列处理，
@@ -146,6 +152,15 @@ final class KVMService: ObservableObject {
     private(set) var refocuses = 0       // 抓取期间把前台抢回来的次数
     private var lastRefocusAt: TimeInterval = 0
     private(set) var tapDecoupleReasserts = 0 // 事件当拍把「鼠标/光标关联」按回解耦的次数（诊断用）
+    // 交还原因（2.43.6）：对端只说一句 leave，实测时根本分不清「指针撞回边缘」和「对端主动退出」，
+    // 量测被撞边打断也看不出来。这里把原因随 leave 一起发、并分门别类记数。
+    private(set) var leaveByEdge = 0    // 指针滑回对侧边缘而交还
+    private(set) var leaveByEsc = 0     // 对端按 Esc×2 逃生退回
+    private(set) var leaveByAbort = 0   // 对端因异常（漂移安全阀 / tap 失效等）退回
+    private(set) var leaveByRelease = 0 // 对端正常结束控制
+    private(set) var leaveByTimeout = 0 // 会话静默超时收尾
+    private(set) var lastLeaveWhy = ""  // 最近一次收到的 leave 原因（edge / esc / abort / release / timeout）
+    private(set) var lastHandbackWhy = "" // 最近一次「本机把控制权还回去」的原因
     private var lastTapDecoupleAt: CFTimeInterval = 0 // 上一次在 tap 里重申解耦的时刻，节流用（tap 线程独占）
     private var napActivity: NSObjectProtocol? // 抓取期间压住 App Nap：退到后台后定时源被合并，补压就断档
     private(set) var tapLayer = "none"  // 事件 tap 实际装在哪一层：hid（能吞）/ session（吞不掉光标）
@@ -222,7 +237,7 @@ final class KVMService: ObservableObject {
                     return
                 }
                 self.dbg("recv timeout 空闲\(self.idleStrikes)轮")
-                self.finishReceiving()
+                self.finishReceiving(reason: "timeout")
             }
             self.recvWatchdog = t
             RunLoop.main.add(t, forMode: .common)
@@ -241,6 +256,7 @@ final class KVMService: ObservableObject {
         enabled = defaults.object(forKey: "kvm.enabled") as? Bool ?? true
         clipboardEnabled = defaults.object(forKey: "kvm.clipboard") as? Bool ?? true
         side = ShareSide(rawValue: defaults.string(forKey: "kvm.side") ?? "right") ?? .right
+        keepFocusEnabled = defaults.object(forKey: "kvm.keepFocus") as? Bool ?? true
         axEverTrusted = defaults.bool(forKey: "kvm.axCredited")
         axTrusted = AXIsProcessTrusted()
         if axTrusted {
@@ -397,6 +413,14 @@ final class KVMService: ObservableObject {
             lines.append("本机光标：抓取中（\(hide) / \(dec)，被带走 \(driftLeaks) 次）")
         } else {
             lines.append("本机光标：未抓取，正常显示")
+        }
+        // 交还原因：以前只有一句 leave，撞边交还和对端异常退出在读数上完全一样，没法据此定位
+        if inLeave > 0 {
+            lines.append("对端还给我：撞边 \(leaveByEdge) / Esc \(leaveByEsc) / 中断 \(leaveByAbort) / 主动结束 \(leaveByRelease) / 超时 \(leaveByTimeout)")
+        }
+        if !lastHandbackWhy.isEmpty {
+            let back = ["edge": "指针滑回边缘", "esc": "按 Esc 退回", "timeout": "对端静默超时", "release": "正常结束"][lastHandbackWhy] ?? lastHandbackWhy
+            lines.append("上次本机交还：" + back)
         }
         if !lastCursorTest.isEmpty {
             let drift = (lastCursorTest["drift"] as? Double) ?? -1
@@ -885,7 +909,7 @@ final class KVMService: ObservableObject {
                     if now - prev < 1.2 {
                         accLock.lock(); escAt = 0; escExits += 1; accLock.unlock()
                         let existed = self._cap
-                        self.queue.async { self.abortCapture("已按 Esc×2 手动退回本机") }
+                        self.queue.async { self.abortCapture("已按 Esc×2 手动退回本机", why: "esc") }
                         // 第二次 Esc 连对端都不发：它已经被当成逃生指令用掉了
                         return existed ? nil : Unmanaged.passUnretained(event)
                     }
@@ -1202,7 +1226,7 @@ final class KVMService: ObservableObject {
         queue.async {
             guard let host = self.peerHost else { return }
             // 脚本连跑时上一场可能还停在「接收」态，先收尾再开始，否则 capture 被 guard 吃掉
-            if self._rcv { self.finishReceiving() }
+            if self._rcv { self.finishReceiving(reason: "release") }
             self.edgeArmed = true
             self.beginCapture(host)
         }
@@ -1255,7 +1279,10 @@ final class KVMService: ObservableObject {
     ///  - drift     ≈ 0      ：吞掉之后 WindowServer 没再挪光标
     ///  - drift     > 3      ：漏了，本机指针在跟着动（就是用户看到的「同步动」）
     ///  - tapDisabled > 0    ：回调超时被系统停过，那段时间必漏
-    func runCursorLeakTest(steps: Int, dx: Double, dy: Double) {
+    /// - Parameter bounce: 每 8 步把方向翻一次（净位移始终压在 ±8 步内）。
+    ///   实测踩过的坑：单向推满 150 步 = 把对端光标推进返回边，对端会按设计交还，
+    ///   会话当场结束、量测只吃到 13~23 条。翻向之后既能持续给事件，又不会撞边。
+    func runCursorLeakTest(steps: Int, dx: Double, dy: Double, bounce: Bool = true) {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             guard self._cap else {
@@ -1269,13 +1296,16 @@ final class KVMService: ObservableObject {
             var p = self.cgPoint(fromNS: before)
             let src = CGEventSource(stateID: .hidSystemState)
             let n = max(1, min(200, steps))
-            for _ in 0..<n {
+            var sx: Double = 1, sy: Double = 1
+            for i in 0..<n {
+                // 翻向（默认开）：净位移不累积，对端光标就不会被推到返回边把会话交还
+                if bounce, i % 8 == 0 { sx = (i / 8) % 2 == 0 ? 1 : -1; sy = sx }
                 // 关键：位置字段固定不动，位移只放进 delta —— 这才是真实鼠标的形态。
                 // 若每条事件都自带「往前走一格」的坐标，post 本身就把光标挪了，量出来必是假的漏。
                 if let e = CGEvent(mouseEventSource: src, mouseType: .mouseMoved,
                                    mouseCursorPosition: p, mouseButton: .left) {
-                    e.setIntegerValueField(.mouseEventDeltaX, value: Int64(dx.rounded()))
-                    e.setIntegerValueField(.mouseEventDeltaY, value: Int64(dy.rounded()))
+                    e.setIntegerValueField(.mouseEventDeltaX, value: Int64((dx * sx).rounded()))
+                    e.setIntegerValueField(.mouseEventDeltaY, value: Int64((dy * sy).rounded()))
                     e.post(tap: .cghidEventTap)
                 }
                 usleep(2000)
@@ -1297,7 +1327,9 @@ final class KVMService: ObservableObject {
                 "maxDrift": (self.maxDrift * 10).rounded() / 10,
                 "visible": self.cursorVisibleNow,
                 "hidden": self.cursorHidden,
-                "decoupled": self.cursorDecoupled
+                "decoupled": self.cursorDecoupled,
+                "stillCapturing": self._cap,
+                "bounce": bounce
             ]
             self.dbg("cursortest steps=\(n) consumed=\(self.captureMoves - mv0) drift=\(Int(driftNow))px settled=\(Int(driftSettled))px tapOff=\(self.tapDisabledCount - td0)")
         }
@@ -1434,10 +1466,11 @@ final class KVMService: ObservableObject {
             // 只要每次 hide 都记账、交还时按账本等量 unhide，这条泄漏就不可能再发生。
             // 失焦态要更密：别的 App 当了前台，它的 AppKit 会周期性把自己的光标画回来，
             // 48ms 才查一次，足够让指针闪出来一下——用户看到的就是「App 没焦点时两只指针一起动」。
-            // 后台态把间隔压到 32ms；焦点刚切过来的 0.4 秒内更密（每 8ms 直接压，不查可见性，省 IPC）。
+            // 后台态把间隔压到 12ms（2.43.5 是 32ms，实测切前台瞬间仍能闪出约 30ms 的指针）；
+            // 焦点刚切过来的 0.4 秒内更密（每 8ms 直接压，不查可见性，省 IPC）。
             if !self.appFocused { self.keepCaptureFocus() }
             let focusing = Date().timeIntervalSince1970 < self.focusBurstUntil
-            let rehideEvery = focusing ? 2 : (self.appFocused ? 12 : 8)
+            let rehideEvery = focusing ? 2 : (self.appFocused ? 12 : 3)
             if self.reassertDecoupleTick % rehideEvery == 0,
                self.cursorHidden, focusing || self.cursorVisibleNow {
                 // 旧版这里有个「最多补压 40 次」的硬上限：iMac 上 AppKit 每秒把光标重新显示 7 次，
@@ -1597,7 +1630,7 @@ final class KVMService: ObservableObject {
     /// curVis 恒为 true，每秒重压 50 次也压不下去；而本 App 在前台时，1×1 透明光标立刻生效、curVis 变 false。
     /// 所以抓取期间必须自己留住前台：被别的 App 抢走就抢回来（吞输入的那段时间本来也点不到别处）。
     private func keepCaptureFocus() {
-        guard _cap else { return }
+        guard _cap, keepFocusEnabled else { return }
         let now = Date().timeIntervalSince1970
         if now - lastRefocusAt < 0.6 { return }
         lastRefocusAt = now
@@ -1817,7 +1850,7 @@ final class KVMService: ObservableObject {
         awaitingAck = false
     }
 
-    private func abortCapture(_ message: String) {
+    private func abortCapture(_ message: String, why: String = "abort") {
         dbg("abort: \(message)")
         guard _cap else { return }
         flushOut()
@@ -1829,7 +1862,7 @@ final class KVMService: ObservableObject {
         endNapGuard()
         if let host = captureHost {
             if outboundHost == host, outboundReady, let conn = outbound,
-               let data = (try? JSONSerialization.data(withJSONObject: ["t": "leave", "sid": sid])).map({ $0 + Data("\n".utf8) }) {
+               let data = (try? JSONSerialization.data(withJSONObject: ["t": "leave", "sid": sid, "why": why])).map({ $0 + Data("\n".utf8) }) {
                 conn.send(content: data, completion: .contentProcessed { _ in })
             }
         }
@@ -1875,7 +1908,7 @@ final class KVMService: ObservableObject {
         if let host = captureHost {
             connectOutbound(to: host)
             if outboundReady, let conn = outbound,
-               let data = (try? JSONSerialization.data(withJSONObject: ["t": "leave", "sid": sid])).map({ $0 + Data("\n".utf8) }) {
+               let data = (try? JSONSerialization.data(withJSONObject: ["t": "leave", "sid": sid, "why": "release"])).map({ $0 + Data("\n".utf8) }) {
                 conn.send(content: data, completion: .contentProcessed { _ in })
             }
         }
@@ -2017,7 +2050,16 @@ final class KVMService: ObservableObject {
             }
         case "leave":
             inLeave += 1
-            dbg("← leave sid=\(obj["sid"] ?? 0) capturing=\(_cap) receiving=\(_rcv)")
+            let why = obj["why"] as? String ?? ""
+            lastLeaveWhy = why
+            switch why {
+            case "edge": leaveByEdge += 1
+            case "esc": leaveByEsc += 1
+            case "release": leaveByRelease += 1
+            case "timeout": leaveByTimeout += 1
+            default: leaveByAbort += 1
+            }
+            dbg("← leave sid=\(obj["sid"] ?? 0) why=\(why.isEmpty ? "未标注" : why) capturing=\(_cap) receiving=\(_rcv)")
             // leave 的 sid 是「对端那次接收会话」的号，等于本机发送时用的 captureSid。
             // 旧写法只比对 inSid（本机上一次被别人控制的号），对不上就把 leave 扔掉，
             // 结果发送端永远停在「正在控制对端」，指针再也回不来
@@ -2039,7 +2081,16 @@ final class KVMService: ObservableObject {
             flushRecvPost()
             stopRecvPost()
             setRcv(false)
-            pub { self.status = self.axTrusted ? "已就绪" : self.notTrustedText }
+            // 交还原因直接写进状态行：以前只回一句「已就绪」，用户分不清是撞边交还还是对端自己退了
+            let whyText: String
+            switch why {
+            case "edge": whyText = "对端指针滑回它那侧边缘，控制权在本机"
+            case "esc": whyText = "对端按 Esc×2 退回，控制权在本机"
+            case "release": whyText = "对端结束控制，控制权在本机"
+            case "timeout": whyText = "对端会话超时收尾，控制权在本机"
+            default: whyText = "对端中断了控制（可能是漂移安全阀或权限丢失），控制权在本机"
+            }
+            pub { self.status = whyText }
         case "m":
             guard _rcv else { return }
             idleStrikes = 0
@@ -2080,7 +2131,7 @@ final class KVMService: ObservableObject {
             if over > 6 { overCount += 1 } else { overCount = 0 }
             if (overCount >= 8 || inOvershoot >= 30), Date().timeIntervalSince1970 > enteredAt + 0.08 {
                 dbg("handback over=\(Int(over)) cnt=\(overCount) acc=\(Int(inOvershoot))")
-                finishReceiving()
+                finishReceiving(reason: "edge")
             }
         case "b":
             let btn = obj["btn"] as? Int ?? 0
@@ -2130,8 +2181,10 @@ final class KVMService: ObservableObject {
         }
     }
 
-    private func finishReceiving() {
-        // 把这一拍还没投出去的位置投掉，再停定时源，否则最后那一小段位移会被吞掉
+    private func finishReceiving(reason: String = "edge") {
+        // 本机把控制权还回去的原因单独记（leaveBy* 那一组是「对端为什么还给我」，两边别混）
+        lastHandbackWhy = reason
+        dbg("交还本机控制权（\(reason)）")
         flushRecvPost()
         stopRecvPost()
         setRcv(false)
@@ -2163,8 +2216,15 @@ final class KVMService: ObservableObject {
         }
         // 交还时说清楚「是谁交还给谁」：接收端把指针推到返回边缘那一刻，
         // 用户最需要知道的是控制权已经在本机了，而不是又看到一句「已就绪」
-        pub { self.status = "对端已交还，控制权在本机" }
-        sendOnInbound(["t": "leave", "sid": inSid], on: lastReplyConn)
+        let backText: String
+        switch reason {
+        case "esc": backText = "已按 Esc 退回本机"
+        case "timeout": backText = "对端静默超时，控制权已收回本机"
+        case "release": backText = "控制权已收回本机"
+        default: backText = "指针滑回边缘，控制权已在本机"
+        }
+        pub { self.status = backText }
+        sendOnInbound(["t": "leave", "sid": inSid, "why": reason], on: lastReplyConn)
         suppressUntil = Date().timeIntervalSince1970 + 0.12
     }
 

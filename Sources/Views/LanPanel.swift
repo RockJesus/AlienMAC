@@ -326,6 +326,23 @@ struct LanPanel: View {
                 }
             }
 
+            // 抓取期间守前台：失焦那段时间系统藏不住光标，指针会在两台同时动。
+            // 打开后 App 会把前台抢回来（吞输入期间本来也点不到别处）；关掉只是牺牲这一层保护。
+            HStack(spacing: 10) {
+                Text("抓取时守前台")
+                    .font(.system(size: 11.5 * AppTheme.fontScale))
+                Toggle("", isOn: $kvm.keepFocusEnabled)
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+                    .labelsHidden()
+                Text(kvm.keepFocusEnabled
+                     ? "控着对端时自动留在前台，指针不会显形"
+                     : "允许抓取中切去看别的 App，那段时间本机指针会露出来")
+                    .font(.system(size: 10.5 * AppTheme.fontScale))
+                    .foregroundColor(kvm.keepFocusEnabled ? .secondary : .orange.opacity(0.9))
+                Spacer()
+            }
+
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: kvm.axTrusted ? "checkmark.shield.fill" : "exclamationmark.triangle.fill")
                     .font(.system(size: 10))
