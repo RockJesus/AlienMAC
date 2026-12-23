@@ -2,8 +2,8 @@
 //  HackintoshPanel.swift
 //  AlienMAC
 //
-//  黑苹果页：按机型列出 Alienware 笔记本 / 台式机对应的 OpenCore / Clover
-//  EFI 引导文件下载入口，数据源随 App 打包（HackintoshCatalog.json）。
+//  黑苹果页：推荐引导 / 补丁工具 + 按机型列出 Alienware 笔记本 / 台式机对应的
+//  OpenCore / Clover EFI 文件下载入口。机型清单随 App 打包（HackintoshCatalog.json）。
 //
 
 import SwiftUI
@@ -14,11 +14,16 @@ struct HackintoshPanel: View {
     @State private var keyword: String = ""
     @State private var expanded: Set<String> = []
 
+    private static let ocColor = Color(red: 0.2, green: 0.95, blue: 0.6)
+    private static let cloverColor = Color(red: 0.95, green: 0.62, blue: 0.28)
+
     private func match(_ list: [HackintoshModel]) -> [HackintoshModel] {
         let k = keyword.trimmingCharacters(in: .whitespaces).lowercased()
         guard !k.isEmpty else { return list }
-        return list.filter {
-            $0.name.lowercased().contains(k) || $0.folder.lowercased().contains(k)
+        return list.filter { model in
+            model.name.lowercased().contains(k) ||
+            model.folder.lowercased().contains(k) ||
+            model.files.contains { $0.name.lowercased().contains(k) }
         }
     }
 
@@ -30,6 +35,8 @@ struct HackintoshPanel: View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: PanelMetrics.cardSpacing) {
                 header
+
+                toolsSection
 
                 PanelSearchField(placeholder: "搜索机型，如 17 R4 / Aurora / M15", text: $keyword)
 
@@ -50,14 +57,14 @@ struct HackintoshPanel: View {
                 }
 
                 if !extras.isEmpty {
-                    sectionCard(title: "安装后补丁",
-                                subtitle: "Clover 安装后残留清理 / 补丁",
-                                icon: "wrench.and.screwdriver") {
+                    sectionCard(title: "Clover 残留补丁",
+                                subtitle: "已过时 · 仅作旧机参考",
+                                icon: "clock.arrow.circlepath") {
                         ForEach(extras) { model in modelRow(model) }
                     }
                 }
 
-                Text("EFI 引导文件来自社区整理，刷写前请备份原 EFI；OC / Clover 版本按自己的系统选择。")
+                Text("新装机优先 OpenCore / OCLP；Clover 配置为旧机历史遗留，仅作参考。刷写前请备份原 EFI。")
                     .font(.system(size: 10.5 * AppTheme.fontScale))
                     .foregroundColor(Color.secondary.opacity(0.6))
                     .fixedSize(horizontal: false, vertical: true)
@@ -83,28 +90,85 @@ struct HackintoshPanel: View {
         }
     }
 
+    private var toolsSection: some View {
+        sectionCard(title: "推荐工具", subtitle: "新装机优先 OpenCore 系", icon: "wrench.and.screwdriver") {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(catalog.tools) { toolRow($0) }
+            }
+        }
+    }
+
+    private func toolRow(_ tool: HackintoshTool) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: tool.id == "nvdrv" ? "cpu" : "wrench.and.screwdriver")
+                .font(.system(size: 12 * AppTheme.fontScale))
+                .foregroundColor(.cyan)
+                .frame(width: 34, height: 34)
+                .background(RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(Color.white.opacity(0.05)))
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(tool.name)
+                        .font(.system(size: 12 * AppTheme.fontScale, weight: .semibold))
+                    Text(tool.tag)
+                        .font(.system(size: 9 * AppTheme.fontScale, weight: .medium))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 1.5)
+                        .background(Capsule().fill(Color.cyan.opacity(0.12)))
+                        .foregroundColor(.cyan)
+                }
+                Text(tool.title)
+                    .font(.system(size: 11 * AppTheme.fontScale))
+                    .foregroundColor(.primary.opacity(0.9))
+                Text(tool.desc)
+                    .font(.system(size: 10 * AppTheme.fontScale))
+                    .foregroundColor(Color.secondary.opacity(0.75))
+            }
+            Spacer(minLength: 8)
+            Button {
+                open(tool.url)
+            } label: {
+                Label("GitHub", systemImage: "arrow.up.forward")
+                    .font(.system(size: 10 * AppTheme.fontScale))
+            }
+            .buttonStyle(.plain)
+            .pillSurface(.cyan)
+            .help("在浏览器中打开 \(tool.name) 仓库")
+        }
+        .padding(8)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .fill(Color.white.opacity(0.03)))
+    }
+
     private func modelRow(_ model: HackintoshModel) -> some View {
-        let isExpanded = expanded.contains(model.id)
+        let searching = !keyword.trimmingCharacters(in: .whitespaces).isEmpty
+        let matchedFile = searching ? model.files.contains { $0.name.lowercased().contains(keyword.lowercased()) } : false
+        let isExpanded = expanded.contains(model.id) || matchedFile
+        let shownFiles = searching && matchedFile
+            ? model.files.filter { $0.name.lowercased().contains(keyword.lowercased()) }
+            : model.files
         return VStack(alignment: .leading, spacing: 0) {
             Button {
                 toggle(model.id)
             } label: {
-                HStack(spacing: 8) {
+                HStack(spacing: 10) {
                     Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
                         .font(.system(size: 10 * AppTheme.fontScale, weight: .semibold))
                         .foregroundColor(.secondary)
-                    Text(model.name)
-                        .font(.system(size: 12 * AppTheme.fontScale, weight: .medium))
-                        .foregroundColor(.primary)
+                    VStack(alignment: .leading, spacing: 1.5) {
+                        Text(model.name)
+                            .font(.system(size: 12.5 * AppTheme.fontScale, weight: .semibold))
+                            .foregroundColor(.primary)
+                        Text("\(shownFiles.count) 个文件")
+                            .font(.system(size: 10 * AppTheme.fontScale, design: .monospaced))
+                            .foregroundColor(.secondary.opacity(0.7))
+                    }
                     Spacer(minLength: 8)
-                    Text("\(model.files.count) 个文件")
-                        .font(.system(size: 10 * AppTheme.fontScale, design: .monospaced))
-                        .foregroundColor(.secondary.opacity(0.7))
                     Button {
                         open(catalog.folderURL(model))
                     } label: {
                         Image(systemName: "folder")
-                            .font(.system(size: 10.5 * AppTheme.fontScale))
+                            .font(.system(size: 11 * AppTheme.fontScale))
                     }
                     .buttonStyle(.plain)
                     .foregroundColor(.secondary)
@@ -113,7 +177,7 @@ struct HackintoshPanel: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .padding(.vertical, 7)
+            .padding(.vertical, 8)
 
             if isExpanded {
                 VStack(alignment: .leading, spacing: 4) {
@@ -122,28 +186,30 @@ struct HackintoshPanel: View {
                             .font(.system(size: 10.5 * AppTheme.fontScale))
                             .foregroundColor(.secondary)
                     } else {
-                        ForEach(model.files) { file in
+                        ForEach(shownFiles) { file in
                             fileRow(file)
                         }
                     }
                 }
-                .padding(.leading, 18)
+                .padding(.leading, 20)
                 .padding(.bottom, 6)
             }
 
-            Divider().opacity(0.12)
+            Divider().opacity(0.1)
         }
     }
 
     private func fileRow(_ file: HackintoshFile) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "doc.text")
+        let kind = HackintoshCatalog.bootKind(name: file.name, folder: file.path)
+        return HStack(spacing: 8) {
+            Image(systemName: Self.extIcon(file.name))
                 .font(.system(size: 10 * AppTheme.fontScale))
                 .foregroundColor(.secondary)
             Text(file.name)
                 .font(.system(size: 11 * AppTheme.fontScale))
                 .lineLimit(1)
                 .truncationMode(.middle)
+            kindBadge(kind)
             Spacer(minLength: 8)
             Button {
                 open(catalog.fileURL(file))
@@ -155,7 +221,40 @@ struct HackintoshPanel: View {
             .foregroundColor(.cyan)
             .help("在浏览器中下载该 EFI 文件")
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 5)
+    }
+
+    @ViewBuilder
+    private func kindBadge(_ kind: BootKind) -> some View {
+        switch kind {
+        case .oc:
+            Text("OC")
+                .font(.system(size: 9 * AppTheme.fontScale, weight: .medium))
+                .padding(.horizontal, 6)
+                .padding(.vertical, 1.5)
+                .background(Capsule().fill(Self.ocColor.opacity(0.14)))
+                .overlay(Capsule().stroke(Self.ocColor.opacity(0.4), lineWidth: 1))
+                .foregroundColor(Self.ocColor)
+        case .clover:
+            Text("Clover·过时")
+                .font(.system(size: 9 * AppTheme.fontScale, weight: .medium))
+                .padding(.horizontal, 6)
+                .padding(.vertical, 1.5)
+                .background(Capsule().fill(Self.cloverColor.opacity(0.12)))
+                .overlay(Capsule().stroke(Self.cloverColor.opacity(0.35), lineWidth: 1))
+                .foregroundColor(Self.cloverColor)
+        case .unknown:
+            EmptyView()
+        }
+    }
+
+    private static func extIcon(_ name: String) -> String {
+        let ext = (name as NSString).pathExtension.lowercased()
+        switch ext {
+        case "plist": return "doc.text"
+        case "zip", "rar", "7z": return "archivebox"
+        default: return "doc.text"
+        }
     }
 
     private func toggle(_ id: String) {
