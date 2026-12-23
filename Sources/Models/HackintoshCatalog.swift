@@ -103,8 +103,8 @@ final class HackintoshCatalog: ObservableObject {
             HackintoshTool(
                 id: "nvdrv",
                 name: "N 卡驱动",
-                title: "1401 NVIDIA Metal 驱动",
-                desc: "16/20/30/40/50 系 Turing 及以后 N 卡 macOS 驱动",
+                title: "NVIDIA Metal 驱动",
+                desc: "GeForce 显卡在 macOS Sequoia 的 Metal 驱动，Turing 及以后 N 卡",
                 url: URL(string: "https://github.com/nullmoth/nvidia-macos-driver")!,
                 tag: "驱动"
             ),
