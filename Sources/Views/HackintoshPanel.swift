@@ -10,9 +10,12 @@ import SwiftUI
 
 struct HackintoshPanel: View {
 
+    enum HackTab: Hashable { case efi, tools }
+
     @ObservedObject private var catalog = HackintoshCatalog.shared
     @State private var keyword: String = ""
     @State private var expanded: Set<String> = []
+    @State private var tab: HackTab = .efi
 
     private static let ocColor = Color(red: 0.2, green: 0.95, blue: 0.6)
     private static let cloverColor = Color(red: 0.95, green: 0.62, blue: 0.28)
@@ -36,38 +39,45 @@ struct HackintoshPanel: View {
             VStack(alignment: .leading, spacing: PanelMetrics.cardSpacing) {
                 header
 
-                toolsSection
+                PillSegmented(
+                    options: [(.efi, "EFI 引导下载"), (.tools, "推荐工具")],
+                    selection: $tab
+                )
 
-                PanelSearchField(placeholder: "搜索机型，如 17 R4 / Aurora / M15", text: $keyword)
+                if tab == .efi {
+                    PanelSearchField(placeholder: "搜索机型，如 17 R4 / Aurora / M15", text: $keyword)
 
-                if !laptops.isEmpty {
-                    sectionCard(title: "笔记本",
-                                subtitle: "\(laptops.count) 款机型",
-                                icon: "laptopcomputer") {
-                        ForEach(laptops) { model in modelRow(model) }
+                    if !laptops.isEmpty {
+                        sectionCard(title: "笔记本",
+                                    subtitle: "\(laptops.count) 款机型",
+                                    icon: "laptopcomputer") {
+                            ForEach(laptops) { model in modelRow(model) }
+                        }
                     }
-                }
 
-                if !desktops.isEmpty {
-                    sectionCard(title: "台式机 / 小机箱",
-                                subtitle: "\(desktops.count) 款机型",
-                                icon: "desktopcomputer") {
-                        ForEach(desktops) { model in modelRow(model) }
+                    if !desktops.isEmpty {
+                        sectionCard(title: "台式机 / 小机箱",
+                                    subtitle: "\(desktops.count) 款机型",
+                                    icon: "desktopcomputer") {
+                            ForEach(desktops) { model in modelRow(model) }
+                        }
                     }
-                }
 
-                if !extras.isEmpty {
-                    sectionCard(title: "Clover 残留补丁",
-                                subtitle: "已过时 · 仅作旧机参考",
-                                icon: "clock.arrow.circlepath") {
-                        ForEach(extras) { model in modelRow(model) }
+                    if !extras.isEmpty {
+                        sectionCard(title: "Clover 残留补丁",
+                                    subtitle: "已过时 · 仅作旧机参考",
+                                    icon: "clock.arrow.circlepath") {
+                            ForEach(extras) { model in modelRow(model) }
+                        }
                     }
-                }
 
-                Text("新装机优先 OpenCore / OCLP；Clover 配置为旧机历史遗留，仅作参考。刷写前请备份原 EFI。")
-                    .font(.system(size: 10.5 * AppTheme.fontScale))
-                    .foregroundColor(Color.secondary.opacity(0.6))
-                    .fixedSize(horizontal: false, vertical: true)
+                    Text("新装机优先 OpenCore / OCLP；Clover 配置为旧机历史遗留，仅作参考。刷写前请备份原 EFI。")
+                        .font(.system(size: 10.5 * AppTheme.fontScale))
+                        .foregroundColor(Color.secondary.opacity(0.6))
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    toolsSection
+                }
             }
             .padding(.horizontal, PanelMetrics.pagePadding)
             .padding(.top, 12)
@@ -91,7 +101,7 @@ struct HackintoshPanel: View {
     }
 
     private var toolsSection: some View {
-        sectionCard(title: "推荐工具", subtitle: "新装机优先 OpenCore 系", icon: "wrench.and.screwdriver") {
+        sectionCard(title: "推荐工具", subtitle: "引导与补丁工具，点击 GitHub 跳转", icon: "wrench.and.screwdriver") {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(catalog.tools) { toolRow($0) }
             }
