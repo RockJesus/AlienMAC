@@ -109,6 +109,7 @@
 		756DD3FA0FF6846663BA11D1 /* screen_wallpaper.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 009B9CFDBCA0467C967810C3 /* screen_wallpaper.jpg */; };
 		770171CB69D5A23CA697A2AC /* PeripheralCatalogTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C08BE9A4C5D4B8A002CA654 /* PeripheralCatalogTypes.swift */; };
 		777290E33FE838B24D9B1DBB /* SMCControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B79FE0F9DD660CD1D0BDC79 /* SMCControl.swift */; };
+		785CD8CA06D3E3BBF6562D6F /* HackintoshCatalog.json in Resources */ = {isa = PBXBuildFile; fileRef = 4D75B2C4C75D944373CA7930 /* HackintoshCatalog.json */; };
 		78CE8A70C204EF71BFEADDFB /* DesktopWebPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B113045342BD5403D5F12A0 /* DesktopWebPage.swift */; };
 		79BE1F40F8F0595A36A98CC6 /* PeripheralCatalog.json in Resources */ = {isa = PBXBuildFile; fileRef = 26969434DBA50FD36EB93B14 /* PeripheralCatalog.json */; };
 		7A399782A2DA132239BA9B65 /* TriggerRule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73A35A92215128317D6BFFAC /* TriggerRule.swift */; };
@@ -174,6 +175,7 @@
 		C03A7A4764794C189F9805A3 /* CoreFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 04728B4A3134BEE93DC91B48 /* CoreFoundation.framework */; };
 		C5619BA9EC0955DF0A859931 /* pl-cover-default.webp in Resources */ = {isa = PBXBuildFile; fileRef = 2AC6DF4FA9E48973FD9CF22C /* pl-cover-default.webp */; };
 		C796B428E9508BDA0D32B165 /* screen_wallpaper.heic in Resources */ = {isa = PBXBuildFile; fileRef = 1722B64928C406AA493F2DCD /* screen_wallpaper.heic */; };
+		C7F8F7F10DBB330ABAA7ECDD /* HackintoshCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6DF1A4DB59BAB3C82D918D7 /* HackintoshCatalog.swift */; };
 		C92CBEC632AC56A1404D8C28 /* MobileAccessView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C9ED2BFC17A15EC453F95C3 /* MobileAccessView.swift */; };
 		C9FBF61BC4BCC9260D70CCF8 /* AlienFXController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A342B654F89545F38CCD9D79 /* AlienFXController.swift */; };
 		CA8EB348A0278A87059F7F24 /* LightingViewModel+Web.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8EECBEFCEADDEAA536870D1 /* LightingViewModel+Web.swift */; };
@@ -210,6 +212,7 @@
 		EB857D3E05F0FF403F8FF3B9 /* AW558Reply.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CD0593466E13966FD4A147 /* AW558Reply.swift */; };
 		ED85AE9C3BB571789F1541FF /* PeripheralKnownGood.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0458E890A6E767DF579617E8 /* PeripheralKnownGood.swift */; };
 		EE5622FCFA77232D6D9CCB1A /* reward_zfb.png in Resources */ = {isa = PBXBuildFile; fileRef = 812B312FBF9619B46A8DE880 /* reward_zfb.png */; };
+		F1AE632F7DABC48E0815AA27 /* HackintoshPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA62488084095EBFEB7E74CE /* HackintoshPanel.swift */; };
 		F1F1BF6624880AA96F5DE41E /* PeripheralDevice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C74FC256F5272ADC53756D0 /* PeripheralDevice.swift */; };
 		F275EA6F3E768D2D3EC9696E /* SecretStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A5D004A266571F2FB640351 /* SecretStore.swift */; };
 		F35DBF5B6A9F6262A62160F0 /* sticker_glyph_alien.png in Resources */ = {isa = PBXBuildFile; fileRef = 75FDC1531E69CEAACD76A5A6 /* sticker_glyph_alien.png */; };
@@ -295,6 +298,7 @@
 		4B671A85EF443A2E49D94F5F /* AdminPrivilegeBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminPrivilegeBridge.swift; sourceTree = "<group>"; };
 		4C002B1FE5827B47D7A2D2CC /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
 		4D65A51C0A5704095D0B1E49 /* AW558GLBModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AW558GLBModel.swift; sourceTree = "<group>"; };
+		4D75B2C4C75D944373CA7930 /* HackintoshCatalog.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = HackintoshCatalog.json; sourceTree = "<group>"; };
 		4FF472B80CFD52818B2FA0BF /* AW558Snapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AW558Snapshot.swift; sourceTree = "<group>"; };
 		5295A01074DCB0A9464CE2FD /* GpuModeController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GpuModeController.swift; sourceTree = "<group>"; };
 		53D4A8AF4CA5C45CD7898C08 /* PeripheralDiagnosticReportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeripheralDiagnosticReportTests.swift; sourceTree = "<group>"; };
@@ -377,6 +381,7 @@
 		B10A0C833D0D1AD9DFBED108 /* awcc6-zones.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "awcc6-zones.json"; sourceTree = "<group>"; };
 		B34C89526959182FB58B6A35 /* SendspinLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SendspinLog.swift; sourceTree = "<group>"; };
 		B4262C8427F70AC621DB85F8 /* SendspinIdentity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SendspinIdentity.swift; sourceTree = "<group>"; };
+		B6DF1A4DB59BAB3C82D918D7 /* HackintoshCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HackintoshCatalog.swift; sourceTree = "<group>"; };
 		B8E3761DC22BDD800FAB6508 /* PanelChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PanelChrome.swift; sourceTree = "<group>"; };
 		BCF365BE261B2EDD012714FB /* mirrors.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = mirrors.json; sourceTree = "<group>"; };
 		BD0EAC8C1242F255A5E5918E /* app_logo.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = app_logo.png; sourceTree = "<group>"; };
@@ -398,6 +403,7 @@
 		D6C7DF2EB2A45E7CA4842885 /* MouseCyclePlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MouseCyclePlan.swift; sourceTree = "<group>"; };
 		D856BE726628F9D7FF47FF0D /* WebBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebBridge.swift; sourceTree = "<group>"; };
 		D8D89D581DE9FE3AA2CBEF89 /* PeripheralMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeripheralMonitor.swift; sourceTree = "<group>"; };
+		DA62488084095EBFEB7E74CE /* HackintoshPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HackintoshPanel.swift; sourceTree = "<group>"; };
 		DAC40B28CA2419D05B45424D /* PlayerWebView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerWebView.swift; sourceTree = "<group>"; };
 		DC07BFCA15FD92140FD2B0F3 /* CompatMatrix.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompatMatrix.swift; sourceTree = "<group>"; };
 		DC84E4ED05767F25E2CE9CEE /* PeripheralDebugPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeripheralDebugPanel.swift; sourceTree = "<group>"; };
@@ -597,6 +603,7 @@
 				9CF216919CA5AD8D446E5850 /* awcc-wire-mapping.json */,
 				E5E70616FA157B2247B6DAC8 /* awcc6-presets.json */,
 				B10A0C833D0D1AD9DFBED108 /* awcc6-zones.json */,
+				4D75B2C4C75D944373CA7930 /* HackintoshCatalog.json */,
 				72F570229E1304E538684EDD /* Info.plist */,
 				649853204853DC3523219FD5 /* laptop_bg.png */,
 				95ACAB5C9EEAA119336F7C5E /* lid_logo.png */,
@@ -709,6 +716,7 @@
 				309A6724C130F7C47A665872 /* AWCCGenerationLibrary.swift */,
 				C71F54D11A2C4BB5468C655D /* AWCCModelCodes.swift */,
 				650B85E092C54124A810D97B /* CustomPreset.swift */,
+				B6DF1A4DB59BAB3C82D918D7 /* HackintoshCatalog.swift */,
 				8C89DB67B9FC8924E384AE42 /* MacroBinding.swift */,
 				4089E1268ADF2166997211D5 /* ModelCatalog.swift */,
 				48E73C71BE87960ECF2FFA1E /* ModelCatalogExport.swift */,
@@ -737,6 +745,7 @@
 				8FA6DABF4D7FF1966A331AB7 /* CompatPanel.swift */,
 				73A37229D51A28E24644736C /* DeviceReportPanel.swift */,
 				482495FAC44A8FFBE702A48E /* FXMockRunView.swift */,
+				DA62488084095EBFEB7E74CE /* HackintoshPanel.swift */,
 				AF1419E5986F224204BFD59C /* LanPanel.swift */,
 				2836198BBBB3028A7048C3F6 /* LaptopSceneView.swift */,
 				3C9ED2BFC17A15EC453F95C3 /* MobileAccessView.swift */,
@@ -887,6 +896,7 @@
 				B2B55A75829A8203A37F2E0B /* APlayer.min.js in Resources */,
 				DA4B13FEC026B3C5908C6B29 /* AW558.scn in Resources */,
 				BA04B533112C4A20B7E62476 /* AppIcon.icns in Resources */,
+				785CD8CA06D3E3BBF6562D6F /* HackintoshCatalog.json in Resources */,
 				87142F27D30DC973D185B763 /* ModelCatalog.json in Resources */,
 				79BE1F40F8F0595A36A98CC6 /* PeripheralCatalog.json in Resources */,
 				B96DB2BD12EBA8DD08C376FB /* alien_wallpaper.mp4 in Resources */,
@@ -1014,6 +1024,8 @@
 				3C5CD2D99C6F3F46315E53C7 /* FanController.swift in Sources */,
 				0E631CC91FC12BD9276C9135 /* FnKeyMonitor.swift in Sources */,
 				586E8F43CBE9C08B2716EBA3 /* GpuModeController.swift in Sources */,
+				C7F8F7F10DBB330ABAA7ECDD /* HackintoshCatalog.swift in Sources */,
+				F1AE632F7DABC48E0815AA27 /* HackintoshPanel.swift in Sources */,
 				341C4ADC003C4DD3DCF264BB /* HandGestureController.swift in Sources */,
 				2EAB1E673D598EE39CEA0CAA /* HotKeyCenter.swift in Sources */,
 				3BBF9C0B6A70C194460F0D90 /* KVMService.swift in Sources */,

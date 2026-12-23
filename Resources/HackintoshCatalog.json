@@ -1,0 +1,886 @@
+{
+  "repo": "RockJesus/Alienware-Hackintosh-Apple-MacOS",
+  "branch": "master",
+  "laptops": [
+    {
+      "name": "13 R2",
+      "folder": "Alienware 13 R2",
+      "files": [
+        {
+          "name": "13R2 I76500U-10.13-核显没装上.rar",
+          "path": "Alienware 13 R2/13R2 I76500U-10.13-核显没装上.rar"
+        }
+      ]
+    },
+    {
+      "name": "13 R3",
+      "folder": "Alienware 13 R3",
+      "files": [
+        {
+          "name": "13R3 6700 hd530 10.15(1).zip",
+          "path": "Alienware 13 R3/13R3 6700 hd530 10.15(1).zip"
+        },
+        {
+          "name": "13R3-7700HQ-1060-双显卡.zip",
+          "path": "Alienware 13 R3/13R3-7700HQ-1060-双显卡.zip"
+        },
+        {
+          "name": "AW13R3_6700_1070_5098_10.15.1_EFI.zip",
+          "path": "Alienware 13 R3/AW13R3_6700_1070_5098_10.15.1_EFI.zip"
+        },
+        {
+          "name": "EFIaw13r3-7700-1060-2k-OC.zip",
+          "path": "Alienware 13 R3/EFIaw13r3-7700-1060-2k-OC.zip"
+        },
+        {
+          "name": "aw13r3 630only.zip",
+          "path": "Alienware 13 R3/aw13r3 630only.zip"
+        },
+        {
+          "name": "aw13r3-7700hq-CLOVER.zip",
+          "path": "Alienware 13 R3/aw13r3-7700hq-CLOVER.zip"
+        },
+        {
+          "name": "aw13r3-oled2k-双显.zip",
+          "path": "Alienware 13 R3/aw13r3-oled2k-双显.zip"
+        }
+      ]
+    },
+    {
+      "name": "14 R3",
+      "folder": "Alienware 14 R3",
+      "files": [
+        {
+          "name": "Alienware 14r3 i5-4210m HD4600 gtx760.zip",
+          "path": "Alienware 14 R3/Alienware 14r3 i5-4210m HD4600 gtx760.zip"
+        }
+      ]
+    },
+    {
+      "name": "15 R1",
+      "folder": "Alienware 15 R1",
+      "files": [
+        {
+          "name": "(OC0.6.2)AW15 R1 4720HQ HD4600 big sur beta7.zip",
+          "path": "Alienware 15 R1/(OC0.6.2)AW15 R1 4720HQ HD4600 big sur beta7.zip"
+        },
+        {
+          "name": "(OC0.6.2)AW15 R1 4720HQ HD4600 big sur with intel wifi.zip",
+          "path": "Alienware 15 R1/(OC0.6.2)AW15 R1 4720HQ HD4600 big sur with intel wifi.zip"
+        },
+        {
+          "name": "(OC0.6.3) AW15R1 4720hq hd4600 bcm94360 catalina and big sur.zip",
+          "path": "Alienware 15 R1/(OC0.6.3) AW15R1 4720hq hd4600 bcm94360 catalina and big sur.zip"
+        },
+        {
+          "name": "(oc0.6.2)AW15-I7 4720HQ HD4600&GTX970M(屏蔽)-10.15.6.zip",
+          "path": "Alienware 15 R1/(oc0.6.2)AW15-I7 4720HQ HD4600&GTX970M(屏蔽)-10.15.6.zip"
+        }
+      ]
+    },
+    {
+      "name": "15 R2",
+      "folder": "Alienware 15 R2",
+      "files": [
+        {
+          "name": "(Clover5107)AW15 -I7 4720HQ HD4600(HDMI异常&GTX970M 屏蔽)-CA0132-BCM94360CS2-fix USB-10.15-2020.3.29精简.zip",
+          "path": "Alienware 15 R2/(Clover5107)AW15 -I7 4720HQ HD4600(HDMI异常&GTX970M 屏蔽)-CA0132-BCM94360CS2-fix USB-10.15-2020.3.29精简.zip"
+        },
+        {
+          "name": "10.15.4-15r2-i7-6700hq.zip",
+          "path": "Alienware 15 R2/10.15.4-15r2-i7-6700hq.zip"
+        },
+        {
+          "name": "15r2 10.15 屏蔽独显开启超低频及各类传感器.zip",
+          "path": "Alienware 15 R2/15r2 10.15 屏蔽独显开启超低频及各类传感器.zip"
+        },
+        {
+          "name": "15r2-i7-6700-530屏蔽独显-ca0132-10.15.2.zip",
+          "path": "Alienware 15 R2/15r2-i7-6700-530屏蔽独显-ca0132-10.15.2.zip"
+        },
+        {
+          "name": "AW-15R2-4710HQ-970m-10.14.6.zip",
+          "path": "Alienware 15 R2/AW-15R2-4710HQ-970m-10.14.6.zip"
+        },
+        {
+          "name": "AW15 -I7 4720HQ HD4600(HIMI音频异常)&GTX970M(屏蔽)-fix.zip",
+          "path": "Alienware 15 R2/AW15 -I7 4720HQ HD4600(HIMI音频异常)&GTX970M(屏蔽)-fix.zip"
+        },
+        {
+          "name": "AW15 R2-I7 4720HQ HD4600(HIMI音频异常)&GTX970M(屏蔽)-fix USB-CA0132原生驱动-改BCM94360CS2-睡眠唤醒正常 for 10.15.zip",
+          "path": "Alienware 15 R2/AW15 R2-I7 4720HQ HD4600(HIMI音频异常)&GTX970M(屏蔽)-fix USB-CA0132原生驱动-改BCM94360CS2-睡眠唤醒正常 for 10.15.zip"
+        },
+        {
+          "name": "AW15-4210H-4600-OC6.0-Big Sur.zip",
+          "path": "Alienware 15 R2/AW15-4210H-4600-OC6.0-Big Sur.zip"
+        },
+        {
+          "name": "Aw15r2-i7-6700-530屏蔽独显-4k屏-10.15.3.zip",
+          "path": "Alienware 15 R2/Aw15r2-i7-6700-530屏蔽独显-4k屏-10.15.3.zip"
+        },
+        {
+          "name": "M15R2-OC.zip",
+          "path": "Alienware 15 R2/M15R2-OC.zip"
+        },
+        {
+          "name": "aw-15r2-i7-6700-970m.zip",
+          "path": "Alienware 15 R2/aw-15r2-i7-6700-970m.zip"
+        },
+        {
+          "name": "aw15r2 4720hq hd4600(gtx970屏蔽) bcm94360cs2 for 10.14.zip",
+          "path": "Alienware 15 R2/aw15r2 4720hq hd4600(gtx970屏蔽) bcm94360cs2 for 10.14.zip"
+        },
+        {
+          "name": "aw15r2 4720hq hd4600(no hdmi)&gtx970(屏蔽) CA0132(applehda)&fix usb for 10.15.zip",
+          "path": "Alienware 15 R2/aw15r2 4720hq hd4600(no hdmi)&gtx970(屏蔽) CA0132(applehda)&fix usb for 10.15.zip"
+        }
+      ]
+    },
+    {
+      "name": "15 R3",
+      "folder": "Alienware 15 R3",
+      "files": [
+        {
+          "name": "15R3 I7-7700-1070完美淘宝购买-安装前禁用集显.zip",
+          "path": "Alienware 15 R3/15R3 I7-7700-1070完美淘宝购买-安装前禁用集显.zip"
+        },
+        {
+          "name": "15R3_7820hk_1070_DW1830_Gsync_仅支持10.13.zip",
+          "path": "Alienware 15 R3/15R3_7820hk_1070_DW1830_Gsync_仅支持10.13.zip"
+        },
+        {
+          "name": "AW15r3 7700hq.zip",
+          "path": "Alienware 15 R3/AW15r3 7700hq.zip"
+        },
+        {
+          "name": "AW15r3 7820hk 1070 gsync dw1830 alc298.zip",
+          "path": "Alienware 15 R3/AW15r3 7820hk 1070 gsync dw1830 alc298.zip"
+        },
+        {
+          "name": "CLOVER-aw15r3-7700.zip",
+          "path": "Alienware 15 R3/CLOVER-aw15r3-7700.zip"
+        },
+        {
+          "name": "CLOVER15R3-GSYNC-7700HQ.zip",
+          "path": "Alienware 15 R3/CLOVER15R3-GSYNC-7700HQ.zip"
+        },
+        {
+          "name": "aw 15r3 7820hk 1070 2kG屏 声显正常 .zip",
+          "path": "Alienware 15 R3/aw 15r3 7820hk 1070 2kG屏 声显正常 .zip"
+        },
+        {
+          "name": "aw15 r3 i7 7700hq 1066EFI.zip",
+          "path": "Alienware 15 R3/aw15 r3 i7 7700hq 1066EFI.zip"
+        }
+      ]
+    },
+    {
+      "name": "15 R4",
+      "folder": "Alienware 15 R4",
+      "files": [
+        {
+          "name": "macOS 10.13 EFI.7z",
+          "path": "Alienware 15 R4/macOS 10.13 EFI.7z"
+        },
+        {
+          "name": "macOS 10.15 2019.12.zip",
+          "path": "Alienware 15 R4/macOS 10.15 2019.12.zip"
+        }
+      ]
+    },
+    {
+      "name": "17 R2",
+      "folder": "Alienware 17 R2",
+      "files": [
+        {
+          "name": "17r2-10.13-10.14EFI.zip",
+          "path": "Alienware 17 R2/17r2-10.13-10.14EFI.zip"
+        },
+        {
+          "name": "17r2_i7-4720HQ-HD4600_10.15.5_独显屏蔽_WiFi和蓝牙未驱动可另购解决.zip",
+          "path": "Alienware 17 R2/17r2_i7-4720HQ-HD4600_10.15.5_独显屏蔽_WiFi和蓝牙未驱动可另购解决.zip"
+        },
+        {
+          "name": "Alienware 17 R2 i7-4710HQ HD 4600 10.13.6.zip",
+          "path": "Alienware 17 R2/Alienware 17 R2 i7-4710HQ HD 4600 10.13.6.zip"
+        },
+        {
+          "name": "EFI_AW17R2_10.14.6.zip",
+          "path": "Alienware 17 R2/EFI_AW17R2_10.14.6.zip"
+        },
+        {
+          "name": "aw17r2-hd4600.zip",
+          "path": "Alienware 17 R2/aw17r2-hd4600.zip"
+        }
+      ]
+    },
+    {
+      "name": "17 R3",
+      "folder": "Alienware 17 R3",
+      "files": [
+        {
+          "name": "17r3 i7 6700-oc0.60EFI.rar",
+          "path": "Alienware 17 R3/17r3 i7 6700-oc0.60EFI.rar"
+        },
+        {
+          "name": "17r3 i76700hq 970m .zip",
+          "path": "Alienware 17 R3/17r3 i76700hq 970m .zip"
+        },
+        {
+          "name": "17r3-i76820-gtx980-OC.zip",
+          "path": "Alienware 17 R3/17r3-i76820-gtx980-OC.zip"
+        },
+        {
+          "name": "Alienware-17R3-i7-6700HQ-970m-master.zip",
+          "path": "Alienware 17 R3/Alienware-17R3-i7-6700HQ-970m-master.zip"
+        },
+        {
+          "name": "Alienware-17R3完美精简10.14.rar",
+          "path": "Alienware 17 R3/Alienware-17R3完美精简10.14.rar"
+        },
+        {
+          "name": "Alienware-17R3完美精简10.14.zip",
+          "path": "Alienware 17 R3/Alienware-17R3完美精简10.14.zip"
+        },
+        {
+          "name": "EFI17r3-6700-980.zip",
+          "path": "Alienware 17 R3/EFI17r3-6700-980.zip"
+        }
+      ]
+    },
+    {
+      "name": "17 R4",
+      "folder": "Alienware 17 R4",
+      "files": [
+        {
+          "name": "17R4.I7.77OOHQ.GTX1080.10.15.7CLOVER-5122.EFI.zip",
+          "path": "Alienware 17 R4/17R4.I7.77OOHQ.GTX1080.10.15.7CLOVER-5122.EFI.zip"
+        },
+        {
+          "name": "17r4 7820 1070 4k 1820a.zip",
+          "path": "Alienware 17 R4/17r4 7820 1070 4k 1820a.zip"
+        },
+        {
+          "name": "AW-17R4.zip",
+          "path": "Alienware 17 R4/AW-17R4.zip"
+        },
+        {
+          "name": "AW-i7-7700hq-alc298-DW1560_Catalina_10.15(19A602)_EFI.zip",
+          "path": "Alienware 17 R4/AW-i7-7700hq-alc298-DW1560_Catalina_10.15(19A602)_EFI.zip"
+        },
+        {
+          "name": "AW17+R4+1080+10.14.5+MOJAVE.zip",
+          "path": "Alienware 17 R4/AW17+R4+1080+10.14.5+MOJAVE.zip"
+        },
+        {
+          "name": "AW17R4-6700HQ-1070单独显版本.zip",
+          "path": "Alienware 17 R4/AW17R4-6700HQ-1070单独显版本.zip"
+        },
+        {
+          "name": "AW17R4-7700-630-1060-10.13:14:15-V7-Rockjesus.zip",
+          "path": "Alienware 17 R4/AW17R4-7700-630-1060-10.13:14:15-V7-Rockjesus.zip"
+        },
+        {
+          "name": "AW17R4-7700-630-1060-OC-V1-Rockjesus.zip",
+          "path": "Alienware 17 R4/AW17R4-7700-630-1060-OC-V1-Rockjesus.zip"
+        },
+        {
+          "name": "AW17R4-7700-630-1060-OC-V15-macos11-bigsur-Rockjesus.zip",
+          "path": "Alienware 17 R4/AW17R4-7700-630-1060-OC-V15-macos11-bigsur-Rockjesus.zip"
+        },
+        {
+          "name": "AW17R4-7700-630-1060-OC-V2-10.13-14-15-Rockjesus.zip",
+          "path": "Alienware 17 R4/AW17R4-7700-630-1060-OC-V2-10.13-14-15-Rockjesus.zip"
+        },
+        {
+          "name": "AW17R4-7700-630-1060-OC-V3-10.13-14-15-Rockjesus.zip",
+          "path": "Alienware 17 R4/AW17R4-7700-630-1060-OC-V3-10.13-14-15-Rockjesus.zip"
+        },
+        {
+          "name": "AW17R4-7700-630-1060-OC-V4-10.13-14-15-Rockjesus.zip",
+          "path": "Alienware 17 R4/AW17R4-7700-630-1060-OC-V4-10.13-14-15-Rockjesus.zip"
+        },
+        {
+          "name": "AW17R4-7700-630-1060-OC-V6-10.13-14-15-Rockjesus.zip",
+          "path": "Alienware 17 R4/AW17R4-7700-630-1060-OC-V6-10.13-14-15-Rockjesus.zip"
+        },
+        {
+          "name": "AW17R4-7700-630-1060-OC-V7-macos11-bigsur-Rockjesus.zip",
+          "path": "Alienware 17 R4/AW17R4-7700-630-1060-OC-V7-macos11-bigsur-Rockjesus.zip"
+        },
+        {
+          "name": "AW17R4-7700-630-1060-OC-V8-macos11-bigsur-Rockjesus.zip",
+          "path": "Alienware 17 R4/AW17R4-7700-630-1060-OC-V8-macos11-bigsur-Rockjesus.zip"
+        },
+        {
+          "name": "AW17R4-7700-630-1060-OC072-V17-macos10-11-12-Rockjesus.zip",
+          "path": "Alienware 17 R4/AW17R4-7700-630-1060-OC072-V17-macos10-11-12-Rockjesus.zip"
+        },
+        {
+          "name": "AW17R4-7700-630-1060-V8-10.13:14:15-Rockjesus.zip",
+          "path": "Alienware 17 R4/AW17R4-7700-630-1060-V8-10.13:14:15-Rockjesus.zip"
+        },
+        {
+          "name": "AW17R4-7700-630-1060-clover-V10-10.13-14-15-Rockjesus.zip",
+          "path": "Alienware 17 R4/AW17R4-7700-630-1060-clover-V10-10.13-14-15-Rockjesus.zip"
+        },
+        {
+          "name": "AW17R4-7700-630-1060-clover-V12-10.13-14-15-Rockjesus.zip",
+          "path": "Alienware 17 R4/AW17R4-7700-630-1060-clover-V12-10.13-14-15-Rockjesus.zip"
+        },
+        {
+          "name": "AW17R4-7700-630-1060-clover-V13-macos11-bigsur-Rockjesus.zip",
+          "path": "Alienware 17 R4/AW17R4-7700-630-1060-clover-V13-macos11-bigsur-Rockjesus.zip"
+        },
+        {
+          "name": "AW17R4-7700-630-1060-clover-V14-macos11-bigsur-Rockjesus.zip",
+          "path": "Alienware 17 R4/AW17R4-7700-630-1060-clover-V14-macos11-bigsur-Rockjesus.zip"
+        },
+        {
+          "name": "AW17R4-7700-630-1060-clover-V15-macos11-bigsur-Rockjesus.zip",
+          "path": "Alienware 17 R4/AW17R4-7700-630-1060-clover-V15-macos11-bigsur-Rockjesus.zip"
+        },
+        {
+          "name": "AW17R4-7700-630-1060-clover-V9-10.13-14-15-Rockjesus.zip",
+          "path": "Alienware 17 R4/AW17R4-7700-630-1060-clover-V9-10.13-14-15-Rockjesus.zip"
+        },
+        {
+          "name": "AW17R4-7700-630-1060-clover5132-V16-macos11-bigsur-Rockjesus.zip",
+          "path": "Alienware 17 R4/AW17R4-7700-630-1060-clover5132-V16-macos11-bigsur-Rockjesus.zip"
+        },
+        {
+          "name": "AW17R4-7700-630-1060-clover5138-V17-macos10-11-12-Rockjesus.zip",
+          "path": "Alienware 17 R4/AW17R4-7700-630-1060-clover5138-V17-macos10-11-12-Rockjesus.zip"
+        },
+        {
+          "name": "AW17R4-7700-630-1060-mojaveV6-Rockjesus.zip",
+          "path": "Alienware 17 R4/AW17R4-7700-630-1060-mojaveV6-Rockjesus.zip"
+        },
+        {
+          "name": "AW17R4-7700-630-1070-clover-解决10.14以上外接显示器  雷电转dp输出引导.zip",
+          "path": "Alienware 17 R4/AW17R4-7700-630-1070-clover-解决10.14以上外接显示器  雷电转dp输出引导.zip"
+        },
+        {
+          "name": "AW17R4-7700HQ-1070CLOVER10.13.1.rar",
+          "path": "Alienware 17 R4/AW17R4-7700HQ-1070CLOVER10.13.1.rar"
+        },
+        {
+          "name": "AW17R4-7700hq-hd630-gtx1060-macos10-11-12-13-Rockjesus-OC082-V25.zip",
+          "path": "Alienware 17 R4/AW17R4-7700hq-hd630-gtx1060-macos10-11-12-13-Rockjesus-OC082-V25.zip"
+        },
+        {
+          "name": "AW17R4-7700hq-hd630-gtx1060-macos10-11-12-13-Rockjesus-OC086-V27.zip",
+          "path": "Alienware 17 R4/AW17R4-7700hq-hd630-gtx1060-macos10-11-12-13-Rockjesus-OC086-V27.zip"
+        },
+        {
+          "name": "AW17R4-7700hq-hd630-gtx1060-macos10-11-12-13-Rockjesus-clover5148-V25.zip",
+          "path": "Alienware 17 R4/AW17R4-7700hq-hd630-gtx1060-macos10-11-12-13-Rockjesus-clover5148-V25.zip"
+        },
+        {
+          "name": "AW17R4-7700hq-hd630-gtx1060-macos10-11-12-13-Rockjesus-clover5150-V27.zip",
+          "path": "Alienware 17 R4/AW17R4-7700hq-hd630-gtx1060-macos10-11-12-13-Rockjesus-clover5150-V27.zip"
+        },
+        {
+          "name": "AW17R4-7700hq-hd630-gtx1060-macos10-11-12-Rockjesus-OC073-V18.zip",
+          "path": "Alienware 17 R4/AW17R4-7700hq-hd630-gtx1060-macos10-11-12-Rockjesus-OC073-V18.zip"
+        },
+        {
+          "name": "AW17R4-7700hq-hd630-gtx1060-macos10-11-12-Rockjesus-OC075-V19.zip",
+          "path": "Alienware 17 R4/AW17R4-7700hq-hd630-gtx1060-macos10-11-12-Rockjesus-OC075-V19.zip"
+        },
+        {
+          "name": "AW17R4-7700hq-hd630-gtx1060-macos10-11-12-Rockjesus-OC076-V21.zip",
+          "path": "Alienware 17 R4/AW17R4-7700hq-hd630-gtx1060-macos10-11-12-Rockjesus-OC076-V21.zip"
+        },
+        {
+          "name": "AW17R4-7700hq-hd630-gtx1060-macos10-11-12-Rockjesus-OC077-V22.zip",
+          "path": "Alienware 17 R4/AW17R4-7700hq-hd630-gtx1060-macos10-11-12-Rockjesus-OC077-V22.zip"
+        },
+        {
+          "name": "AW17R4-7700hq-hd630-gtx1060-macos10-11-12-Rockjesus-OC079-V23.zip",
+          "path": "Alienware 17 R4/AW17R4-7700hq-hd630-gtx1060-macos10-11-12-Rockjesus-OC079-V23.zip"
+        },
+        {
+          "name": "AW17R4-7700hq-hd630-gtx1060-macos10-11-12-Rockjesus-OC080-V24.zip",
+          "path": "Alienware 17 R4/AW17R4-7700hq-hd630-gtx1060-macos10-11-12-Rockjesus-OC080-V24.zip"
+        },
+        {
+          "name": "AW17R4-7700hq-hd630-gtx1060-macos10-11-12-Rockjesus-clover5139-V18.zip",
+          "path": "Alienware 17 R4/AW17R4-7700hq-hd630-gtx1060-macos10-11-12-Rockjesus-clover5139-V18.zip"
+        },
+        {
+          "name": "AW17R4-7700hq-hd630-gtx1060-macos10-11-12-Rockjesus-clover5142-V21.zip",
+          "path": "Alienware 17 R4/AW17R4-7700hq-hd630-gtx1060-macos10-11-12-Rockjesus-clover5142-V21.zip"
+        },
+        {
+          "name": "AW17R4-7700hq-hd630-gtx1060-macos10-11-12-Rockjesus-clover5143-V22.zip",
+          "path": "Alienware 17 R4/AW17R4-7700hq-hd630-gtx1060-macos10-11-12-Rockjesus-clover5143-V22.zip"
+        },
+        {
+          "name": "AW17R4-7700hq-hd630-gtx1060-macos10-11-12-Rockjesus-clover5145-V23.zip",
+          "path": "Alienware 17 R4/AW17R4-7700hq-hd630-gtx1060-macos10-11-12-Rockjesus-clover5145-V23.zip"
+        },
+        {
+          "name": "AW17R4-7700hq-hd630-gtx1060-macos10-11-12-Rockjesus-clover5146-V24.zip",
+          "path": "Alienware 17 R4/AW17R4-7700hq-hd630-gtx1060-macos10-11-12-Rockjesus-clover5146-V24.zip"
+        },
+        {
+          "name": "AW17R4-7700hq-hd630-gtx1060-macos13-10-Rockjesus-OC087-V28.zip",
+          "path": "Alienware 17 R4/AW17R4-7700hq-hd630-gtx1060-macos13-10-Rockjesus-OC087-V28.zip"
+        },
+        {
+          "name": "AW17R4-7700hq-hd630-gtx1060-macos13-10-Rockjesus-Opencore090-V29.zip",
+          "path": "Alienware 17 R4/AW17R4-7700hq-hd630-gtx1060-macos13-10-Rockjesus-Opencore090-V29.zip"
+        },
+        {
+          "name": "AW17R4-7700hq-hd630-gtx1060-macos13-10-Rockjesus-clover5150-V28.zip",
+          "path": "Alienware 17 R4/AW17R4-7700hq-hd630-gtx1060-macos13-10-Rockjesus-clover5150-V28.zip"
+        },
+        {
+          "name": "AW17R4-7700hq-hd630-gtx1060-macos13-10-Rockjesus-clover5151-V29.zip",
+          "path": "Alienware 17 R4/AW17R4-7700hq-hd630-gtx1060-macos13-10-Rockjesus-clover5151-V29.zip"
+        },
+        {
+          "name": "AW17R4-7700hq-hd630-gtx1060-macos15-10-Rockjesus-CLOVER5160-V31.zip",
+          "path": "Alienware 17 R4/AW17R4-7700hq-hd630-gtx1060-macos15-10-Rockjesus-CLOVER5160-V31.zip"
+        },
+        {
+          "name": "AW17R4-7700hq-hd630-gtx1060-macos15-10-Rockjesus-CLOVER5161-V32.zip",
+          "path": "Alienware 17 R4/AW17R4-7700hq-hd630-gtx1060-macos15-10-Rockjesus-CLOVER5161-V32.zip"
+        },
+        {
+          "name": "AW17R4-7700hq-hd630-gtx1060-macos15-10-Rockjesus-Opencore101-V31.zip",
+          "path": "Alienware 17 R4/AW17R4-7700hq-hd630-gtx1060-macos15-10-Rockjesus-Opencore101-V31.zip"
+        },
+        {
+          "name": "AW17R4-7700hq-hd630-gtx1060-macos15-10-Rockjesus-Opencore103-V32.zip",
+          "path": "Alienware 17 R4/AW17R4-7700hq-hd630-gtx1060-macos15-10-Rockjesus-Opencore103-V32.zip"
+        },
+        {
+          "name": "AW17R4-7820-1070-耳机声音过小使用combojack修复其余暂无问题.zip",
+          "path": "Alienware 17 R4/AW17R4-7820-1070-耳机声音过小使用combojack修复其余暂无问题.zip"
+        },
+        {
+          "name": "AW17R4-I7 7700HQ-1070 10.14.6(18G87)CLOVER.zip",
+          "path": "Alienware 17 R4/AW17R4-I7 7700HQ-1070 10.14.6(18G87)CLOVER.zip"
+        },
+        {
+          "name": "AW17R4-I7 7700HQ-1070 10.14CLOVER.rar",
+          "path": "Alienware 17 R4/AW17R4-I7 7700HQ-1070 10.14CLOVER.rar"
+        },
+        {
+          "name": "AW17R4I7.7700HQ.ALC298.DW156010.15BETA4EFI.zip",
+          "path": "Alienware 17 R4/AW17R4I7.7700HQ.ALC298.DW156010.15BETA4EFI.zip"
+        },
+        {
+          "name": "AW17R4_I7_77OOHQ_ALC298_DW1560_CLOVER5098_10.15.1_19AB88_EFI.zip",
+          "path": "Alienware 17 R4/AW17R4_I7_77OOHQ_ALC298_DW1560_CLOVER5098_10.15.1_19AB88_EFI.zip"
+        },
+        {
+          "name": "AW17R4i7-6700-HD530屏蔽独显.zip",
+          "path": "Alienware 17 R4/AW17R4i7-6700-HD530屏蔽独显.zip"
+        },
+        {
+          "name": "AW17r4-7820 1070 1080p.zip",
+          "path": "Alienware 17 R4/AW17r4-7820 1070 1080p.zip"
+        },
+        {
+          "name": "CLOVER17R4-7820HK-2K-GSYNC-nvidia1080.zip",
+          "path": "Alienware 17 R4/CLOVER17R4-7820HK-2K-GSYNC-nvidia1080.zip"
+        },
+        {
+          "name": "CLOVER17R4-GSYNC-2K-1070.zip",
+          "path": "Alienware 17 R4/CLOVER17R4-GSYNC-2K-1070.zip"
+        },
+        {
+          "name": "aw17R4-I7-7700HQ-1070CLOVER10.14版.rar",
+          "path": "Alienware 17 R4/aw17R4-I7-7700HQ-1070CLOVER10.14版.rar"
+        },
+        {
+          "name": "aw17r4-6700-HD530+1070+双显卡版本.zip",
+          "path": "Alienware 17 R4/aw17r4-6700-HD530+1070+双显卡版本.zip"
+        }
+      ]
+    },
+    {
+      "name": "17 R5",
+      "folder": "Alienware 17 R5",
+      "files": [
+        {
+          "name": "17R5 8750H 1060.zip",
+          "path": "Alienware 17 R5/17R5 8750H 1060.zip"
+        },
+        {
+          "name": "17R5 8950hk gtx1080 gsync.zip",
+          "path": "Alienware 17 R5/17R5 8950hk gtx1080 gsync.zip"
+        },
+        {
+          "name": "17R5 i7-8570H 1070OC.zip",
+          "path": "Alienware 17 R5/17R5 i7-8570H 1070OC.zip"
+        },
+        {
+          "name": "17R5-8750-1070OC.zip",
+          "path": "Alienware 17 R5/17R5-8750-1070OC.zip"
+        },
+        {
+          "name": "CLOVER17R5-8750-1070OC.zip",
+          "path": "Alienware 17 R5/CLOVER17R5-8750-1070OC.zip"
+        },
+        {
+          "name": "CLOVERaw17r5 8750 1070独显可用.zip",
+          "path": "Alienware 17 R5/CLOVERaw17r5 8750 1070独显可用.zip"
+        },
+        {
+          "name": "m17r5 8750+1080核显未驱动10.13.6 .zip",
+          "path": "Alienware 17 R5/m17r5 8750+1080核显未驱动10.13.6 .zip"
+        }
+      ]
+    },
+    {
+      "name": "18 R3",
+      "folder": "Alienware 18 R3",
+      "files": [
+        {
+          "name": "18r3-EFI.zip",
+          "path": "Alienware 18 R3/18r3-EFI.zip"
+        }
+      ]
+    },
+    {
+      "name": "Area 51M",
+      "folder": "Alienware Area 51M",
+      "files": [
+        {
+          "name": "aw-area51m-核显独显貌似无解-需要外接a卡.zip",
+          "path": "Alienware Area 51M/aw-area51m-核显独显貌似无解-需要外接a卡.zip"
+        }
+      ]
+    },
+    {
+      "name": "Area 51M R2",
+      "folder": "Alienware Area 51M R2",
+      "files": [
+        {
+          "name": "EFI-Area51m-R2-RX5700m.zip",
+          "path": "Alienware Area 51M R2/EFI-Area51m-R2-RX5700m.zip"
+        },
+        {
+          "name": "EFI.a51mr2.20220908.zip",
+          "path": "Alienware Area 51M R2/EFI.a51mr2.20220908.zip"
+        }
+      ]
+    },
+    {
+      "name": "M14X R2",
+      "folder": "Alienware M14X R2",
+      "files": [
+        {
+          "name": "M14XR2 I7-3630QM hd4000 10.15.rar",
+          "path": "Alienware M14X R2/M14XR2 I7-3630QM hd4000 10.15.rar"
+        }
+      ]
+    },
+    {
+      "name": "M15 R1",
+      "folder": "Alienware M15 R1",
+      "files": [
+        {
+          "name": "Alienware m15 R1 8750.zip",
+          "path": "Alienware M15 R1/Alienware m15 R1 8750.zip"
+        },
+        {
+          "name": "Alienware m15 R1-8750.zip",
+          "path": "Alienware M15 R1/Alienware m15 R1-8750.zip"
+        },
+        {
+          "name": "Hackintosh-Alienware-m15-r1-8750h.zip",
+          "path": "Alienware M15 R1/Hackintosh-Alienware-m15-r1-8750h.zip"
+        },
+        {
+          "name": "M15 I7 9750H.zip",
+          "path": "Alienware M15 R1/M15 I7 9750H.zip"
+        },
+        {
+          "name": "M15R1 I7 9750H(屏蔽nvme驱动加载，仅镁光2200S等苹果不支持的nvme盘用。请把系统装到非nvme盘上).zip",
+          "path": "Alienware M15 R1/M15R1 I7 9750H(屏蔽nvme驱动加载，仅镁光2200S等苹果不支持的nvme盘用。请把系统装到非nvme盘上).zip"
+        },
+        {
+          "name": "alienwareM15 R1.zip",
+          "path": "Alienware M15 R1/alienwareM15 R1.zip"
+        }
+      ]
+    },
+    {
+      "name": "M15 R2",
+      "folder": "Alienware M15 R2",
+      "files": [
+        {
+          "name": "OpenCore 2020.11.22.zip",
+          "path": "Alienware M15 R2/OpenCore 2020.11.22.zip"
+        },
+        {
+          "name": "macOS 15.7z",
+          "path": "Alienware M15 R2/macOS 15.7z"
+        }
+      ]
+    },
+    {
+      "name": "M15 R3",
+      "folder": "Alienware M15 R3",
+      "files": [
+        {
+          "name": "macOS 26 HD630.7z",
+          "path": "Alienware M15 R3/macOS 26 HD630.7z"
+        },
+        {
+          "name": "macOS 26 RX5500M.7z",
+          "path": "Alienware M15 R3/macOS 26 RX5500M.7z"
+        }
+      ]
+    },
+    {
+      "name": "M17 R1",
+      "folder": "Alienware M17 R1",
+      "files": [
+        {
+          "name": "Alienware m17 R1 8750.zip",
+          "path": "Alienware M17 R1/Alienware m17 R1 8750.zip"
+        },
+        {
+          "name": "m17r5 8750+1080核显未驱动10.13.6 .zip",
+          "path": "Alienware M17 R1/m17r5 8750+1080核显未驱动10.13.6 .zip"
+        }
+      ]
+    },
+    {
+      "name": "M17 R2",
+      "folder": "Alienware M17 R2",
+      "files": [
+        {
+          "name": "alienware m17 R2 10.15版EFI.zip",
+          "path": "Alienware M17 R2/alienware m17 R2 10.15版EFI.zip"
+        }
+      ]
+    },
+    {
+      "name": "M17 R3",
+      "folder": "Alienware M17 R3",
+      "files": [
+        {
+          "name": "macOS 12 RX 5500M.zip",
+          "path": "Alienware M17 R3/macOS 12 RX 5500M.zip"
+        },
+        {
+          "name": "macOS 26 HD630.7z",
+          "path": "Alienware M17 R3/macOS 26 HD630.7z"
+        }
+      ]
+    },
+    {
+      "name": "M17 R4",
+      "folder": "Alienware M17 R4",
+      "files": [
+        {
+          "name": "awm17r4EFI v2 - May 17 2021.zip",
+          "path": "Alienware M17 R4/awm17r4EFI v2 - May 17 2021.zip"
+        }
+      ]
+    },
+    {
+      "name": "M17X R3",
+      "folder": "Alienware M17X R3",
+      "files": [
+        {
+          "name": "m17xR3 10.14.6 EFI 显示略卡，无声音，键盘触摸无效，网卡无效，左侧2XUSB3.0无效 求助.zip",
+          "path": "Alienware M17X R3/m17xR3 10.14.6 EFI 显示略卡，无声音，键盘触摸无效，网卡无效，左侧2XUSB3.0无效 求助.zip"
+        }
+      ]
+    },
+    {
+      "name": "M17X R4",
+      "folder": "Alienware M17X R4",
+      "files": [
+        {
+          "name": "老款M17xR4 i7-3820QM 核显4000显存1536M HD 7970M EFI.zip",
+          "path": "Alienware M17X R4/老款M17xR4 i7-3820QM 核显4000显存1536M HD 7970M EFI.zip"
+        }
+      ]
+    },
+    {
+      "name": "M17X R5",
+      "folder": "Alienware M17X R5",
+      "files": [
+        {
+          "name": "m17x r5-i7-4700mq-gtx880.zip",
+          "path": "Alienware M17X R5/m17x r5-i7-4700mq-gtx880.zip"
+        },
+        {
+          "name": "m17xr5-i7 4900mq-hd4600-gtx980m.zip",
+          "path": "Alienware M17X R5/m17xr5-i7 4900mq-hd4600-gtx980m.zip"
+        }
+      ]
+    },
+    {
+      "name": "X15 R1",
+      "folder": "Alienware X15 R1",
+      "files": [
+        {
+          "name": "Alienware-X15-R1-Hackintosh-main.zip",
+          "path": "Alienware X15 R1/Alienware-X15-R1-Hackintosh-main.zip"
+        }
+      ]
+    }
+  ],
+  "desktops": [
+    {
+      "name": "Alpha R2",
+      "folder": "Alienware Alpha R2",
+      "files": [
+        {
+          "name": "Alpha R2 AMD 10.15.2.zip",
+          "path": "Alienware Alpha R2/Alpha R2 AMD 10.15.2.zip"
+        },
+        {
+          "name": "aw-alpha-r2-amdr9m470x.zip",
+          "path": "Alienware Alpha R2/aw-alpha-r2-amdr9m470x.zip"
+        }
+      ]
+    },
+    {
+      "name": "Area 51 R2",
+      "folder": "Alienware Area 51 R2",
+      "files": [
+        {
+          "name": "AwArea51R2X99-E5v3-EFI-master.zip",
+          "path": "Alienware Area 51 R2/AwArea51R2X99-E5v3-EFI-master.zip"
+        }
+      ]
+    },
+    {
+      "name": "Aurora R11",
+      "folder": "Alienware Aurora R11",
+      "files": [
+        {
+          "name": "Alienware Aurora R11 EFI.zip",
+          "path": "Alienware Aurora R11/Alienware Aurora R11 EFI.zip"
+        },
+        {
+          "name": "Alienware-Aurora-R11-Hackintosh.zip",
+          "path": "Alienware Aurora R11/Alienware-Aurora-R11-Hackintosh.zip"
+        },
+        {
+          "name": "Hackintosh-Alienware-R11-OpenCore-i9-10900KF-Z490-main.zip",
+          "path": "Alienware Aurora R11/Hackintosh-Alienware-R11-OpenCore-i9-10900KF-Z490-main.zip"
+        }
+      ]
+    },
+    {
+      "name": "Aurora R4",
+      "folder": "Alienware Aurora R4",
+      "files": [
+        {
+          "name": "Aurora R4 i9-9900k+m11gz390+vega64+lg34wk95u.zip",
+          "path": "Alienware Aurora R4/Aurora R4 i9-9900k+m11gz390+vega64+lg34wk95u.zip"
+        }
+      ]
+    },
+    {
+      "name": "Aurora R6",
+      "folder": "Alienware Aurora R6",
+      "files": [
+        {
+          "name": "Alienware-Aurora-r6-Hackintosh-main.zip",
+          "path": "Alienware Aurora R6/Alienware-Aurora-r6-Hackintosh-main.zip"
+        }
+      ]
+    },
+    {
+      "name": "Aurora R7",
+      "folder": "Alienware Aurora R7",
+      "files": [
+        {
+          "name": "Alienware_Aurora_R7_OpenCore_0.5.6_10.15.17.zip",
+          "path": "Alienware Aurora R7/Alienware_Aurora_R7_OpenCore_0.5.6_10.15.17.zip"
+        },
+        {
+          "name": "R7 OC0.64 I58400+R570+DW1560Big Sur.zip",
+          "path": "Alienware Aurora R7/R7 OC0.64 I58400+R570+DW1560Big Sur.zip"
+        }
+      ]
+    },
+    {
+      "name": "Aurora R8",
+      "folder": "Alienware Aurora R8",
+      "files": [
+        {
+          "name": "R8+RX580-10.15.4.zip",
+          "path": "Alienware Aurora R8/R8+RX580-10.15.4.zip"
+        },
+        {
+          "name": "完美R8-i7 9700k -2070+RX590双显卡-macos10.14.6(1).zip",
+          "path": "Alienware Aurora R8/完美R8-i7 9700k -2070+RX590双显卡-macos10.14.6(1).zip"
+        }
+      ]
+    },
+    {
+      "name": "X51 R2",
+      "folder": "Alienware X51 R2",
+      "files": [
+        {
+          "name": "x51r2-i7-4790-gfxiGPU-WiFi-IntelAX210-big-sur.zip",
+          "path": "Alienware X51 R2/x51r2-i7-4790-gfxiGPU-WiFi-IntelAX210-big-sur.zip"
+        },
+        {
+          "name": "x51r2-i7-4790-gfxiGPU-WiFi-IntelAX210-monterey.zip",
+          "path": "Alienware X51 R2/x51r2-i7-4790-gfxiGPU-WiFi-IntelAX210-monterey.zip"
+        },
+        {
+          "name": "x51r2-i7-4790-gfxiGPU-WiFi-IntelAX210-ventura.zip",
+          "path": "Alienware X51 R2/x51r2-i7-4790-gfxiGPU-WiFi-IntelAX210-ventura.zip"
+        }
+      ]
+    },
+    {
+      "name": "X51 R3",
+      "folder": "Alienware X51 R3",
+      "files": [
+        {
+          "name": "x51r3-i56400-gfx970EFI.zip",
+          "path": "Alienware X51 R3/x51r3-i56400-gfx970EFI.zip"
+        }
+      ]
+    }
+  ],
+  "extra": [
+    {
+      "name": "post-install-clover",
+      "folder": "Alienware post-install-clover",
+      "files": [
+        {
+          "name": "ALIENWARE安装通用CLOVERv2（卡哪发图后续修改）.zip",
+          "path": "Alienware post-install-clover/ALIENWARE安装通用CLOVERv2（卡哪发图后续修改）.zip"
+        },
+        {
+          "name": "ALIENWARE安装通用CLOVERv3.zip",
+          "path": "Alienware post-install-clover/ALIENWARE安装通用CLOVERv3.zip"
+        },
+        {
+          "name": "EFI10136安装clover.zip",
+          "path": "Alienware post-install-clover/EFI10136安装clover.zip"
+        },
+        {
+          "name": "config 建兴海力士浦科特等nvme不识别专用.plist",
+          "path": "Alienware post-install-clover/config 建兴海力士浦科特等nvme不识别专用.plist"
+        },
+        {
+          "name": "config_DW1820A.plist",
+          "path": "Alienware post-install-clover/config_DW1820A.plist"
+        },
+        {
+          "name": "安装系统通用clover两版.zip",
+          "path": "Alienware post-install-clover/安装系统通用clover两版.zip"
+        }
+      ]
+    }
+  ]
+}

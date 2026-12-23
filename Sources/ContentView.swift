@@ -16,7 +16,7 @@ extension Notification.Name {
 
 /// 右侧竖排一级入口（原顶栏那一排按钮）
 enum SidebarPage: String, CaseIterable, Identifiable {
-    case light, touchpad, keys, presets, models, peripherals, vision, lan, sendspin, settings, debug
+    case light, touchpad, keys, presets, models, peripherals, vision, lan, sendspin, settings, debug, hackintosh
 
     var id: String { rawValue }
 
@@ -36,6 +36,7 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .sendspin: return "扬声器"
         case .settings: return "设置"
         case .debug: return "调试"
+        case .hackintosh: return "黑苹果"
         }
     }
 
@@ -52,6 +53,7 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .sendspin: return "hifispeaker.fill"
         case .settings: return "gearshape"
         case .debug: return "waveform.path.ecg"
+        case .hackintosh: return "applelogo"
         }
     }
 }
@@ -1098,6 +1100,8 @@ struct ContentView: View {
                             debugSheet
                         }
                     }
+                case .hackintosh:
+                    HackintoshPanel()
                 default:
                     EmptyView()
                 }
